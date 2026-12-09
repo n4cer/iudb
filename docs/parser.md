@@ -57,8 +57,10 @@ are already known.
   and active reservations of a planet that is now colonised end automatically.
 - **Ranking:** Rangliste → Spieler or Allianzen → copy. Player ranking: rank, points, alliance
   and HP/HC per player, plus a points history. The category (Gesamt, Gebäude, Forschung) comes
-  from the points column; only the total ranking sets rank and alliance. Alliance ranking:
-  name, members and points (total only).
+  from the points column; only the total ranking sets rank and alliance. The game marks the
+  own row with a "Du" badge that is copied glued to the name ("SpielerMDu"); the parser removes
+  it if exactly one name ends in "Du" (since parser version 2). Alliance ranking: name, members
+  and points (total only).
 - **Diplomacy:** Allianzen → Diplomatie → copy. Sets NAP and war per alliance. Only pastes by an
   admin, HP or HC are applied. When the counters show the list is complete, NAPs and wars that
   are no longer listed are reset to neutral; a manually set Bündnis stays.

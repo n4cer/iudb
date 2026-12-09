@@ -9,6 +9,7 @@ from django.utils import timezone
 from core.models import SiteSettings
 from ingest.models import Paste
 from ingest.parsers.base import detect
+from ingest.parsers.highscore import HighscoreParser
 from ingest.services import process, submit
 from scans.models import Planet
 from universe.models import Alliance, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
@@ -106,6 +107,21 @@ def test_highscore_parsers():
     assert lone["tag"] == "" and lone["points"] == 2096
     member = next(p for p in data["players"] if p["name"] == "SpielerN")
     assert member["tag"] == "TAG" and member["alliance_rank"] == ""
+    # the game marks the own row with "Du" glued to the name
+    own = next(p for p in data["players"] if p.get("is_self"))
+    assert (own["rank"], own["name"]) == (22, "SpielerM")
+    assert not any(p["name"].endswith("Du") for p in data["players"])
+    assert not result.warnings and not result.records[0].warnings
+
+
+def test_highscore_ambiguous_self_marker_keeps_names():
+    text = fixture_text(PLAYERS).replace("	Spieler005	", "	KuDu	")
+    result = HighscoreParser().parse(text)
+    record = result.records[0]
+    names = [p["name"] for p in record.data["players"]]
+    assert "SpielerMDu" in names and "KuDu" in names
+    assert not any(p.get("is_self") for p in record.data["players"])
+    assert "Mehrere Namen enden auf „Du“" in record.warnings[0]
 
     _, result = parse(ALLIANCES)
     alliances = result.records[0].data["alliances"]
@@ -185,6 +201,13 @@ def test_rankings_update_players_and_alliances(member):
     own = Alliance.objects.get(tag="TAG")
     assert (own.name, own.member_count, own.points, own.rank) == ("Testallianz", 14, 20534, 2)
     assert Alliance.objects.count() == 15
+
+
+def test_ranking_removes_player_created_from_self_marker(member):
+    stale = Player.objects.create(name="SpielerMDu", rank=22)
+    submit(fixture_text(PLAYERS), member)
+    assert not Player.objects.filter(pk=stale.pk).exists()
+    assert Player.objects.get(name="SpielerM").rank == 22
 
 
 def test_diplomacy_needs_manager(member, admin_user):

@@ -13,6 +13,11 @@ The table is copied with tabs between the cells (as of 2026-12-09)::
 
 The points column header names the category ("Gesamtpunkte", buildings, research). The
 alliance cell of a player carries the alliance rank right after the tag ("[ALC]HP").
+
+The game marks the submitter's own row with a "Du" badge that is copied glued to the name
+("22	SpielerMDu	[TAG]	1.695"). If exactly one name ends in "Du", the badge is removed and
+the row is marked with ``is_self``. With several such names it is unclear which one is the
+badge, so all names are kept as they are and a warning is added.
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ MEDALS = {"🥇": 1, "🥈": 2, "🥉": 3}
 PLAYER_ALLIANCE_RE = re.compile(r"^\[(?P<tag>[^\]]{1,20})\](?P<rank>[A-Za-z]{0,4})$")
 ALLIANCE_RE = re.compile(r"^\[(?P<tag>[^\]]{1,20})\]\s*(?P<name>.*)$")
 COUNT_RE = re.compile(r"^(\d+)\s+(Spieler|Allianzen)$")
+SELF_MARKER = "Du"
 
 
 def category_of(header: str) -> str:
@@ -48,7 +54,7 @@ def _rank(cell: str) -> int | None:
 class HighscoreParser(Parser):
     key = "highscore"
     label = "Rangliste"
-    version = 1
+    version = 2
 
     def recognize(self, text: str) -> float:
         if "Rangliste" in text and re.search(r"^Rang\t", text, re.MULTILINE):
@@ -117,6 +123,7 @@ def _player_record(header, rows, category, expected) -> ParsedRecord | None:
         )
     if not players:
         return None
+    _strip_self_marker(players, warnings)
     complete = expected is None or expected == len(players)
     if not complete:
         warnings.append(f"{len(players)} von {expected} Spielern gefunden; die Kopie ist wohl unvollständig.")
@@ -126,6 +133,19 @@ def _player_record(header, rows, category, expected) -> ParsedRecord | None:
         data={"category": category, "column": header[3], "players": players, "complete": complete},
         warnings=warnings,
     )
+
+
+def _strip_self_marker(players: list[dict], warnings: list[str]) -> None:
+    """Remove the "Du" badge from the submitter's own row (see the module docstring)."""
+    marked = [p for p in players if p["name"].endswith(SELF_MARKER) and len(p["name"]) > len(SELF_MARKER)]
+    if len(marked) == 1:
+        marked[0]["name"] = marked[0]["name"][: -len(SELF_MARKER)]
+        marked[0]["is_self"] = True
+    elif len(marked) > 1:
+        names = ", ".join(p["name"] for p in marked)
+        warnings.append(
+            f"Mehrere Namen enden auf „{SELF_MARKER}“ ({names}); die eigene Markierung wurde nicht entfernt."
+        )
 
 
 def _alliance_record(header, rows, category, expected) -> ParsedRecord | None:

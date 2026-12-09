@@ -140,7 +140,7 @@ Rang	Spieler	Allianz	Gesamtpunkte
 19	SpielerN	[TAG]	1.714
 20	SpielerI	[TAG]	1.708
 21	SpielerG	[TAG]HC	1.704
-22	SpielerM	[TAG]	1.695
+22	SpielerMDu	[TAG]	1.695
 23	Spieler023	[ALD]HC	1.670
 24	Spieler024	–	1.597
 25	Spieler025	[ALB]HC	1.522

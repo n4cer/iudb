@@ -171,6 +171,15 @@ def _release_reservations(planet, owner, when) -> int:
     return released
 
 
+def _remove_marker_duplicate(name: str) -> None:
+    """Delete the player "<name>Du" that parser version 1 created from the game's "Du" badge.
+
+    Only players without planets are deleted; their scores came from the same rankings and are
+    stored again for the right player.
+    """
+    Player.objects.filter(name__iexact=name + "Du", planets__isnull=True).delete()
+
+
 @handles("player_ranking")
 def save_player_ranking(record, paste):
     data = record.data
@@ -183,6 +192,8 @@ def save_player_ranking(record, paste):
         if player is None:
             player = Player.objects.create(name=entry["name"][:50])
             created += 1
+        if entry.get("is_self"):
+            _remove_marker_duplicate(entry["name"])
         PlayerScore.objects.get_or_create(
             player=player,
             category=category,
