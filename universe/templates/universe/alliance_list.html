@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}{% load iudb universe %}
+{% block title %}Allianzen · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Allianzen</h2>
+  {% include "universe/_subnav.html" with active="alliances" %}
+</div>
+<p class="muted"><small>Mitglieder und Punkte stammen aus der Allianz-Rangliste, Diplomatie aus der Diplomatie-Seite (einfügen durch Admin, HP oder HC) oder manuell.</small></p>
+<div class="overflow-auto">
+<table class="compact striped">
+  <thead><tr><th class="num">Rang</th><th>Allianz</th><th>Name</th><th>Diplomatie</th><th class="num">Mitglieder</th><th class="num">bekannt</th><th class="num">Planeten</th><th class="num">Punkte</th><th class="num">Ø</th></tr></thead>
+  <tbody>
+  {% for a, dip in rows %}
+    <tr class="dip-row dip-{{ dip|default:'neutral' }}">
+      <td class="num">{{ a.rank|default:"" }}</td>
+      <td>{% include "universe/_alliance.html" with a=a dip=dip %}</td>
+      <td>{{ a.name }}</td>
+      <td>{% if dip %}<span class="badge dip-badge dip-{{ dip }}">{{ dip|dip_label }}</span>{% endif %}{% if a.status_note %} <small class="muted">{{ a.status_note }}</small>{% endif %}</td>
+      <td class="num">{{ a.member_count|default:"" }}</td>
+      <td class="num">{{ a.player_count }}</td>
+      <td class="num">{{ a.planet_count }}</td>
+      <td class="num">{{ a.points|de_number }}</td>
+      <td class="num">{{ a.avg_points|de_number }}</td>
+    </tr>
+  {% empty %}<tr><td colspan="9" class="muted">Noch keine Allianzen. Allianz-Rangliste aus dem Spiel einfügen.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,239 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+
+🚪 Logout
+KOMMANDO
+AKTIVER PLANET
+
+[3:42:3] Homeworld
+1 eigene Planeten
+
+◈
+Heimatwelt
+Homeworld
+
+▦
+Gebäude
+Planeten ausbauen
+
+▥
+Wirtschaft
+Produktion & Verbrauch
+
+⌬
+Forschung
+Technologien entwickeln
+
+♛
+Herrscherinfo
+Staatsform & Genetik
+
+△
+Werft
+Schiffe konstruieren
+
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+
+◎
+Galaxie
+Universum erkunden
+
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+
+✧
+IU News
+Ereignisse im Universum
+
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+330/h)
+8653
+🔩 Stahl(+80/h)
+1574
+🧪 Chemie(+60/h)
+8299
+🔷 VV4A(0/h)
+0
+👥 Bevölkerung(0/h)
+2250
+Frei: 100 / Gesamt: 2250 / Maximal: 2250
+😊 Zufriedenheit(+0,10/h)
+100,00 %
+🧊 Eis0,7% Eisabbau(−0,8/h)
+172
+💧 Wasser(+5/h)
+1879
+⚡ Energie(+75/h)
+9805
+💰 Credits(+209/h)
+27303
+🔬 Forschungspunkte
+487,31 FP/h
+🧪 Wo finde ich die besten Pornoseiten?
+6.322,9 / 9.600 FP
+LAGER
+⛓️ Eisen ∞
+🔩 Stahl ∞
+🔷 VV4A ∞
+🧪 Chemie 25.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 25.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+UNIVERSUM
+Rangliste
+Rangliste der aktuellen Spielrunde
+
+118 Spieler
+Spieler
+Allianzen
+Gesamt
+Gebäude
+Forschung
+Rang	Spieler	Allianz	Gesamtpunkte
+🥇	Spieler001	[ALC]HP	4.456
+🥈	SpielerA	[TAG]HP	4.225
+🥉	Spieler003	[ALA]HC	2.453
+4	Spieler004	[ALA]HC	2.256
+5	Spieler005	–	2.096
+6	Spieler006	[ALD]HP	2.052
+7	Spieler007	[ALA]HP	2.051
+8	Spieler008	[ALA]HC	2.035
+9	Spieler009	[ALB]HC	2.008
+10	Spieler010	–	1.994
+11	Spieler011	[ALA]HC	1.944
+12	SpielerB	[TAG]HC	1.938
+13	Spieler013	[ALA]HC	1.888
+14	Spieler014	[ALA]HC	1.840
+15	Spieler015	[ALA]HC	1.829
+16	Spieler016	–	1.790
+17	Spieler017	[ALB]HP	1.726
+18	Spieler018	–	1.718
+19	SpielerN	[TAG]	1.714
+20	SpielerI	[TAG]	1.708
+21	SpielerG	[TAG]HC	1.704
+22	SpielerM	[TAG]	1.695
+23	Spieler023	[ALD]HC	1.670
+24	Spieler024	–	1.597
+25	Spieler025	[ALB]HC	1.522
+26	Spieler026	[ALA]HC	1.517
+27	SpielerJ	[TAG]	1.515
+28	Spieler028	[ALA]HC	1.463
+29	Spieler029	[ALA]HC	1.414
+30	Spieler030	[ALJ]HP	1.387
+31	Spieler031	[ALG]HC	1.356
+32	Spieler032	[ALE]HC	1.327
+33	SpielerH	[TAG]	1.318
+34	SpielerD	[TAG]	1.303
+35	Spieler035	–	1.257
+36	Spieler036	[ALB]HC	1.246
+37	Spieler037	[ALF]HC	1.236
+38	Spieler038	[ALA]HC	1.233
+39	Spieler039	[ALA]HC	1.231
+40	Spieler040	[ALA]HC	1.205
+41	Spieler041	[ALA]HC	1.194
+42	Spieler042	[ALA]HC	1.157
+43	Spieler043	[ALA]HC	1.157
+44	Spieler044	[ALH]HP	1.156
+45	Spieler045	[ALE]HP	1.110
+46	Spieler046	[ALA]HC	1.102
+47	Spieler047	[ALF]HP	1.095
+48	Spieler048	–	1.086
+49	SpielerC	[TAG]HC	1.083
+50	Spieler050	[ALA]HC	1.030
+51	Spieler051	[ALK]HP	1.020
+52	Spieler052	[ALE]HC	988
+53	Spieler053	[ALI]HP	982
+54	Spieler054	–	940
+55	Spieler055	[ALI]HC	939
+56	Spieler056	[ALA]HC	938
+57	Spieler057	[ALA]HC	934
+58	Spieler058	[ALA]HC	867
+59	Spieler059	[ALA]HC	857
+60	Spieler060	[ALA]HC	848
+61	Spieler061	[ALA]HC	843
+62	Spieler062	[ALA]HC	840
+63	Spieler063	[ALA]HC	824
+64	Spieler064	[ALA]HC	799
+65	SpielerK	[TAG]	797
+66	Spieler066	–	779
+67	Spieler067	[ALF]HC	749
+68	Spieler068	[ALA]HC	743
+69	Spieler069	[ALL]HP	725
+70	SpielerL	[TAG]	709
+71	Spieler071	[ALA]HC	694
+72	Spieler072	[ALG]HC	663
+73	Spieler073	[ALA]HC	634
+74	Spieler074	[ALA]HC	604
+75	Spieler075	[ALG]HP	571
+76	Spieler076	[ALA]HC	497
+77	SpielerF	[TAG]	493
+78	Spieler078	[ALH]	485
+79	Spieler079	–	478
+80	Spieler080	[ALM]HP	477
+81	Spieler081	[ALN]HP	435
+82	Spieler082	[ALH]	433
+83	Spieler083	–	417
+84	Spieler084	[ALH]	415
+85	SpielerE	[TAG]	330
+86	Spieler086	[ALA]HC	262
+87	Spieler087	[ALC]HC	252
+88	Spieler088	[ALA]HC	249
+89	Spieler089	–	232
+90	Spieler090	–	186
+91	Spieler091	[ALM]HC	148
+92	Spieler092	[ALA]HC	138
+93	Spieler093	[ALA]HC	115
+94	Spieler094	[ALA]HC	95
+95	Spieler095	[ALA]HC	77
+96	Spieler096	–	53
+97	Spieler097	[ALA]HC	47
+98	Spieler098	[ALA]HC	45
+99	Spieler099	[ALA]HC	33
+100	Spieler100	[ALA]HC	32
+101	Spieler101	–	23
+102	Spieler102	–	21
+103	Spieler103	[ALA]HC	12
+104	Spieler104	–	9
+105	Spieler105	–	9
+106	Spieler106	–	9
+107	Spieler107	[ALA]HC	9
+108	Spieler108	–	7
+109	Spieler109	–	4
+110	Spieler110	–	4
+111	Spieler111	–	2
+112	Spieler112	–	2
+113	Spieler113	–	2
+114	Spieler114	–	0
+115	Spieler115	–	0
+116	Spieler116	–	0
+117	Spieler117	–	0
+118	Spieler118	–	0

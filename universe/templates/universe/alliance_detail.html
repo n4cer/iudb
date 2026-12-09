@@ -1,0 +1,42 @@
+{% extends "core/base.html" %}{% load iudb universe %}
+{% block title %}[{{ ally.tag }}] · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2><span class="ally-tag dip-{{ dip|default:'neutral' }}">[{{ ally.tag }}]</span> {{ ally.name }}</h2>
+  {% include "universe/_subnav.html" with active="alliances" %}
+</div>
+<div class="facts">
+  <div class="fact"><small>Diplomatie</small>{% if dip %}<span class="badge dip-badge dip-{{ dip }}">{{ dip|dip_label }}</span>{% else %}neutral{% endif %}{% if ally.status_since %} <small class="muted">seit {{ ally.status_since|date:"d.m.Y" }}</small>{% endif %}</div>
+  <div class="fact"><small>Rang</small>{{ ally.rank|default:"–" }}</div>
+  <div class="fact"><small>Mitglieder</small>{{ ally.member_count|default:"–" }}</div>
+  <div class="fact"><small>Punkte</small>{{ ally.points|de_number }}</div>
+</div>
+{% if ally.status_note %}<p>{{ ally.status_note }}</p>{% endif %}
+
+{% if user.can_manage_members and not is_own %}
+<details>
+  <summary>Diplomatie ändern</summary>
+  <form method="post" action="{% url 'alliance_status' ally.pk %}" class="filters">{% csrf_token %}
+    <label>{{ form.status.label }} {{ form.status }}</label>
+    <label>{{ form.status_note.label }} {{ form.status_note }}</label>
+    <button type="submit">Speichern</button>
+  </form>
+</details>
+{% endif %}
+
+<h4>Bekannte Spieler ({{ players|length }})</h4>
+<table class="compact striped">
+  <thead><tr><th>Spieler</th><th>Rang</th><th class="num">Punkte</th><th class="num">Planeten</th><th>Koordinaten</th></tr></thead>
+  <tbody>
+  {% for p in players %}
+    <tr>
+      <td><a href="{{ p.get_absolute_url }}">{{ p.name }}</a></td>
+      <td>{% if p.alliance_rank %}<span class="badge rank-{{ p.alliance_rank }}">{{ p.alliance_rank|upper }}</span>{% endif %}</td>
+      <td class="num">{{ p.points|de_number }}</td>
+      <td class="num">{{ p.planet_count }}</td>
+      <td><small>{% for o in p.planets.all %}<a href="{% url 'system_detail' o.planet.galaxy o.planet.system %}">{{ o.planet.coords }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</small></td>
+    </tr>
+  {% empty %}<tr><td colspan="5" class="muted">Keine Spieler bekannt.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

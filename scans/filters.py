@@ -5,6 +5,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from core.models import SiteSettings
+from universe.models import Reservation
 
 from .models import Planet
 
@@ -34,6 +35,16 @@ class ScanFilterForm(forms.Form):
     special = forms.CharField(label="Besonderheit", required=False, max_length=50)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
+    occupancy = forms.ChoiceField(
+        label="Besiedlung",
+        required=False,
+        choices=[
+            ("", "egal"),
+            ("free", "nicht besiedelt"),
+            ("unreserved", "frei, nicht reserviert"),
+            ("taken", "besiedelt"),
+        ],
+    )
     sort = forms.ChoiceField(
         required=False,
         choices=[(key, key) for key in SORTS],
@@ -79,5 +90,17 @@ class ScanFilterForm(forms.Form):
         if data["max_age"]:
             since = timezone.now() - timedelta(days=data["max_age"])
             queryset = queryset.filter(latest_geoscan__reported_at__gte=since)
+        queryset = self._filter_occupancy(queryset, data["occupancy"])
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
+
+    @staticmethod
+    def _filter_occupancy(queryset, occupancy):
+        """Owners come from the universe app (galaxy views); unknown planets count as not colonised."""
+        if occupancy in {"free", "unreserved"}:
+            queryset = queryset.filter(occupation__owner__isnull=True)
+        if occupancy == "unreserved":
+            queryset = queryset.exclude(pk__in=Reservation.objects.active().values("planet_id"))
+        if occupancy == "taken":
+            queryset = queryset.filter(occupation__owner__isnull=False)
+        return queryset

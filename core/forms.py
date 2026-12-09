@@ -14,6 +14,7 @@ class SiteSettingsForm(forms.ModelForm):
             "rating_medium_min",
             "scan_fresh_days",
             "scan_old_days",
+            "reservation_days",
         ]
 
     def clean(self):

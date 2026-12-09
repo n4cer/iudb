@@ -1,0 +1,481 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+
+🚪 Logout
+KOMMANDO
+AKTIVER PLANET
+
+[3:42:3] Homeworld
+1 eigene Planeten
+
+◈
+Heimatwelt
+Homeworld
+
+▦
+Gebäude
+Planeten ausbauen
+
+▥
+Wirtschaft
+Produktion & Verbrauch
+
+⌬
+Forschung
+Technologien entwickeln
+
+♛
+Herrscherinfo
+Staatsform & Genetik
+
+△
+Werft
+Schiffe konstruieren
+
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+
+◎
+Galaxie
+Universum erkunden
+
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+
+✧
+IU News
+Ereignisse im Universum
+
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+330/h)
+8627
+🔩 Stahl(+80/h)
+1567
+🧪 Chemie(+60/h)
+8295
+🔷 VV4A(0/h)
+0
+👥 Bevölkerung(0/h)
+2250
+Frei: 100 / Gesamt: 2250 / Maximal: 2250
+😊 Zufriedenheit(+0,10/h)
+100,00 %
+🧊 Eis0,7% Eisabbau(−0,8/h)
+172
+💧 Wasser(+5/h)
+1879
+⚡ Energie(+75/h)
+9799
+💰 Credits(+209/h)
+27286
+🔬 Forschungspunkte
+487,31 FP/h
+🧪 Wo finde ich die besten Pornoseiten?
+6.283,3 / 9.600 FP
+LAGER
+⛓️ Eisen ∞
+🔩 Stahl ∞
+🔷 VV4A ∞
+🧪 Chemie 25.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 25.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+UNIVERSUM
+Galaxiekarte
+Erkunde die Weiten des IceUniverse.
+
+← Zurück zur Galaxieübersicht
+Galaxie 3
+Sonnensystem suchen
+z. B. 99
+
+3-1
+· Unbekannt
+
+3-2
+· Unbekannt
+
+3-3
+· Unbekannt
+
+3-4
+· Unbekannt
+
+3-5
+· Unbekannt
+
+3-6
+· Unbekannt
+
+3-7
+· Unbekannt
+
+3-8
+· Unbekannt
+
+3-9
+· Unbekannt
+
+3-10
+· Unbekannt
+
+3-11
+· Unbekannt
+
+3-12
+· Unbekannt
+
+3-13
+· Unbekannt
+
+3-14
+· Unbekannt
+
+3-15
+· Unbekannt
+
+3-16
+· Unbekannt
+
+3-17
+· Unbekannt
+
+3-18
+· Unbekannt
+
+3-19
+· Unbekannt
+
+3-20
+· Unbekannt
+
+3-21
+· Unbekannt
+
+3-22
+· Unbekannt
+
+3-23
+· Unbekannt
+
+3-24
+· Unbekannt
+
+3-25
+· Unbekannt
+
+3-26
+· Unbekannt
+
+3-27
+· Unbekannt
+
+3-28
+· Unbekannt
+
+3-29
+· Unbekannt
+
+3-30
+· Unbekannt
+
+3-31
+· Unbekannt
+
+3-32
+· Unbekannt
+
+3-33
+· Unbekannt
+
+3-34
+· Unbekannt
+
+3-35
+· Unbekannt
+
+3-36
+· Unbekannt
+
+3-37
+· Unbekannt
+
+3-38
+· Unbekannt
+
+3-39
+· Unbekannt
+
+3-40
+· Unbekannt
+
+3-41
+· Unbekannt
+
+3-42
+✧ Entdeckt
+🏠 1 eigener Planet
+
+3-43
+· Unbekannt
+
+3-44
+· Unbekannt
+
+3-45
+· Unbekannt
+
+3-46
+· Unbekannt
+
+3-47
+· Unbekannt
+
+3-48
+· Unbekannt
+
+3-49
+· Unbekannt
+
+3-50
+· Unbekannt
+
+3-51
+· Unbekannt
+
+3-52
+· Unbekannt
+
+3-53
+· Unbekannt
+
+3-54
+· Unbekannt
+
+3-55
+· Unbekannt
+
+3-56
+· Unbekannt
+
+3-57
+· Unbekannt
+
+3-58
+· Unbekannt
+
+3-59
+· Unbekannt
+
+3-60
+· Unbekannt
+
+3-61
+· Unbekannt
+
+3-62
+· Unbekannt
+
+3-63
+· Unbekannt
+
+3-64
+· Unbekannt
+
+3-65
+· Unbekannt
+
+3-66
+· Unbekannt
+
+3-67
+· Unbekannt
+
+3-68
+· Unbekannt
+
+3-69
+· Unbekannt
+
+3-70
+· Unbekannt
+
+3-71
+· Unbekannt
+
+3-72
+· Unbekannt
+
+3-73
+· Unbekannt
+
+3-74
+· Unbekannt
+
+3-75
+· Unbekannt
+
+3-76
+· Unbekannt
+
+3-77
+· Unbekannt
+
+3-78
+· Unbekannt
+
+3-79
+· Unbekannt
+
+3-80
+✧ Entdeckt
+
+3-81
+✧ Entdeckt
+
+3-82
+✧ Entdeckt
+
+3-83
+✧ Entdeckt
+
+3-84
+✧ Entdeckt
+Gelber Nebel
+
+3-85
+✧ Entdeckt
+
+3-86
+✧ Entdeckt
+
+3-87
+✧ Entdeckt
+
+3-88
+✧ Entdeckt
+
+3-89
+✧ Entdeckt
+
+3-90
+✧ Entdeckt
+
+3-91
+✧ Entdeckt
+
+3-92
+✧ Entdeckt
+
+3-93
+✧ Entdeckt
+
+3-94
+✧ Entdeckt
+
+3-95
+✧ Entdeckt
+
+3-96
+✧ Entdeckt
+
+3-97
+✧ Entdeckt
+
+3-98
+✧ Entdeckt
+
+3-99
+· Unbekannt
+
+3-100
+✧ Entdeckt
+
+3-101
+✧ Entdeckt
+
+3-102
+✦ Sternentor
+
+3-103
+✧ Entdeckt
+
+3-104
+✧ Entdeckt
+
+3-105
+✧ Entdeckt
+
+3-106
+✧ Entdeckt
+
+3-107
+✧ Entdeckt
+
+3-108
+✧ Entdeckt
+
+3-109
+✧ Entdeckt
+
+3-110
+✧ Entdeckt
+
+3-111
+✧ Entdeckt
+
+3-112
+✧ Entdeckt
+
+3-113
+✧ Entdeckt
+
+3-114
+✧ Entdeckt
+Grüner Nebel
+
+3-115
+✧ Entdeckt
+
+3-116
+✧ Entdeckt
+
+3-117
+✧ Entdeckt
+
+3-118
+✧ Entdeckt
+
+3-119
+· Unbekannt
+
+3-120
+· Unbekannt

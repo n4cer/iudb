@@ -16,6 +16,7 @@
       <th class="num"><a href="?{% query_with sort='gravity' page=None %}" hx-get="?{% query_with sort='gravity' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'gravity' %}class="sort-active"{% endif %}>Grav.</a></th>
       <th>Mond</th>
       <th>Besonderheiten</th>
+      <th>Besitzer</th>
       <th><a href="?{% query_with sort='age' page=None %}" hx-get="?{% query_with sort='age' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'age' %}class="sort-active"{% endif %}>Stand</a></th>
     </tr>
   </thead>
@@ -33,10 +34,12 @@
       <td class="num">{% if scan.gravity is not None %}{{ scan.gravity|de_number:2 }} g{% else %}–{% endif %}</td>
       <td>{% if scan.has_moon is True %}ja{% elif scan.has_moon is False %}nein{% else %}–{% endif %}</td>
       <td><small>{{ scan.specials|default:"" }}</small></td>
+      <td>{% with owner=planet.occupation.owner %}{% if owner %}<a href="{{ owner.get_absolute_url }}">{{ owner.name }}</a>{% if owner.alliance %} <small class="muted">[{{ owner.alliance.tag }}]</small>{% endif %}{% elif planet.occupation %}<span class="muted">frei</span>{% else %}<span class="muted" title="noch keine Systemansicht">?</span>{% endif %}{% endwith %}
+        {% for r in planet.active_reservations %}<span class="badge reserved-badge" title="reserviert bis {{ r.expires_at|date:'d.m.' }}">★ {{ r.user }}</span>{% endfor %}</td>
       <td class="{{ scan.reported_at|age_class }}" title="eingefügt von {{ scan.submitted_by|default:'?' }}">{{ scan.reported_at|date:"d.m.y H:i" }}{% if scan.reported_at_estimated %}*{% endif %}</td>
     </tr>
   {% endwith %}{% empty %}
-    <tr><td colspan="12" class="muted">Keine Scans gefunden.</td></tr>
+    <tr><td colspan="13" class="muted">Keine Scans gefunden.</td></tr>
   {% endfor %}
   </tbody>
 </table>

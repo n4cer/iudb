@@ -182,3 +182,53 @@ button.owned-on { background: var(--owned); border-color: var(--owned); color: #
 .tm-legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: .15rem; margin-right: .3rem; vertical-align: -1px; }
 .tm-legend .sep { flex-basis: 100%; height: 0; }
 .graph-toolbar select { width: auto; margin: 0; padding: .3rem 2rem .3rem .6rem; height: auto; font-size: .85rem; }
+
+/* --- Universe ------------------------------------------------------------------------------------ */
+:root { --dip-own: #4a90d9; --dip-ally: #4cc27f; --dip-nap: #3fb6b0; --dip-war: #d9534f; --reserved: #e0b44c; }
+.subnav { display: flex; flex-wrap: wrap; gap: .3rem; }
+.subnav a { padding: .2rem .7rem; border-radius: 1rem; border: 1px solid var(--pico-muted-border-color); font-size: .85rem; text-decoration: none; margin: 0; }
+.subnav a[aria-current="page"] { background: var(--pico-primary-background); border-color: var(--pico-primary-background); color: #fff; }
+.galaxy { margin-bottom: 1.5rem; }
+.galaxy h3 small { font-size: .75rem; font-weight: 400; margin-left: .5rem; }
+.sysgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.6rem, 1fr)); gap: 3px; }
+.sys { position: relative; display: block; height: 2.3rem; border-radius: .3rem; font-size: .7rem; line-height: 1; padding: .2rem .25rem;
+  color: #dbe7f7; text-decoration: none; border: 1px solid transparent; background: #1a2333; }
+a.sys:hover { border-color: #cfe0f5; text-decoration: none; }
+.sys .n { opacity: .85; font-variant-numeric: tabular-nums; }
+.sys .mark { position: absolute; right: .2rem; top: .15rem; font-size: .7rem; color: #f3d27a; }
+.sys .dots { position: absolute; left: .2rem; bottom: .2rem; display: flex; gap: 2px; }
+.sys.unknown { background: #0d121b; color: #4a5568; }
+.sys.known { background: #1f2a3c; }
+.sys.age-fresh { background: #17442c; }
+.sys.age-medium { background: #4d3f17; }
+.sys.age-old { background: #4a1f1f; }
+.sys.gate { border-color: #b8860b; }
+.sys-sample { display: inline-block; width: .9rem; height: .9rem; border-radius: .2rem; margin-right: .3rem; vertical-align: -2px; }
+.sys-sample.unknown { background: #0d121b; border: 1px solid #2a3344; } .sys-sample.known { background: #1f2a3c; }
+.sys-sample.age-fresh { background: #17442c; } .sys-sample.age-medium { background: #4d3f17; } .sys-sample.age-old { background: #4a1f1f; }
+.dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--pico-muted-color); }
+.sys-legend .dot { margin-right: .3rem; }
+.dot.dip-own { background: var(--dip-own); } .dot.dip-ally { background: var(--dip-ally); }
+.dot.dip-nap { background: var(--dip-nap); } .dot.dip-war { background: var(--dip-war); }
+.dot.reserved { background: var(--reserved); border-radius: 1px; transform: rotate(45deg); }
+.ally-tag { font-weight: 600; text-decoration: none; }
+.ally-tag.dip-own { color: var(--dip-own); } .ally-tag.dip-ally { color: var(--dip-ally); }
+.ally-tag.dip-nap { color: var(--dip-nap); } .ally-tag.dip-war { color: var(--dip-war); }
+.dip-badge { color: #fff; }
+.dip-badge.dip-own { background: var(--dip-own); } .dip-badge.dip-ally { background: var(--dip-ally); }
+.dip-badge.dip-nap { background: var(--dip-nap); } .dip-badge.dip-war { background: var(--dip-war); }
+tr.dip-row.dip-own td:first-child { box-shadow: inset 3px 0 0 var(--dip-own); }
+tr.dip-row.dip-ally td:first-child { box-shadow: inset 3px 0 0 var(--dip-ally); }
+tr.dip-row.dip-nap td:first-child { box-shadow: inset 3px 0 0 var(--dip-nap); }
+tr.dip-row.dip-war td:first-child { box-shadow: inset 3px 0 0 var(--dip-war); }
+.reserved-badge { background: color-mix(in srgb, var(--reserved) 25%, transparent); color: var(--reserved); }
+.gate-badge { background: #4d3f17; color: #f3d27a; }
+.sysnav { display: flex; gap: 1rem; font-size: .9rem; }
+details.reserve { margin: 0; }
+details.reserve summary { font-size: .85rem; color: var(--pico-primary); }
+details.reserve summary::after { display: none; }
+.sys .mark.geo { color: #8fc1ff; }
+details.reserve form { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+details.reserve input, details.reserve select, details.reserve button { width: auto; margin: 0; padding: .2rem .5rem; height: auto; font-size: .85rem; }
+.spark { width: 100%; max-width: 30rem; height: 3rem; display: block; margin-bottom: .5rem; }
+.spark polyline { fill: none; stroke: var(--pico-primary); stroke-width: 1.5; vector-effect: non-scaling-stroke; }

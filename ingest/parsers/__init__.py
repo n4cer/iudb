@@ -12,6 +12,9 @@ MODULES = [
     "ingest.parsers.research_overview",
     "ingest.parsers.alliance_members",
     "ingest.parsers.building_info",
+    "ingest.parsers.galaxy",
+    "ingest.parsers.highscore",
+    "ingest.parsers.diplomacy",
 ]
 
 

@@ -1,0 +1,260 @@
+"""Stores galaxy maps, solar systems, rankings and diplomacy.
+
+The game text carries no timestamp, so the time of pasting counts as the time of observation.
+Every handler compares it with what is stored, so re-processing an older paste (``reparse``)
+never overwrites newer data.
+"""
+
+from django.urls import reverse
+
+from accounts.models import AuditEvent
+from ingest.handlers import Outcome, handles
+from scans.models import Planet
+
+from .models import Alliance, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
+
+
+def _newer(stored, when) -> bool:
+    return stored is not None and stored > when
+
+
+@handles("galaxy_map")
+def save_galaxy_map(record, paste):
+    data = record.data
+    galaxy, when = data["galaxy"], paste.submitted_at
+    existing = {s.system: s for s in SolarSystem.objects.filter(galaxy=galaxy)}
+    created = changed = 0
+    for entry in data["systems"]:
+        system = existing.get(entry["system"])
+        is_new = system is None
+        if is_new:
+            system = SolarSystem(galaxy=galaxy, system=entry["system"])
+        before = (system.discovered, system.kind, system.feature, system.mapped_at)
+        if entry["status"] in {"discovered", "stargate"}:
+            system.discovered = True  # "Unbekannt" is the submitter's view only and never undoes this
+        if entry["status"] == "stargate":
+            system.kind = "stargate"
+        if entry["features"] and not _newer(system.mapped_at, when):
+            system.feature = ", ".join(entry["features"])[:100]
+        if not _newer(system.mapped_at, when):
+            system.mapped_at = when
+        if is_new:
+            system.save()
+            created += 1
+        elif before != (system.discovered, system.kind, system.feature, system.mapped_at):
+            system.save()
+            changed += 1
+    known = sum(1 for e in data["systems"] if e["status"] in {"discovered", "stargate"})
+    message = f"{known} von {len(data['systems'])} Systemen entdeckt"
+    status = "created" if created else "updated" if changed else "unchanged"
+    return Outcome(status, message, reverse("universe_overview") + f"#galaxie-{galaxy}")
+
+
+@handles("galaxy_system")
+def save_solar_system(record, paste):
+    data = record.data
+    when = paste.submitted_at
+    system, created = SolarSystem.objects.get_or_create(galaxy=data["galaxy"], system=data["system"])
+    url = system.get_absolute_url()
+    if _newer(system.scanned_at, when):
+        return Outcome("skipped", "Es gibt schon eine neuere Systemansicht.", url)
+
+    system.discovered = True
+    system.kind = data.get("kind") or ""
+    system.center = (data.get("center") or "")[:50]
+    if data.get("position_count"):
+        system.position_count = data["position_count"]
+    first_scan = system.scanned_at is None
+    system.scanned_at, system.scanned_by = when, paste.submitted_by
+    system.save()
+
+    events, released, colonies = [], 0, 0
+    for entry in data["planets"]:
+        planet, _ = Planet.objects.get_or_create(
+            galaxy=data["galaxy"], system=data["system"], position=entry["position"]
+        )
+        _update_planet_types(planet, entry)
+        owner = _owner(entry, when)
+        colonies += owner is not None
+        event = _apply_occupation(planet, owner, entry, paste, when)
+        if event:
+            events.append(event)
+        if owner is not None:
+            released += _release_reservations(planet, owner, when)
+
+    parts = [f"{colonies} besiedelt"]
+    if events:
+        parts.append("Änderungen: " + "; ".join(events))
+    if released:
+        parts.append(f"{released} Reservierung(en) beendet")
+    if data["kind"] == "stargate":
+        parts = ["Sternentor"]
+    status = "created" if created or first_scan else "updated"
+    return Outcome(status, ", ".join(parts), url)
+
+
+def _update_planet_types(planet, entry):
+    fields = []
+    if entry["planet_type"] and planet.planet_type != entry["planet_type"][:50]:
+        planet.planet_type = entry["planet_type"][:50]
+        fields.append("planet_type")
+    if planet.object_type != entry["object_type"][:50]:
+        planet.object_type = entry["object_type"][:50]
+        fields.append("object_type")
+    if fields:
+        planet.save(update_fields=fields + ["updated_at"])
+
+
+def _owner(entry, when):
+    if not entry["owner"]:
+        return None
+    player = Player.by_name(entry["owner"])
+    alliance = Alliance.by_tag(entry["alliance_tag"]) if entry["alliance_tag"] else None
+    player.set_alliance(alliance, None, when)
+    if not _newer(player.last_seen_at, when):
+        player.last_seen_at = when
+    player.save()
+    return player
+
+
+def _apply_occupation(planet, owner, entry, paste, when) -> str:
+    """Store the occupation; return a short description of an ownership change, if any."""
+    occupation = Occupation.objects.filter(planet=planet).select_related("owner").first()
+    values = {
+        "owner": owner,
+        "planet_name": entry["planet_name"][:100],
+        "points": entry["points"],
+        "seen_at": when,
+        "seen_by": paste.submitted_by,
+        "paste": paste,
+    }
+    if occupation is None:
+        Occupation.objects.create(planet=planet, **values)
+        return ""
+    if _newer(occupation.seen_at, when):
+        return ""
+    old = occupation.owner
+    for name, value in values.items():
+        setattr(occupation, name, value)
+    occupation.save()
+    if (old.pk if old else None) == (owner.pk if owner else None):
+        return ""
+    if old and owner:
+        kind = PlanetEvent.Kind.CHANGED
+    else:
+        kind = PlanetEvent.Kind.COLONIZED if owner else PlanetEvent.Kind.ABANDONED
+    PlanetEvent.objects.get_or_create(
+        planet=planet,
+        paste=paste,
+        defaults={
+            "kind": kind,
+            "seen_at": when,
+            "old_owner": old.name if old else "",
+            "new_owner": owner.name if owner else "",
+        },
+    )
+    if kind == PlanetEvent.Kind.CHANGED:
+        return f"{planet.coords} {old.name} → {owner.name}"
+    if owner:
+        return f"{planet.coords} von {owner.name} besiedelt"
+    return f"{planet.coords} von {old.name} verlassen"
+
+
+def _release_reservations(planet, owner, when) -> int:
+    released = 0
+    for reservation in Reservation.objects.active().filter(planet=planet, created_at__lte=when).select_related("user"):
+        own = reservation.user.username.lower() == owner.name.lower()
+        reservation.released_at = when
+        reservation.release_reason = "selbst besiedelt" if own else f"besiedelt von {owner.name}"[:100]
+        reservation.save(update_fields=["released_at", "release_reason"])
+        released += 1
+    return released
+
+
+@handles("player_ranking")
+def save_player_ranking(record, paste):
+    data = record.data
+    when = paste.submitted_at
+    category = data["category"]
+    points_field = {"total": "points", "building": "points_building", "research": "points_research"}.get(category)
+    created = updated = 0
+    for entry in data["players"]:
+        player = Player.objects.filter(name__iexact=entry["name"]).first()
+        if player is None:
+            player = Player.objects.create(name=entry["name"][:50])
+            created += 1
+        PlayerScore.objects.get_or_create(
+            player=player,
+            category=category,
+            recorded_at=when,
+            defaults={"points": entry["points"], "rank": entry["rank"]},
+        )
+        if category == "total" and not _newer(player.ranking_updated_at, when):
+            alliance = Alliance.by_tag(entry["tag"]) if entry["tag"] else None
+            player.set_alliance(alliance, entry["alliance_rank"], when)
+            player.rank = entry["rank"]
+            player.ranking_updated_at = when
+        if points_field and not _newer(player.ranking_updated_at, when):
+            setattr(player, points_field, entry["points"])
+        player.save()
+        updated += 1
+    message = f"{updated} Spieler ({created} neu)"
+    return Outcome("updated" if updated else "unchanged", message, reverse("player_list"))
+
+
+@handles("alliance_ranking")
+def save_alliance_ranking(record, paste):
+    data = record.data
+    when = paste.submitted_at
+    if data["category"] != "total":
+        return Outcome("skipped", "Nur die Gesamtwertung der Allianzen wird übernommen.", reverse("alliance_list"))
+    count = 0
+    for entry in data["alliances"]:
+        alliance = Alliance.by_tag(entry["tag"], entry["name"])
+        if _newer(alliance.ranking_updated_at, when):
+            continue
+        alliance.member_count = entry["members"]
+        alliance.points = entry["points"]
+        alliance.avg_points = entry["avg_points"]
+        alliance.rank = entry["rank"]
+        alliance.ranking_updated_at = when
+        alliance.save()
+        count += 1
+    return Outcome("updated" if count else "unchanged", f"{count} Allianzen", reverse("alliance_list"))
+
+
+@handles("diplomacy")
+def save_diplomacy(record, paste):
+    submitter = paste.submitted_by
+    url = reverse("alliance_list")
+    if submitter is None or not submitter.can_manage_members:
+        return Outcome("skipped", "Diplomatie übernehmen nur Admin, HP und HC. Der Text ist gespeichert.", url)
+
+    data = record.data
+    when = paste.submitted_at
+    listed, changes = set(), []
+    for relation in data["relations"]:
+        alliance = Alliance.by_tag(relation["tag"], relation["name"])
+        listed.add(alliance.pk)
+        if not relation["status"] or _newer(alliance.status_updated_at, when):
+            continue
+        if alliance.status != relation["status"]:
+            changes.append(f"[{alliance.tag}] → {Alliance.Status(relation['status']).label}")
+        alliance.status = relation["status"]
+        alliance.status_since = relation["since"]
+        alliance.status_updated_at = when
+        alliance.save()
+
+    if data.get("complete"):
+        # the game lists every NAP and war; relations missing from the list have ended
+        for alliance in Alliance.objects.filter(status__in=["nap", "war"]).exclude(pk__in=listed):
+            if _newer(alliance.status_updated_at, when):
+                continue
+            changes.append(f"[{alliance.tag}] → neutral")
+            alliance.status, alliance.status_since, alliance.status_updated_at = "", None, when
+            alliance.save()
+
+    if changes:
+        AuditEvent.log(None, "diplomacy.paste", "Diplomatie übernommen: " + ", ".join(changes), user=submitter)
+    message = ", ".join(changes) if changes else f"{len(data['relations'])} Beziehungen, keine Änderung"
+    return Outcome("updated" if changes else "unchanged", message, url)

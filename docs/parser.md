@@ -21,6 +21,10 @@ A parser recognizes a specific game page in pasted text and turns it into record
 | `research_overview` | `ingest/parsers/research_overview.py` | research overview (cards "category / EVO n / name / status") | verified with a real copy from 2026-12-09 |
 | `building_info` | `ingest/parsers/building_info.py` | buildings page: full list and/or expanded entries | verified with real copies from 2026-12-09 |
 | `alliance_members` | `ingest/parsers/alliance_members.py` | Allianzen → Übersicht ("MEINE ALLIANZ", "Mitglieder (n)" with name/rank pairs) | verified with a real copy from 2026-12-09 |
+| `galaxy_map` | `ingest/parsers/galaxy.py` | Galaxie → one galaxy ("Galaxiekarte", "Galaxie n", lines "g-s" with status) | verified with a real copy from 2026-12-09 |
+| `galaxy_system` | `ingest/parsers/galaxy.py` | Galaxie → one solar system ("Sonnensystem g-s", planet table or "✦ Sternentor") | verified with real copies from 2026-12-09 |
+| `highscore` | `ingest/parsers/highscore.py` | Rangliste, players or alliances (tab-separated table starting with "Rang") | verified with real copies from 2026-12-09 |
+| `diplomacy` | `ingest/parsers/diplomacy.py` | Allianzen → Diplomatie ("Bestehende Beziehungen") | verified with a real copy from 2026-12-09 |
 
 What to copy (in-game menu names are German):
 
@@ -43,6 +47,24 @@ are already known.
   to matching iudb accounts. Only pastes by an admin, HP or HC are applied; HP/HC can only set
   ranks below their own (an HC cannot appoint HCs). The result lists players without an iudb
   account. An older paste never overrides a newer rank (later paste or manual change).
+
+- **Galaxy map:** Galaxie → choose a galaxy → copy. Records every system of the galaxy, marks
+  discovered systems, stargates and features such as nebulae. "Unbekannt" only means the
+  submitter has not discovered the system yet; it never undoes a discovery by someone else.
+- **Solar system:** Galaxie → open a system → copy. Stores planet type, object type, owner,
+  alliance tag, planet name and points per position. Owners become players, tags become
+  alliances. A changed owner is recorded as "besiedelt", "Besitzer gewechselt" or "verlassen",
+  and active reservations of a planet that is now colonised end automatically.
+- **Ranking:** Rangliste → Spieler or Allianzen → copy. Player ranking: rank, points, alliance
+  and HP/HC per player, plus a points history. The category (Gesamt, Gebäude, Forschung) comes
+  from the points column; only the total ranking sets rank and alliance. Alliance ranking:
+  name, members and points (total only).
+- **Diplomacy:** Allianzen → Diplomatie → copy. Sets NAP and war per alliance. Only pastes by an
+  admin, HP or HC are applied. When the counters show the list is complete, NAPs and wars that
+  are no longer listed are reset to neutral; a manually set Bündnis stays.
+
+The game shows no date on these pages, so the time of pasting counts as the time of
+observation. A paste never overrides data seen later (e.g. on `reparse`).
 
 Geo reports: special properties (e.g. "Gold", "Natürliche Quelle: 15 / h") are combined into
 "Natürliche Quelle (15 / h), Gold"; the scan list can filter on them.

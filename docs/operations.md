@@ -26,6 +26,12 @@ iudb keeps two separate things per user:
   their own. An HP can manage HCs and members, an HC only members. Nobody but an admin can edit
   admins. Guests never get management rights, whatever their rank.
 
+Universe data follows the same split: every member may paste galaxy views and rankings, but only
+admins, HP and HC may apply the diplomacy page or change an alliance's diplomacy status by hand.
+Members may reserve free planets for themselves and extend or release their own reservations;
+admins, HP and HC may reserve for others and release any reservation. How long a reservation
+lasts is set under Einstellungen ("Planetenreservierung gilt", default 14 days).
+
 ## Updates
 
 ```bash

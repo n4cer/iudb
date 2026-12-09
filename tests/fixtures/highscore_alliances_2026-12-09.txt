@@ -1,0 +1,136 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+
+🚪 Logout
+KOMMANDO
+AKTIVER PLANET
+
+[3:42:3] Homeworld
+1 eigene Planeten
+
+◈
+Heimatwelt
+Homeworld
+
+▦
+Gebäude
+Planeten ausbauen
+
+▥
+Wirtschaft
+Produktion & Verbrauch
+
+⌬
+Forschung
+Technologien entwickeln
+
+♛
+Herrscherinfo
+Staatsform & Genetik
+
+△
+Werft
+Schiffe konstruieren
+
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+
+◎
+Galaxie
+Universum erkunden
+
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+
+✧
+IU News
+Ereignisse im Universum
+
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+330/h)
+8656
+🔩 Stahl(+80/h)
+1574
+🧪 Chemie(+60/h)
+8300
+🔷 VV4A(0/h)
+0
+👥 Bevölkerung(0/h)
+2250
+Frei: 100 / Gesamt: 2250 / Maximal: 2250
+😊 Zufriedenheit(+0,10/h)
+100,00 %
+🧊 Eis0,7% Eisabbau(−0,8/h)
+172
+💧 Wasser(+5/h)
+1879
+⚡ Energie(+75/h)
+9806
+💰 Credits(+209/h)
+27304
+🔬 Forschungspunkte
+487,31 FP/h
+🧪 Wo finde ich die besten Pornoseiten?
+6.327 / 9.600 FP
+LAGER
+⛓️ Eisen ∞
+🔩 Stahl ∞
+🔷 VV4A ∞
+🧪 Chemie 25.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 25.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+UNIVERSUM
+Rangliste
+Rangliste der aktuellen Spielrunde
+
+15 Allianzen
+Spieler
+Allianzen
+Gesamt
+Gebäude
+Forschung
+Rang	Allianz	Mitglieder	Gesamtpunkte	Ø Punkte
+🥇	[ALA] Allianz A	45	42.142	936
+🥈	[TAG] Testallianz	14	20.534	1.467
+🥉	[ALB] Allianz B	4	6.503	1.626
+4	[ALC] Allianz C	2	4.708	2.354
+5	[ALD] Allianz D	2	3.723	1.861
+6	[ALE] Allianz E	3	3.425	1.142
+7	[ALF] Allianz F	3	3.080	1.027
+8	[ALG] Allianz G	3	2.591	864
+9	[ALH] Allianz H	4	2.490	622
+10	[ALI] Allianz I	2	1.922	961
+11	[ALJ] Allianz J	1	1.387	1.387
+12	[ALK] Allianz K	1	1.020	1.020
+13	[ALL] Allianz L	1	725	725
+14	[ALM] Allianz M	2	625	312
+15	[ALN] Allianz N	1	435	435

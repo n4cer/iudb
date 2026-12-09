@@ -21,6 +21,12 @@ The user interface is in German, like the game. Code, comments and documentation
   requirements and unlocks, as a list and as a graph. The **path planner** shows the way to a
   goal in the right order, with the total research points and resources. Changes after game
   updates are kept as history.
+- **Universe:** paste galaxy maps, solar systems, rankings and the diplomacy page. Overview of
+  all galaxies coloured by the age of the last system view, system pages with owners, a player
+  list (alliance, points, planets, last seen) and an alliance list with diplomacy colours
+  (own, Bündnis, NAP, Krieg). Ownership changes are recorded. Members can **reserve free
+  planets** ("bitte nicht besiedeln"); a reservation ends when it expires, is released or the
+  planet shows up colonised. The geo scan list shows owners and filters on free planets.
 - **Database of your choice:** SQLite (default), PostgreSQL or MariaDB/MySQL.
 
 ## Quick start with Docker

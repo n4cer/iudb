@@ -7,5 +7,6 @@ urlpatterns = [
     path("einfuegen/", include("ingest.urls")),
     path("sondierungen/", include("scans.urls")),
     path("techtree/", include("techtree.urls")),
+    path("universum/", include("universe.urls")),
     path("django-admin/", admin.site.urls),
 ]

@@ -91,6 +91,7 @@ def test_settings_page(admin_client):
             "rating_medium_min": 70,
             "scan_fresh_days": 2,
             "scan_old_days": 10,
+            "reservation_days": 14,
         },
     )
     assert response.status_code == 302

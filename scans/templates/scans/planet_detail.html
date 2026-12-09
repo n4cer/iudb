@@ -2,7 +2,12 @@
 {% block title %}{{ planet.coords }} · {% endblock %}
 {% block content %}
 <h2>Planet {{ planet.coords }}</h2>
-<p>{{ planet.planet_type|default:"Typ unbekannt" }}{% if planet.object_type %} · {{ planet.object_type }}{% endif %}</p>
+<p>{{ planet.planet_type|default:"Typ unbekannt" }}{% if planet.object_type %} · {{ planet.object_type }}{% endif %}
+  · {% if occupation.owner %}besiedelt von <a href="{{ occupation.owner.get_absolute_url }}">{{ occupation.owner.name }}</a>{% if occupation.owner.alliance %} <a href="{{ occupation.owner.alliance.get_absolute_url }}">[{{ occupation.owner.alliance.tag }}]</a>{% endif %}{% if occupation.planet_name %} („{{ occupation.planet_name }}“){% endif %}
+  {% elif occupation %}nicht besiedelt{% else %}Besiedlung unbekannt{% endif %}
+  {% if occupation %}<small class="{{ occupation.seen_at|age_class }}">(Stand {{ occupation.seen_at|date:"d.m.Y" }})</small>{% endif %}
+  {% if reservation %} · <span class="badge reserved-badge">★ reserviert für {{ reservation.user }} bis {{ reservation.expires_at|date:"d.m." }}</span>{% endif %}
+  · <a href="{% url 'system_detail' planet.galaxy planet.system %}">Systemansicht</a></p>
 <h4>Geoscans ({{ scans|length }})</h4>
 <div class="overflow-auto">
 <table class="compact striped">

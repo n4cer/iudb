@@ -1,0 +1,78 @@
+{% extends "core/base.html" %}{% load iudb universe %}
+{% block title %}System {{ galaxy }}:{{ system }} · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>System {{ galaxy }}:{{ system }}</h2>
+  {% include "universe/_subnav.html" with active="overview" %}
+</div>
+<p class="sysnav">
+  {% if prev %}<a href="{% url 'system_detail' galaxy prev %}">‹ {{ galaxy }}:{{ prev }}</a>{% endif %}
+  <a href="{% url 'universe_overview' %}#galaxie-{{ galaxy }}">Galaxie {{ galaxy }}</a>
+  <a href="{% url 'system_detail' galaxy next %}">{{ galaxy }}:{{ next }} ›</a>
+</p>
+<p>
+  {% if solar.kind == 'stargate' %}<span class="badge gate-badge">✦ Sternentor</span>{% elif solar.center %}{{ solar.center }}{% endif %}
+  {% if solar.feature %} · {{ solar.feature }}{% endif %}
+  {% if solar.scanned_at %} · Systemansicht vom <span class="age-{{ age }}">{{ solar.scanned_at|date:"d.m.Y H:i" }}</span>{% if solar.scanned_by %} von {{ solar.scanned_by }}{% endif %}
+  {% else %} · <span class="muted">noch keine Systemansicht eingefügt</span>{% endif %}
+</p>
+
+{% if rows %}
+<div class="overflow-auto">
+<table class="compact striped systable">
+  <thead><tr><th class="num">Pos.</th><th>Planetentyp</th><th>Objekt</th><th>Besitzer</th><th>Allianz</th><th>Planetenname</th><th class="num">Punkte</th><th>Geoscan</th><th>Reservierung</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr class="{% if row.owner %}dip-row dip-{{ row.dip|default:'neutral' }}{% endif %}">
+      <td class="num">{% if row.planet %}<a href="{{ row.planet.get_absolute_url }}">{{ row.position }}</a>{% else %}{{ row.position }}{% endif %}</td>
+      <td>{{ row.planet.planet_type|default:"–" }}</td>
+      <td>{{ row.planet.object_type|default:"" }}</td>
+      <td>{% if row.owner %}<a href="{{ row.owner.get_absolute_url }}">{{ row.owner.name }}</a>{% elif row.free %}<span class="muted">unbesetzt</span>{% else %}<span class="muted">?</span>{% endif %}</td>
+      <td>{% if row.owner %}{% include "universe/_alliance.html" with a=row.owner.alliance dip=row.dip %}{% endif %}</td>
+      <td>{{ row.occupation.planet_name }}</td>
+      <td class="num">{% if row.occupation.points is not None %}{{ row.occupation.points|de_number }}{% endif %}</td>
+      <td>{% if row.scan %}<a href="{{ row.planet.get_absolute_url }}"><span class="badge rating-{{ row.rating.0 }}">{{ row.rating.1 }}</span></a> <small class="{{ row.scan.reported_at|age_class }}">{{ row.scan.reported_at|date:"d.m." }}</small>{% endif %}</td>
+      <td>
+        {% if row.reservation %}
+          <span class="badge reserved-badge" title="{{ row.reservation.note }}">★ {{ row.reservation.user }}</span>
+          <small class="muted">bis {{ row.reservation.expires_at|date:"d.m." }}</small>
+          {% if row.reservation.user_id == user.pk or user.can_manage_members %}
+          <form method="post" action="{% url 'reservation_extend' row.reservation.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="outline secondary" title="verlängern">↻</button></form>
+          <form method="post" action="{% url 'reservation_release' row.reservation.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="outline secondary" title="freigeben">✕</button></form>
+          {% endif %}
+        {% elif row.free and user.can_submit %}
+          <details class="reserve">
+            <summary>reservieren</summary>
+            <form method="post" action="{% url 'reservation_create' %}">{% csrf_token %}
+              <input type="hidden" name="planet" value="{{ row.planet.pk }}">
+              <input type="hidden" name="next" value="{{ request.path }}">
+              {% if reserve_form.user %}<label>Für {{ reserve_form.user }}</label>{% endif %}
+              <input type="text" name="note" maxlength="200" placeholder="Notiz (optional)">
+              <button type="submit">Reservieren</button>
+            </form>
+          </details>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+{% if events %}
+<h4>Änderungen</h4>
+<table class="compact">
+  <tbody>
+  {% for event in events %}
+    <tr>
+      <td>{{ event.seen_at|date:"d.m.Y H:i" }}</td>
+      <td><a href="{{ event.planet.get_absolute_url }}">{{ event.planet.coords }}</a></td>
+      <td>{{ event.get_kind_display }}</td>
+      <td>{% if event.old_owner %}{{ event.old_owner }}{% endif %}{% if event.old_owner and event.new_owner %} → {% endif %}{% if event.new_owner %}{{ event.new_owner }}{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

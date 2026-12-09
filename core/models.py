@@ -21,6 +21,12 @@ class SiteSettings(models.Model):
         default=14,
         validators=[MinValueValidator(1), MaxValueValidator(3650)],
     )
+    reservation_days = models.PositiveSmallIntegerField(
+        "Planetenreservierung gilt (Tage)",
+        default=14,
+        validators=[MinValueValidator(1), MaxValueValidator(365)],
+        help_text="Danach verfällt eine Reservierung, wenn sie nicht verlängert wird.",
+    )
 
     class Meta:
         verbose_name = "Einstellungen"

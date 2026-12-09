@@ -1,0 +1,56 @@
+{% extends "core/base.html" %}
+{% block title %}Universum · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Universum</h2>
+  {% include "universe/_subnav.html" with active="overview" %}
+</div>
+<div class="stats">
+  <article><span class="num">{{ stats.colonies }}</span>bekannte Kolonien</article>
+  <article><span class="num">{{ stats.players }}</span>Spieler</article>
+  <article><span class="num">{{ stats.alliances }}</span>Allianzen</article>
+  <article><span class="num">{{ stats.reservations }}</span>Reservierungen</article>
+</div>
+
+{% for galaxy in galaxies %}
+<section class="galaxy" id="galaxie-{{ galaxy.number }}">
+  <h3>Galaxie {{ galaxy.number }}
+    <small class="muted">{{ galaxy.size }} Systeme · {{ galaxy.counts.scanned|default:0 }} mit Systemansicht · {{ galaxy.counts.discovered|default:0 }} nur entdeckt</small>
+  </h3>
+  <div class="sysgrid">
+    {% for cell in galaxy.cells %}
+      {% if cell.obj or cell.colonies or cell.geo %}
+      <a href="{% url 'system_detail' galaxy.number cell.number %}" class="sys {{ cell.state }}{% if cell.obj.kind == 'stargate' %} gate{% endif %}"
+         title="{{ galaxy.number }}:{{ cell.number }}{% if cell.obj.kind == 'stargate' %} · Sternentor{% endif %}{% if cell.obj.feature %} · {{ cell.obj.feature }}{% endif %}{% if cell.colonies %} · {{ cell.colonies }} besiedelt{% endif %}{% if cell.obj.scanned_at %} · Stand {{ cell.obj.scanned_at|date:'d.m.y H:i' }}{% endif %}{% if cell.reserved %} · reserviert{% endif %}{% if cell.geo %} · Geoscans vorhanden{% endif %}">
+        <span class="n">{{ cell.number }}</span>
+        {% if cell.obj.kind == 'stargate' %}<span class="mark">✦</span>{% elif cell.obj.feature %}<span class="mark">☁</span>{% elif cell.geo %}<span class="mark geo">◉</span>{% endif %}
+        {% if cell.flags or cell.reserved %}<span class="dots">{% for flag in cell.flags %}<i class="dot dip-{{ flag }}"></i>{% endfor %}{% if cell.reserved %}<i class="dot reserved"></i>{% endif %}</span>{% endif %}
+      </a>
+      {% else %}
+      <span class="sys unknown" title="{{ galaxy.number }}:{{ cell.number }} · unbekannt"><span class="n">{{ cell.number }}</span></span>
+      {% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% empty %}
+<article class="muted">
+  Noch keine Galaxiedaten. Im Spiel <em>Galaxie</em> öffnen, eine Galaxie oder ein Sonnensystem anzeigen,
+  mit Strg+A und Strg+C kopieren und <a href="{% url 'paste_new' %}">hier einfügen</a>.
+</article>
+{% endfor %}
+
+<div class="tm-legend sys-legend">
+  <span><i class="sys-sample age-fresh"></i>Systemansicht frisch</span>
+  <span><i class="sys-sample age-medium"></i>mittel</span>
+  <span><i class="sys-sample age-old"></i>veraltet</span>
+  <span><i class="sys-sample known"></i>nur entdeckt</span>
+  <span><i class="sys-sample unknown"></i>unbekannt</span>
+  <span>✦ Sternentor</span><span>☁ Nebel o. Ä.</span><span>◉ Geoscans</span>
+  <span class="sep"></span>
+  <span><i class="dot dip-own"></i>eigene Allianz</span>
+  <span><i class="dot dip-ally"></i>Bündnis</span>
+  <span><i class="dot dip-nap"></i>NAP</span>
+  <span><i class="dot dip-war"></i>Krieg</span>
+  <span><i class="dot reserved"></i>reserviert</span>
+</div>
+{% endblock %}

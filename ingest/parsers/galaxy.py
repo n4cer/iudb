@@ -1,0 +1,258 @@
+"""Galaxy pages (menu "Galaxie – Universum erkunden").
+
+Two pages, two parsers:
+
+Galaxy map ("Galaxiekarte", one galaxy, as of 2026-12-09)::
+
+    ← Zurück zur Galaxieübersicht
+    Galaxie 3
+    Sonnensystem suchen
+    3-1
+    · Unbekannt
+    3-84
+    ✧ Entdeckt
+    Gelber Nebel
+    3-102
+    ✦ Sternentor
+    3-42
+    ✧ Entdeckt
+    🏠 1 eigener Planet
+
+"Unbekannt" only means the submitting player has not discovered the system yet, so it never
+overrides what other members already saw.
+
+Solar system ("Sonnensystem g-s")::
+
+    Sonnensystem 3-42
+    Zentralstern
+    STELLARES SYSTEM
+    System 3-42
+    10 Himmelskörperpositionen
+    Planet / Planetentyp / Objekttyp / Name / Allianztag / Planetenname / Punkte / Aktionen
+    3
+    Gesteinsplanet
+    Heimatplanet
+    SpielerM
+    [TAG]
+    Homeworld
+    1.066
+    Flotte versenden
+
+Each position is a number line followed by six cells; free positions show "Unbesetzt" and "—".
+Action links ("Flotte versenden", "Geosondierung") follow the cells and are skipped. A stargate
+system shows "✦ Sternentor" instead of the planet table.
+"""
+
+from __future__ import annotations
+
+import re
+
+from .base import ParsedRecord, Parser, ParseResult, register
+from .util import clean_lines, parse_int
+
+SYSTEM_LINE_RE = re.compile(r"^(\d{1,2})-(\d{1,4})$")
+MAP_GALAXY_RE = re.compile(r"^Galaxie (\d{1,2})$")
+OWN_PLANETS_RE = re.compile(r"^\W*(\d+) eigene[rn]? Planet", re.IGNORECASE)
+SYSTEM_HEAD_RE = re.compile(r"^Sonnensystem (\d{1,2})-(\d{1,4})$")
+POSITIONS_RE = re.compile(r"^(\d{1,3}) Himmelskörperpositionen$", re.IGNORECASE)
+TAG_RE = re.compile(r"^\[([^\]]{1,20})\]$")
+DASHES = {"—", "–", "-", "‒", ""}
+FREE = "unbesetzt"
+LEGEND = {"eigener planet", "fremder planet", "geosondiert"}
+MAP_STATUS = {"unbekannt": "unknown", "entdeckt": "discovered", "sternentor": "stargate"}
+
+
+def _strip_symbol(line: str) -> str:
+    """'✧ Entdeckt' -> 'Entdeckt'."""
+    return re.sub(r"^[^\w\[]+", "", line).strip()
+
+
+def _cell(value: str) -> str:
+    return "" if value.strip() in DASHES else value.strip()
+
+
+@register
+class GalaxyMapParser(Parser):
+    key = "galaxy_map"
+    label = "Galaxiekarte"
+    version = 1
+
+    def recognize(self, text: str) -> float:
+        if "Galaxiekarte" not in text or not re.search(r"^\s*Galaxie \d+\s*$", text, re.MULTILINE):
+            return 0.0
+        systems = re.findall(r"^\s*\d{1,2}-\d{1,4}\s*$", text, re.MULTILINE)
+        return 0.9 if len(systems) >= 3 else 0.0
+
+    def parse(self, text: str) -> ParseResult:
+        lines = clean_lines(text)
+        result = ParseResult()
+        galaxy = None
+        start = 0
+        for index, line in enumerate(lines):
+            match = MAP_GALAXY_RE.match(line)
+            if match:
+                galaxy, start = int(match.group(1)), index + 1
+                break
+        if galaxy is None:
+            result.warnings.append("Keine Galaxienummer gefunden.")
+            return result
+
+        systems: list[dict] = []
+        warnings: list[str] = []
+        current = None
+        for line in lines[start:]:
+            match = SYSTEM_LINE_RE.match(line)
+            if match:
+                if int(match.group(1)) != galaxy:
+                    warnings.append(f"System {line} gehört nicht zu Galaxie {galaxy}; ignoriert.")
+                    current = None
+                    continue
+                current = {"system": int(match.group(2)), "status": "", "label": "", "features": [], "own_planets": 0}
+                systems.append(current)
+                continue
+            if current is None:
+                continue
+            if not current["label"]:
+                label = _strip_symbol(line)
+                current["label"] = label
+                current["status"] = MAP_STATUS.get(label.lower(), "other")
+                continue
+            own = OWN_PLANETS_RE.match(line)
+            if own:
+                current["own_planets"] = int(own.group(1))
+            else:
+                current["features"].append(_strip_symbol(line))
+
+        for system in systems:
+            if system["status"] == "other":
+                warnings.append(f"Unbekannter Systemstatus „{system['label']}“ bei {galaxy}-{system['system']}.")
+        if systems:
+            result.records.append(
+                ParsedRecord(
+                    kind="galaxy_map",
+                    label=f"Galaxiekarte {galaxy} ({len(systems)} Systeme)",
+                    data={"galaxy": galaxy, "systems": systems},
+                    warnings=warnings,
+                )
+            )
+        return result
+
+
+@register
+class SolarSystemParser(Parser):
+    key = "galaxy_system"
+    label = "Sonnensystem"
+    version = 1
+
+    def recognize(self, text: str) -> float:
+        return 0.9 if re.search(r"^\s*Sonnensystem \d{1,2}-\d{1,4}\s*$", text, re.MULTILINE) else 0.0
+
+    def parse(self, text: str) -> ParseResult:
+        lines = clean_lines(text)
+        result = ParseResult()
+        head = None
+        for index, line in enumerate(lines):
+            match = SYSTEM_HEAD_RE.match(line)
+            if match:
+                head = index
+                galaxy, system = int(match.group(1)), int(match.group(2))
+                break
+        if head is None:
+            return result
+
+        rest = lines[head + 1 :]
+        # skip the "Weiter ›" navigation; the next line names the central object
+        while rest and rest[0].lower() in {"weiter", "›", "»", ">"}:
+            rest = rest[1:]
+        center = rest[0] if rest else ""
+        data = {
+            "galaxy": galaxy,
+            "system": system,
+            "center": center,
+            "kind": "",
+            "position_count": None,
+            "planets": [],
+        }
+        warnings: list[str] = []
+        label = f"System {galaxy}:{system}"
+
+        if any(_strip_symbol(line).lower() == "sternentor" for line in rest[:3]):
+            data["kind"] = "stargate"
+            result.records.append(ParsedRecord(kind="galaxy_system", label=f"{label} (Sternentor)", data=data))
+            return result
+
+        table_start = None
+        for index, line in enumerate(rest):
+            match = POSITIONS_RE.match(line)
+            if match:
+                data["position_count"] = int(match.group(1))
+            if line.lower() == "aktionen":
+                table_start = index + 1
+                break
+        if table_start is None:
+            warnings.append("Planetentabelle nicht gefunden.")
+            result.records.append(ParsedRecord(kind="galaxy_system", label=label, data=data, warnings=warnings))
+            return result
+
+        data["planets"] = self._read_rows(rest[table_start:], data["position_count"], warnings)
+        if data["position_count"] and len(data["planets"]) != data["position_count"]:
+            warnings.append(
+                f"{len(data['planets'])} von {data['position_count']} Positionen gefunden; "
+                "die Kopie ist wohl unvollständig."
+            )
+        owned = sum(1 for planet in data["planets"] if planet["owner"])
+        result.records.append(
+            ParsedRecord(
+                kind="galaxy_system",
+                label=f"{label} ({owned} besiedelt)",
+                data=data,
+                warnings=warnings,
+            )
+        )
+        return result
+
+    @staticmethod
+    def _read_rows(lines: list[str], count: int | None, warnings: list[str]) -> list[dict]:
+        planets = []
+        expected = 1
+        index = 0
+        limit = count or 99
+        while index < len(lines) and expected <= limit:
+            line = lines[index]
+            if line.lower() in LEGEND:
+                break
+            if line != str(expected):
+                index += 1  # action links and the like
+                continue
+            cells = lines[index + 1 : index + 8]
+            if len(cells) < 4:
+                warnings.append(f"Position {expected} unvollständig.")
+                break
+            planet_type, object_type, owner = cells[0], cells[1], cells[2]
+            pos = 3
+            tag = ""
+            if pos < len(cells) and (TAG_RE.match(cells[pos]) or cells[pos] in DASHES):
+                tag_match = TAG_RE.match(cells[pos])
+                tag = tag_match.group(1) if tag_match else ""
+                pos += 1
+            planet_name = _cell(cells[pos]) if pos < len(cells) else ""
+            pos += 1
+            points = None
+            if pos < len(cells) and (cells[pos] in DASHES or re.fullmatch(r"[\d.,]+", cells[pos])):
+                points = parse_int(cells[pos]) if cells[pos] not in DASHES else None
+                pos += 1
+            is_free = owner.lower() == FREE or owner in DASHES
+            planets.append(
+                {
+                    "position": expected,
+                    "planet_type": _cell(planet_type),
+                    "object_type": _cell(object_type),
+                    "owner": "" if is_free else owner,
+                    "alliance_tag": "" if is_free else tag,
+                    "planet_name": "" if is_free else planet_name,
+                    "points": None if is_free else points,
+                }
+            )
+            index += 1 + pos
+            expected += 1
+        return planets

@@ -1,11 +1,13 @@
 import csv
 
 from django.core.paginator import Paginator
+from django.db.models import Prefetch
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
 from core.models import SiteSettings
+from universe.models import Reservation
 
 from .filters import ScanFilterForm
 from .models import Planet
@@ -14,8 +16,16 @@ from .rating import rate
 
 def _filtered(request):
     form = ScanFilterForm(request.GET or None)
-    planets = Planet.objects.filter(latest_geoscan__isnull=False).select_related(
-        "latest_geoscan", "latest_geoscan__submitted_by"
+    planets = (
+        Planet.objects.filter(latest_geoscan__isnull=False)
+        .select_related("latest_geoscan", "latest_geoscan__submitted_by", "occupation__owner__alliance")
+        .prefetch_related(
+            Prefetch(
+                "reservations",
+                queryset=Reservation.objects.active().select_related("user"),
+                to_attr="active_reservations",
+            )
+        )
     )
     return form, form.filter(planets)
 
@@ -34,11 +44,14 @@ def planet_detail(request, galaxy, system, position):
     planet = get_object_or_404(Planet, galaxy=galaxy, system=system, position=position)
     scans = planet.geoscans.select_related("submitted_by", "paste").order_by("-reported_at")
     site = SiteSettings.load()
-    return render(
-        request,
-        "scans/planet_detail.html",
-        {"planet": planet, "scans": [(scan, rate(scan, site)) for scan in scans]},
-    )
+    occupation = getattr(planet, "occupation", None)
+    context = {
+        "planet": planet,
+        "scans": [(scan, rate(scan, site)) for scan in scans],
+        "occupation": occupation,
+        "reservation": Reservation.objects.active().filter(planet=planet).select_related("user").first(),
+    }
+    return render(request, "scans/planet_detail.html", context)
 
 
 def scan_csv(request):

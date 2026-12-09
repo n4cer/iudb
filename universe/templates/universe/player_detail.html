@@ -1,0 +1,50 @@
+{% extends "core/base.html" %}{% load iudb universe %}
+{% block title %}{{ player.name }} · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>{{ player.name }}</h2>
+  {% include "universe/_subnav.html" with active="players" %}
+</div>
+<div class="facts">
+  <div class="fact"><small>Allianz</small>{% include "universe/_alliance.html" with a=player.alliance %}{% if player.alliance_rank %} <span class="badge rank-{{ player.alliance_rank }}">{{ player.alliance_rank|upper }}</span>{% endif %}{% if dip %} <span class="badge dip-badge dip-{{ dip }}">{{ dip|dip_label }}</span>{% endif %}</div>
+  <div class="fact"><small>Rang</small>{{ player.rank|default:"–" }}</div>
+  <div class="fact"><small>Punkte</small>{{ player.points|de_number }}</div>
+  {% if player.points_building is not None %}<div class="fact"><small>Gebäude</small>{{ player.points_building|de_number }}</div>{% endif %}
+  {% if player.points_research is not None %}<div class="fact"><small>Forschung</small>{{ player.points_research|de_number }}</div>{% endif %}
+  <div class="fact"><small>Zuletzt gesehen</small>{% if player.last_seen_at %}{{ player.last_seen_at|date:"d.m.Y" }}{% else %}–{% endif %}</div>
+</div>
+
+<h4>Planeten ({{ planets|length }})</h4>
+<table class="compact striped">
+  <thead><tr><th>Koord.</th><th>Planetentyp</th><th>Objekt</th><th>Planetenname</th><th class="num">Punkte</th><th>Geoscan</th><th>Gesehen</th></tr></thead>
+  <tbody>
+  {% for o, rating in planets %}
+    <tr>
+      <td><a href="{% url 'system_detail' o.planet.galaxy o.planet.system %}">{{ o.planet.coords }}</a></td>
+      <td>{{ o.planet.planet_type }}</td>
+      <td>{{ o.planet.object_type }}</td>
+      <td>{{ o.planet_name }}</td>
+      <td class="num">{{ o.points|de_number }}</td>
+      <td>{% if rating %}<a href="{{ o.planet.get_absolute_url }}"><span class="badge rating-{{ rating.0 }}">{{ rating.1 }}</span></a>{% endif %}</td>
+      <td class="{{ o.seen_at|age_class }}">{{ o.seen_at|date:"d.m.y" }}</td>
+    </tr>
+  {% empty %}<tr><td colspan="7" class="muted">Keine Planeten bekannt. Systemansichten einfügen.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+{% if scores %}
+<h4>Punkteverlauf</h4>
+{% if spark %}<svg class="spark" viewBox="0 0 240 40" preserveAspectRatio="none" role="img" aria-label="Punkteverlauf"><polyline points="{{ spark }}"/></svg>{% endif %}
+<table class="compact">
+  <thead><tr><th>Stand</th><th class="num">Rang</th><th class="num">Punkte</th></tr></thead>
+  <tbody>{% for s in scores reversed %}<tr><td>{{ s.recorded_at|date:"d.m.Y H:i" }}</td><td class="num">{{ s.rank|default:"" }}</td><td class="num">{{ s.points|de_number }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+
+{% if events %}
+<h4>Änderungen</h4>
+<table class="compact">
+  <tbody>{% for event in events %}<tr><td>{{ event.seen_at|date:"d.m.Y" }}</td><td><a href="{{ event.planet.get_absolute_url }}">{{ event.planet.coords }}</a></td><td>{{ event.get_kind_display }}</td><td>{{ event.old_owner }}{% if event.old_owner and event.new_owner %} → {% endif %}{{ event.new_owner }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% endblock %}

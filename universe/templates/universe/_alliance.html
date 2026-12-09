@@ -1,0 +1,1 @@
+{% load universe %}{% if a %}<a href="{{ a.get_absolute_url }}" class="ally-tag dip-{{ dip|default:'neutral' }}" title="{{ a.name }}{% if dip %} · {{ dip|dip_label }}{% endif %}">[{{ a.tag }}]</a>{% else %}<span class="muted">–</span>{% endif %}

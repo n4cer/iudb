@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "ingest",
     "scans",
     "techtree",
+    "universe",
 ]
 
 MIDDLEWARE = [
