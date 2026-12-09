@@ -6,3 +6,5 @@ staticfiles
 **/__pycache__
 .pytest_cache
 .ruff_cache
+# raw game copies, never part of an image
+tests/fixtures/eingang

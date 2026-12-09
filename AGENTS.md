@@ -89,11 +89,12 @@ ruff check . && ruff format --check .    # lint and format (line length 120)
 python manage.py makemigrations --check --dry-run
 ```
 
-Testing against PostgreSQL or MariaDB locally (Docker):
+Testing against PostgreSQL or MariaDB locally (Docker, no `.env` needed; see `compose.test.yaml`):
 
 ```bash
-docker compose -f compose.yaml -f compose.postgres.yaml run --rm web pytest
-docker compose -f compose.yaml -f compose.mariadb.yaml run --rm web pytest
+docker compose -f compose.test.yaml run --rm --build test-postgres
+docker compose -f compose.test.yaml run --rm --build test-mariadb
+docker compose -f compose.test.yaml down       # stop the test databases
 ```
 
 On Windows, set `PYTHONIOENCODING=utf-8` when printing game text to the console.

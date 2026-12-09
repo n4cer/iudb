@@ -1,0 +1,63 @@
+# Run the test suite in Docker against each supported database, like CI does.
+# Self-contained: needs no .env and does not touch the volumes of a running installation.
+#
+#   docker compose -f compose.test.yaml run --rm --build test-sqlite
+#   docker compose -f compose.test.yaml run --rm --build test-postgres
+#   docker compose -f compose.test.yaml run --rm --build test-mariadb
+#   docker compose -f compose.test.yaml down        # stop the test databases afterwards
+#
+# Arguments after the service name replace the command, e.g. "pytest tests/test_scans_views.py".
+
+# Own project name, so "down" never touches the containers of a real installation.
+name: iudb-test
+
+x-test: &test
+  build:
+    context: .
+    target: test
+  image: iudb:test
+
+services:
+  test-sqlite:
+    <<: *test
+
+  test-postgres:
+    <<: *test
+    environment:
+      DATABASE_URL: postgres://iudb:iudb@postgres:5432/iudb
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  test-mariadb:
+    <<: *test
+    environment:
+      # root, because Django creates and drops the database test_iudb
+      DATABASE_URL: mysql://root:iudb@mariadb:3306/iudb
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: iudb
+      POSTGRES_USER: iudb
+      POSTGRES_PASSWORD: iudb
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iudb -d iudb"]
+      interval: 2s
+      retries: 30
+
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: iudb
+      MARIADB_ROOT_PASSWORD: iudb
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    tmpfs: /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 30

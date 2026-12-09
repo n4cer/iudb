@@ -86,23 +86,18 @@ planetarer Ring −50. The number was coloured by life conditions only: red < 75
 75–95 %, green ≥ 95 %. IceUniverse reports have no cost or duration modifiers, so iudb has no
 divisor.
 
-### Docker test commands in AGENTS.md do not work
-
-- **Status:** open
-- **Source:** found while testing the rating, 2026-12-09
-- **Area:** `Dockerfile`, compose files, `AGENTS.md`
-
-`docker compose -f compose.yaml -f compose.<db>.yaml run --rm web pytest` fails:
-
-- The image installs only `.[postgres,mysql]`, not the `dev` extras, so `pytest` is missing.
-- MariaDB: the `iudb` user may not create the test database `test_iudb` (error 1044). PostgreSQL
-  worked once pytest was installed in the container.
-- Both compose setups also need a `.env` with passwords before they start.
-
-Options: a test stage or build arg in the Dockerfile with the dev extras, a separate
-`compose.test.yaml` (DB user with rights for `test_*`, e.g. root for MariaDB), or change
-AGENTS.md to describe the CI approach instead.
-
 ## Done
 
-_Nothing yet._
+### Docker test commands in AGENTS.md do not work
+
+- **Status:** done (2026-12-09)
+- **Source:** found while testing the rating, 2026-12-09
+
+The documented `docker compose -f compose.yaml -f compose.<db>.yaml run --rm web pytest` failed:
+the image had no pytest, the MariaDB user could not create `test_iudb`, and a `.env` was needed.
+
+Fix: `compose.test.yaml` with services `test-sqlite`, `test-postgres` and `test-mariadb`
+(own project name `iudb-test`, databases on tmpfs, no `.env`, MariaDB tests as root like CI)
+and a `test` stage in the Dockerfile with the dev extras. The runtime image is unchanged and
+still the default target. Also added `tests/fixtures/eingang` to `.dockerignore`: raw game
+copies were copied into images built from a working copy that had them.

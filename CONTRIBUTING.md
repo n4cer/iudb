@@ -40,6 +40,8 @@ python manage.py runserver
    ruff check . && ruff format --check .
    python manage.py makemigrations --check --dry-run
    ```
+   If the change touches database queries, also run the suite on PostgreSQL and MariaDB:
+   `docker compose -f compose.test.yaml run --rm --build test-postgres` (or `test-mariadb`).
 5. Update the docs in `docs/` if setup, operations or parser behaviour changed.
 6. Open a pull request in English. Describe what changed and why, and how you tested it. CI runs
    the tests on SQLite, PostgreSQL and MariaDB.

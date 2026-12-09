@@ -8,7 +8,7 @@ COPY pyproject.toml README.md ./
 RUN pip wheel --no-cache-dir --wheel-dir /wheels ".[postgres,mysql]"
 
 # --- Runtime ----------------------------------------------------------------------------------------
-FROM python:3.13-slim
+FROM python:3.13-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     IUDB_DATA_DIR=/data \
@@ -32,3 +32,15 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD python -c "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/healthz', headers={'Host': 'localhost'}))" || exit 1
 ENTRYPOINT ["/app/docker/entrypoint.sh"]
 CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
+
+# --- Test: runtime plus pytest, for compose.test.yaml (docker build --target test) -----------------
+FROM runtime AS test
+USER root
+RUN pip install --no-cache-dir ".[dev]"
+USER iudb
+ENV PYTEST_ADDOPTS="-p no:cacheprovider"
+ENTRYPOINT []
+CMD ["pytest"]
+
+# --- Default target: the runtime image ---------------------------------------------------------------
+FROM runtime
