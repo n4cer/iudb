@@ -41,6 +41,7 @@ When a docstring quotes game text, keep the quote in German, e.g.
 | `universe/` | solar systems, players, alliances, diplomacy, planet owners and history, reservations |
 | `tests/` | pytest suite; `tests/fixtures/` holds anonymized game copies |
 | `docs/` | installation, operations, parser guide |
+| `PLAN.md` | ideas, user feedback and open topics; add new ones there, update status when done |
 
 ## Core design rules
 
@@ -102,4 +103,5 @@ On Windows, set `PYTHONIOENCODING=utf-8` when printing game text to the console.
 - `pytest` passes, `ruff check .` and `ruff format --check .` are clean.
 - `makemigrations --check` reports no missing migrations.
 - User-facing strings are German; comments and docs are English.
+- If the change completes or touches a topic in `PLAN.md`, update its status there.
 - Docs in `docs/` are updated if behaviour, setup or a parser changed.
