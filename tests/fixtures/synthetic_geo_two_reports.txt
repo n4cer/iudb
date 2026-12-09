@@ -1,0 +1,24 @@
+Geologischer Sondierungsbericht: 2-99-1
+Zeitstempel: 07.12.2026 09:15:00
+Himmelskörper: Steinplanet
+Lebensbedingungen: 102%
+Natürliches Eisvorkommen: 200,000
+Eisendichte: 80%
+Chemiedichte: 70%
+Eisdichte: 20%
+Gravitation: 1,05
+Mond: Ja
+Strahlung: hoch
+Keine weiteren besonderen Eigenschaften.
+
+Geologischer Sondierungsbericht: 2-101-4
+Zeitstempel: 07.12.2026 09:20:00
+Himmelskörper: Eisplanet
+Lebensbedingungen: 0%
+Natürliches Eisvorkommen: 2.500.000
+Eisendichte: 10%
+Chemiedichte: 5%
+Eisdichte: 180%
+Gravitation: 0,4
+Mond: Nein
+Besondere Eigenschaften: Eisquelle

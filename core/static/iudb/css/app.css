@@ -1,0 +1,41 @@
+:root { --pico-font-size: 95%; }
+.topbar { border-bottom: 1px solid var(--pico-muted-border-color); margin-bottom: 1rem; }
+.topbar .brand small { color: var(--pico-muted-color); margin-left: .3rem; }
+.paste-link { font-weight: 600; }
+.muted, .muted a { color: var(--pico-muted-color); }
+.linklike { background: none; border: none; padding: 0; margin: 0; color: var(--pico-primary); width: auto; }
+.flash { padding: .7rem 1rem; }
+.flash-success { border-left: 4px solid #2e9e5b; }
+.flash-error, .flash-warning { border-left: 4px solid #d9534f; }
+.flash-info { border-left: 4px solid #4a90d9; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+.stats article { margin: 0; text-align: center; }
+.stats .num { font-size: 2rem; font-weight: 700; display: block; }
+table.compact td, table.compact th { padding: .35rem .5rem; font-size: .9rem; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .5rem; align-items: end; }
+.filters label { font-size: .8rem; margin-bottom: 0; }
+.filters input, .filters select { margin-bottom: 0; padding: .35rem .5rem; height: auto; }
+.badge { display: inline-block; padding: .05rem .45rem; border-radius: .6rem; font-size: .8rem; white-space: nowrap; }
+.rating-very-good { background: #1f7a45; color: #fff; }
+.rating-medium { background: #8a6d1d; color: #fff; }
+.rating-weak { background: #7a2e2e; color: #fff; }
+.rating-ice { background: #2b6c8f; color: #fff; }
+.rating-none { background: var(--pico-muted-border-color); }
+.age-fresh { color: #4cc27f; }
+.age-medium { color: #e0b44c; }
+.age-old { color: #d9655f; }
+.status-ok { color: #4cc27f; }
+.status-partial, .status-pending { color: #e0b44c; }
+.status-unrecognized, .status-error { color: #d9655f; }
+.kind-research { border-left: 3px solid #4a90d9; padding-left: .4rem; }
+.kind-building { border-left: 3px solid #d98f4a; padding-left: .4rem; }
+.kind-ship { border-left: 3px solid #9b59b6; padding-left: .4rem; }
+.kind-defense { border-left: 3px solid #c0392b; padding-left: .4rem; }
+.placeholder { opacity: .6; font-style: italic; }
+pre.raw { max-height: 30rem; overflow: auto; white-space: pre-wrap; font-size: .8rem; }
+#graph { width: 100%; height: 75vh; border: 1px solid var(--pico-muted-border-color); border-radius: .5rem; }
+.sort-active { text-decoration: underline; }
+.inline-form { display: inline; }
+.inline-form button { width: auto; padding: .2rem .7rem; margin: 0; font-size: .85rem; }
+.copybox { font-family: monospace; word-break: break-all; }

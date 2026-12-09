@@ -1,0 +1,68 @@
+# iudb – alliance database for IceUniverse
+
+A database for one alliance in the browser game [IceUniverse](https://iceuniverse.de), inspired by
+the old Icewars database "iwdb". Members copy game pages (Ctrl+A, Ctrl+C) and paste them into
+iudb, which parses them and makes the data available to all members.
+
+The user interface is in German, like the game. Code, comments and documentation are in English
+(see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+> **Status: early version.** The game is in alpha and its pages still change. That is why iudb
+> stores every pasted text raw and can parse it again after a parser update.
+
+## Features
+
+- **Members:** access by invite link only; roles admin / member / guest (read-only); login
+  lockout after failed attempts; audit log of all important actions.
+- **Geo scans:** paste geological survey reports. Table with filters (galaxy, system range,
+  planet type, life conditions, moon, age), sorting, rating with configurable thresholds,
+  history per planet, CSV export.
+- **Tech tree:** paste research and building pages. They build up the tech tree with costs,
+  requirements and unlocks, as a list and as a graph. The **path planner** shows the way to a
+  goal in the right order, with the total research points and resources. Changes after game
+  updates are kept as history.
+- **Database of your choice:** SQLite (default), PostgreSQL or MariaDB/MySQL.
+
+## Quick start with Docker
+
+```bash
+cp .env.example .env        # set IUDB_SECRET_KEY and your domain
+docker compose up -d --build
+docker compose exec web python manage.py createsuperuser
+```
+
+Then log in at http://127.0.0.1:8000 and create links for the other members under
+*Einladungen*. For use on the internet, put a reverse proxy with HTTPS in front (example in
+[docs/Caddyfile.example](docs/Caddyfile.example)).
+
+Details: [docs/installation.md](docs/installation.md) (with and without Docker, all three
+databases) and [docs/operations.md](docs/operations.md) (backup, updates, switching databases).
+
+## Development
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"        # Windows: .venv\Scripts\pip ...
+export IUDB_DEBUG=1                      # Windows PowerShell: $env:IUDB_DEBUG = "1"
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+pytest
+ruff check . && ruff format --check .
+```
+
+How parsers work and how to adapt them to game changes: [docs/parser.md](docs/parser.md).
+Before contributing, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Principles
+
+- **Manual pasting** by members only; no automated reading of the game.
+- **No game passwords** are stored.
+- No handwritten SQL, so all three databases work. CI runs the tests against SQLite,
+  PostgreSQL and MariaDB.
+- No code from the old iwdb was reused, only the ideas.
+
+## License
+
+[MIT](LICENSE). Bundled libraries under `core/static/iudb/vendor/` are under their own licenses:
+htmx (0BSD), Pico CSS, Cytoscape.js, dagre and cytoscape-dagre (all MIT).

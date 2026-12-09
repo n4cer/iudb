@@ -1,0 +1,44 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block content %}
+<h2>Übersicht</h2>
+<div class="stats">
+  <article><span class="num">{{ geoscan_count }}</span>Geoscans</article>
+  <article><span class="num">{{ planet_count }}</span>Planeten</article>
+  <article><span class="num">{{ techitem_count }}</span>Techtree-Einträge</article>
+</div>
+{% if user.can_submit %}
+<p><a href="{% url 'paste_new' %}" role="button">Bericht einfügen</a></p>
+{% endif %}
+<div class="grid">
+  <section>
+    <h4>Neueste Geoscans</h4>
+    <table class="compact">
+      <tbody>
+      {% for scan in recent_scans %}
+        <tr>
+          <td><a href="{{ scan.planet.get_absolute_url }}">{{ scan.planet.coords }}</a></td>
+          <td>{{ scan.planet_type }}</td>
+          <td class="num">{{ scan.life_conditions|de_number }} %</td>
+          <td class="{{ scan.reported_at|age_class }}">{{ scan.reported_at|date:"d.m. H:i" }}</td>
+        </tr>
+      {% empty %}<tr><td class="muted">Noch keine Scans.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section>
+    <h4>Zuletzt eingefügt</h4>
+    <table class="compact">
+      <tbody>
+      {% for paste in recent_pastes %}
+        <tr>
+          <td>{{ paste.submitted_at|date:"d.m. H:i" }}</td>
+          <td>{{ paste.submitted_by|default:"?" }}</td>
+          <td class="status-{{ paste.status }}">{{ paste.parser_key|default:"–" }}</td>
+          <td class="num">{{ paste.record_count }}</td>
+        </tr>
+      {% empty %}<tr><td class="muted">Noch nichts eingefügt.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

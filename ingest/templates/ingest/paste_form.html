@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}
+{% block title %}Einfügen · {% endblock %}
+{% block content %}
+<h2>Bericht einfügen</h2>
+<form method="post">{% csrf_token %}
+  {{ form.text.errors }}
+  {{ form.text }}
+  <small class="muted">{{ form.text.help_text }}</small>
+  <button type="submit">Auswerten</button>
+</form>
+<details>
+  <summary>Was wird erkannt?</summary>
+  <ul>
+    {% for parser in parsers %}<li>{{ parser.label }}</li>{% endfor %}
+  </ul>
+  <p class="muted"><small>Nicht erkannte Texte werden trotzdem gespeichert. Ein Admin kann sie auswerten, sobald der Parser angepasst ist.</small></p>
+</details>
+{% endblock %}

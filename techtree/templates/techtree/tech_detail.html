@@ -1,0 +1,58 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}{{ item.name }} · {% endblock %}
+{% block content %}
+<h2 class="kind-{{ item.kind }}">{{ item.name }}</h2>
+<p>{{ item.get_kind_display }}{% if item.category %} · {{ item.category }}{% endif %}
+  {% if item.last_confirmed %} · Stand {{ item.last_confirmed|date:"d.m.Y" }}{% endif %}
+  {% if user.can_submit %} · {% include "techtree/_owned_button.html" %}{% endif %}</p>
+{% if item.is_placeholder %}
+  <article class="flash flash-warning">Nur als Voraussetzung bzw. Freischaltung einer anderen Seite bekannt. Bitte die Infoseite dazu einfügen.</article>
+{% endif %}
+{% if item.description %}<blockquote>{{ item.description|linebreaksbr }}</blockquote>{% endif %}
+<div class="grid">
+  <section>
+    <h4>Kosten</h4>
+    <table class="compact">
+      {% if item.fp is not None %}<tr><td>Forschungspunkte</td><td class="num">{{ item.fp|de_number }}</td></tr>{% endif %}
+      {% for cost in costs %}<tr><td>{{ cost.resource.name }}</td><td class="num">{{ cost.amount|de_number }}</td></tr>{% endfor %}
+      {% if item.duration %}<tr><td>Dauer</td><td class="num">{{ item.duration }}</td></tr>{% endif %}
+      {% if item.attributes.workers is not None %}<tr><td>Arbeitskräfte</td><td class="num">{{ item.attributes.workers|de_number }}</td></tr>{% endif %}
+      {% if item.attributes.limit %}<tr><td>Baulimit</td><td class="num">{{ item.attributes.limit }} pro {{ item.attributes.limit_scope|default:"Planet" }}</td></tr>{% endif %}
+      {% if item.attributes.free %}<tr><td>Kosten</td><td class="num">kostenlos</td></tr>{% endif %}
+      {% if item.attributes.max_level %}<tr><td>Max. Stufe</td><td class="num">{{ item.attributes.max_level }}</td></tr>{% endif %}
+      {% if item.attributes.points is not None %}<tr><td>Punkte</td><td class="num">{{ item.attributes.points|de_number }}</td></tr>{% endif %}
+      {% if item.attributes.evo is not None %}<tr><td>EVO</td><td class="num">{{ item.attributes.evo }}</td></tr>{% endif %}
+    </table>
+    {% if item.attributes.costs_observed %}<p class="muted"><small>Kosten aus der Gebäudeliste beobachtet; sie können mit der Anzahl steigen. Für die Grundkosten das Gebäude im Spiel aufklappen und einfügen.</small></p>{% endif %}
+    {% if item.attributes.first_researched %}<p class="muted"><small>Zuerst erforscht von {{ item.attributes.first_researched }}</small></p>{% endif %}
+    {% if item.effects %}<h4>Wirkung</h4><ul>{% for e in item.effects %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    {% if item.attributes.levels %}
+    <h4>Ausbaustufen</h4>
+    <table class="compact">
+      <thead><tr>{% for column in item.attributes.levels.0.keys %}<th class="num">{{ column }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in item.attributes.levels %}<tr>{% for value in row.values %}<td class="num">{{ value|de_number }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+  </section>
+  <section>
+    <h4>Benötigt</h4>
+    <ul>{% for r in requirements %}<li class="{% if r.requires.is_placeholder %}placeholder{% endif %}"><a href="{{ r.requires.get_absolute_url }}">{{ r.requires.name }}</a>{% if r.min_level %} (Stufe {{ r.min_level }}){% endif %}</li>{% empty %}<li class="muted">nichts bekannt</li>{% endfor %}</ul>
+    {% if ancestor_count %}<p class="muted"><small>insgesamt {{ ancestor_count }} Voraussetzungen (auch indirekt)</small></p>{% endif %}
+    <h4>Ermöglicht</h4>
+    <ul>{% for r in unlocks %}<li class="{% if r.item.is_placeholder %}placeholder{% endif %}"><a href="{{ r.item.get_absolute_url }}">{{ r.item.name }}</a></li>{% empty %}<li class="muted">nichts bekannt</li>{% endfor %}</ul>
+  </section>
+</div>
+<p><a href="{% url 'planner' %}?ziel={{ item.slug }}" role="button">Weg dorthin planen</a>
+   <a href="{% url 'tech_graph' %}?focus={{ item.slug }}" role="button" class="secondary">Im Graph zeigen</a></p>
+{% if revisions %}
+<details>
+  <summary>Änderungsverlauf</summary>
+  <table class="compact">
+  {% for rev in revisions %}
+    <tr><td>{{ rev.created_at|date:"d.m.Y H:i" }}</td><td>{{ rev.paste.submitted_by|default:"?" }}</td>
+    <td><small>{% if rev.changes.neu %}neu angelegt{% else %}{% for key, change in rev.changes.items %}{{ key }}: {{ change.vorher }} → {{ change.nachher }}<br>{% endfor %}{% endif %}</small></td></tr>
+  {% endfor %}
+  </table>
+</details>
+{% endif %}
+{% endblock %}

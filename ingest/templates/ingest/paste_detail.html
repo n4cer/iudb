@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+{% block title %}Text #{{ paste.pk }} · {% endblock %}
+{% block content %}
+<h2>Text #{{ paste.pk }}</h2>
+<p>Eingefügt am {{ paste.submitted_at|date:"d.m.Y H:i" }} von {{ paste.submitted_by|default:"?" }} ·
+   Parser: {{ paste.parser_key|default:"–" }}{% if paste.parser_version %} v{{ paste.parser_version }}{% endif %} ·
+   <span class="status-{{ paste.status }}">{{ paste.get_status_display }}</span>
+   {% if paste.processed_at %}· ausgewertet {{ paste.processed_at|date:"d.m.Y H:i" }}{% endif %}</p>
+{% if paste.message %}<p class="muted">{{ paste.message }}</p>{% endif %}
+{% include "ingest/_result_table.html" %}
+{% if user.is_alliance_admin %}
+<div class="grid">
+  <form method="post" action="{% url 'paste_reparse' paste.pk %}">{% csrf_token %}
+    <fieldset role="group">
+      <select name="parser">
+        <option value="">automatisch erkennen</option>
+        {% for parser in parsers %}<option value="{{ parser.key }}">{{ parser.label }}</option>{% endfor %}
+      </select>
+      <button type="submit">Neu auswerten</button>
+    </fieldset>
+  </form>
+  <form method="post" action="{% url 'paste_delete' paste.pk %}" onsubmit="return confirm('Text und alle daraus erzeugten Scans löschen?');">{% csrf_token %}
+    <button type="submit" class="secondary outline">Löschen (inkl. Scans)</button>
+  </form>
+</div>
+{% endif %}
+<h4>Rohtext</h4>
+<pre class="raw">{{ paste.raw_text }}</pre>
+{% endblock %}

@@ -1,0 +1,19 @@
+"""Parsers for pasted game pages.
+
+Each parser subclasses ``Parser`` and registers itself with ``@register``.
+New parser: add a module to this package and list it in ``MODULES``.
+"""
+
+import importlib
+
+MODULES = [
+    "ingest.parsers.geo_report",
+    "ingest.parsers.research_info",
+    "ingest.parsers.research_overview",
+    "ingest.parsers.building_info",
+]
+
+
+def load_all():
+    for module in MODULES:
+        importlib.import_module(module)

@@ -1,0 +1,24 @@
+# docker compose -f compose.yaml -f compose.postgres.yaml up -d
+services:
+  web:
+    environment:
+      DATABASE_URL: postgres://iudb:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in .env setzen}@db:5432/iudb
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: iudb
+      POSTGRES_USER: iudb
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in .env setzen}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iudb -d iudb"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  pg-data:

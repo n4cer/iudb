@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}Sondierungen · {% endblock %}
+{% block content %}
+<h2>Geo-Sondierungen</h2>
+<form id="scan-filter" method="get" class="filters"
+      hx-get="{% url 'scan_list' %}" hx-target="#scan-table" hx-trigger="change, submit" hx-push-url="true">
+  {% for field in form.visible_fields %}<label>{{ field.label }} {{ field }}</label>{% endfor %}
+  {{ form.sort }}
+  <a href="{% url 'scan_list' %}" class="secondary">zurücksetzen</a>
+</form>
+<div id="scan-table">{% include "scans/_scan_table.html" %}</div>
+{% endblock %}

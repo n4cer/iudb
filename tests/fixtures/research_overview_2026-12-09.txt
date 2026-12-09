@@ -1,0 +1,273 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+
+🚪 Logout
+KOMMANDO
+AKTIVER PLANET
+
+[3:42:3] Homeworld
+1 eigene Planeten
+
+◈
+Heimatwelt
+Homeworld
+
+▦
+Gebäude
+Planeten ausbauen
+
+▥
+Wirtschaft
+Produktion & Verbrauch
+
+⌬
+Forschung
+Technologien entwickeln
+
+♛
+Herrscherinfo
+Staatsform & Genetik
+
+△
+Werft
+Schiffe konstruieren
+
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+
+◎
+Galaxie
+Universum erkunden
+
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+
+✧
+IU News
+Ereignisse im Universum
+
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+330/h)
+7163
+🔩 Stahl(+80/h)
+1212
+🧪 Chemie(+60/h)
+8028
+🔷 VV4A(0/h)
+0
+👥 Bevölkerung(0/h)
+2250
+Frei: 100 / Gesamt: 2250 / Maximal: 2250
+😊 Zufriedenheit(+0,10/h)
+100,00 %
+🧊 Eis0,7% Eisabbau(−0,8/h)
+176
+💧 Wasser(+5/h)
+1857
+⚡ Energie(+75/h)
+9467
+💰 Credits(+209/h)
+26359
+🔬 Forschungspunkte
+487,31 FP/h
+🧪 Wo finde ich die besten Pornoseiten?
+4.122,8 / 9.600 FP
+LAGER
+⛓️ Eisen ∞
+🔩 Stahl ∞
+🔷 VV4A ∞
+🧪 Chemie 25.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 25.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+FORSCHUNGSZENTRUM
+Forschung
+Entwickle neue Technologien und erschließe neue Möglichkeiten für dein Imperium.
+
+EVO 1
+259 Technologien
+Alle
+Physik
+Industrie
+Militär
+Ethik
+Chemie
+Evolution
+Informatik
+Wirtschaft
+Raumfahrt
+Unifragen
+Kolonisation
+Prototypen
+Stufenforschung
+
+Abgeschlossene Forschungen anzeigen
+23
+Physik
+EVO 1
+Astronomie
+✓ Abgeschlossen
+Industrie
+EVO 1
+Bautechnik
+✓ Abgeschlossen
+Chemie
+EVO 1
+chemische Reaktionen
+✓ Abgeschlossen
+Physik
+EVO 1
+Atomkraft
+✓ Abgeschlossen
+Physik
+EVO 1
+Verbesserte Nutzung der Solarenergie
+✓ Abgeschlossen
+Industrie
+EVO 1
+Lagerbau
+✓ Abgeschlossen
+Ethik
+EVO 1
+Städtebau
+✓ Abgeschlossen
+Militär
+EVO 1
+Raketentechnik
+✓ Abgeschlossen
+Chemie
+EVO 1
+Verbrennungstechnik
+✓ Abgeschlossen
+Militär
+EVO 1
+Bunkerbau
+✓ Abgeschlossen
+Ethik
+EVO 1
+Stadtzentren
+✓ Abgeschlossen
+Militär
+EVO 1
+militärische Grundlagen
+✓ Abgeschlossen
+Evolution
+EVO 1
+Race into Space
+✓ Abgeschlossen
+Informatik
+EVO 1
+Computer
+✓ Abgeschlossen
+Ethik
+EVO 1
+menschliches Zusammenleben
+✓ Abgeschlossen
+Wirtschaft
+EVO 1
+Handel
+✓ Abgeschlossen
+Chemie
+EVO 1
+chemischer Antrieb
+✓ Abgeschlossen
+Ethik
+EVO 1
+Staatsform
+✓ Abgeschlossen
+Informatik
+EVO 1
+Internet
+✓ Abgeschlossen
+Raumfahrt
+EVO 1
+Raumfahrt
+✓ Abgeschlossen
+Unifragen
+EVO 1
+Was mache ich heute Abend?
+✓ Abgeschlossen
+Militär
+EVO 1
+Atomraketen
+● Erforschbar
+Unifragen
+EVO 1
+Wo finde ich die besten Pornoseiten?
+◉ Forschung läuft
+Raumfahrt
+EVO 1
+exterrestrischer Bergbau
+● Erforschbar
+Industrie
+EVO 1
+visuelle Optik
+● Erforschbar
+Raumfahrt
+EVO 1
+stellare Kommunikation
+● Erforschbar
+Raumfahrt
+EVO 1
+Raumschiffchassis
+✓ Abgeschlossen
+Unifragen
+EVO 1
+Wo bekomme ich was zu essen her?
+● Erforschbar
+Raumfahrt
+EVO 1
+Eistransport
+✓ Abgeschlossen
+Prototypen
+EVO 1
+Systrans (Systemtransporter Klasse 1)
+● Erforschbar
+Prototypen
+EVO 1
+Scout
+● Erforschbar
+Prototypen
+EVO 1
+Slayer (Zerstörer)
+● Erforschbar
+Prototypen
+EVO 1
+Lionheart (Korvette)
+● Erforschbar
+Prototypen
+EVO 1
+Lurch (Systemtransporter Klasse 2)
+● Erforschbar
+Prototypen
+EVO 1
+Crux (Systemtransporter Kolonisten)
+● Erforschbar

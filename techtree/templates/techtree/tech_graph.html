@@ -1,0 +1,38 @@
+{% extends "core/base.html" %}{% load static %}
+{% block title %}Techtree-Graph · {% endblock %}
+{% block head %}
+<script src="{% static 'iudb/vendor/cytoscape.min.js' %}" defer></script>
+<script src="{% static 'iudb/vendor/dagre.min.js' %}" defer></script>
+<script src="{% static 'iudb/vendor/cytoscape-dagre.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+<h2>Techtree-Graph{% if focus %}: {{ focus.name }}{% endif %}</h2>
+<p class="muted"><small>Pfeil = „wird benötigt für“. Klick auf einen Knoten öffnet die Detailseite.
+{% if focus %}<a href="{% url 'tech_graph' %}">Ganzen Techtree zeigen</a>{% endif %}</small></p>
+<div id="graph" data-src="{% url 'tech_graph_json' %}{% if focus %}?focus={{ focus.slug }}{% endif %}"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  const el = document.getElementById("graph");
+  const data = await (await fetch(el.dataset.src)).json();
+  const colors = {research: "#4a90d9", building: "#d98f4a", ship: "#9b59b6", defense: "#c0392b", other: "#888"};
+  const cy = cytoscape({
+    container: el,
+    elements: [...data.nodes, ...data.edges],
+    style: [
+      {selector: "node", style: {
+        "label": "data(label)", "font-size": 10, "color": "#ddd", "text-valign": "bottom", "text-margin-y": 3,
+        "background-color": (n) => colors[n.data("kind")] || "#888", "width": 14, "height": 14}},
+      {selector: "node[?placeholder]", style: {"border-width": 2, "border-style": "dashed", "border-color": "#aaa", "background-opacity": 0.3}},
+      {selector: "node[?focus]", style: {"width": 22, "height": 22, "border-width": 3, "border-color": "#fff"}},
+      {selector: "edge", style: {"width": 1, "line-color": "#666", "target-arrow-color": "#666",
+        "target-arrow-shape": "triangle", "curve-style": "bezier", "arrow-scale": 0.7}},
+    ],
+    layout: {name: "dagre", rankDir: "LR", nodeSep: 12, rankSep: 70},
+    wheelSensitivity: 0.3,
+  });
+  cy.on("tap", "node", (evt) => { window.location = evt.target.data("url"); });
+});
+</script>
+{% endblock %}

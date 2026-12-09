@@ -1,0 +1,147 @@
+"""Graph functions for the tech tree: requirements, unlocks, path planner."""
+
+from __future__ import annotations
+
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+
+from .models import Cost, Requirement, TechItem
+
+
+def _edges():
+    """(item_id -> {requires_id: min_level}) for the whole tech tree, merged across origins."""
+    requires: dict[int, dict[int, int | None]] = defaultdict(dict)
+    for item_id, required_id, level in Requirement.objects.values_list("item_id", "requires_id", "min_level"):
+        current = requires[item_id].get(required_id)
+        requires[item_id][required_id] = max(filter(None, (current, level)), default=None)
+    return requires
+
+
+def ancestors(item: TechItem, skip: set[int] | None = None) -> set[int]:
+    """All (also indirect) requirements. ``skip``: items already owned; do not search past them."""
+    requires = _edges()
+    skip = skip or set()
+    seen: set[int] = set()
+    queue = deque([item.pk])
+    while queue:
+        current = queue.popleft()
+        for required_id in requires.get(current, {}):
+            if required_id in seen or required_id in skip:
+                continue
+            seen.add(required_id)
+            queue.append(required_id)
+    return seen
+
+
+def descendants(item: TechItem) -> set[int]:
+    unlocks: dict[int, set[int]] = defaultdict(set)
+    for item_id, required_id in Requirement.objects.values_list("item_id", "requires_id"):
+        unlocks[required_id].add(item_id)
+    seen: set[int] = set()
+    queue = deque([item.pk])
+    while queue:
+        current = queue.popleft()
+        for next_id in unlocks.get(current, ()):
+            if next_id not in seen:
+                seen.add(next_id)
+                queue.append(next_id)
+    return seen
+
+
+def topological(ids: set[int]) -> tuple[list[int], bool]:
+    """Sort so requirements come first. Returns (order, cycle found)."""
+    requires = _edges()
+    indegree = {node: 0 for node in ids}
+    unlocks: dict[int, list[int]] = defaultdict(list)
+    for node in ids:
+        for required_id in requires.get(node, {}):
+            if required_id in ids:
+                indegree[node] += 1
+                unlocks[required_id].append(node)
+    names = dict(TechItem.objects.filter(pk__in=ids).values_list("pk", "name"))
+    ready = sorted((n for n, d in indegree.items() if d == 0), key=lambda n: names.get(n, ""))
+    order = []
+    while ready:
+        node = ready.pop(0)
+        order.append(node)
+        for next_id in sorted(unlocks[node], key=lambda n: names.get(n, "")):
+            indegree[next_id] -= 1
+            if indegree[next_id] == 0:
+                ready.append(next_id)
+    cycle = len(order) != len(ids)
+    if cycle:  # data error in the game or while parsing: still show the rest
+        order += sorted((n for n in ids if n not in order), key=lambda n: names.get(n, ""))
+    return order, cycle
+
+
+@dataclass
+class Plan:
+    target: TechItem
+    steps: list[TechItem] = field(default_factory=list)
+    total_fp: int = 0
+    totals: dict[str, int] = field(default_factory=dict)  # resource name -> total
+    unknown_cost: list[TechItem] = field(default_factory=list)
+    cycle: bool = False
+
+
+def plan_for(target: TechItem, owned_ids: set[int]) -> Plan:
+    needed = ancestors(target, skip=owned_ids) - owned_ids
+    if target.pk not in owned_ids:
+        needed.add(target.pk)
+    order, cycle = topological(needed)
+    items = {item.pk: item for item in TechItem.objects.filter(pk__in=needed)}
+    plan = Plan(target=target, cycle=cycle)
+    plan.steps = [items[pk] for pk in order if pk in items]
+
+    costs = defaultdict(list)
+    for cost in Cost.objects.filter(item_id__in=needed).select_related("resource").order_by("resource__order"):
+        costs[cost.item_id].append(cost)
+    totals: dict[str, int] = {}
+    for step in plan.steps:
+        step.plan_costs = costs.get(step.pk, [])
+        plan.total_fp += step.fp or 0
+        for cost in step.plan_costs:
+            totals[cost.resource.name] = totals.get(cost.resource.name, 0) + cost.amount
+        if step.is_placeholder or (step.fp is None and not step.plan_costs):
+            plan.unknown_cost.append(step)
+    plan.totals = totals
+    return plan
+
+
+def graph_json(focus: TechItem | None = None, limit: int = 600) -> dict:
+    """Nodes and edges for Cytoscape.js. With ``focus`` only its neighbourhood."""
+    if focus is not None:
+        ids = ancestors(focus) | descendants(focus) | {focus.pk}
+        items = TechItem.objects.filter(pk__in=ids)
+    else:
+        items = TechItem.objects.all()[:limit]
+        ids = None
+    nodes = [
+        {
+            "data": {
+                "id": str(item.pk),
+                "label": item.name,
+                "kind": item.kind,
+                "placeholder": item.is_placeholder,
+                "focus": focus is not None and item.pk == focus.pk,
+                "url": item.get_absolute_url(),
+            }
+        }
+        for item in items
+    ]
+    node_ids = {int(n["data"]["id"]) for n in nodes}
+    seen = set()
+    edges = []
+    for item_id, required_id in Requirement.objects.values_list("item_id", "requires_id"):
+        if item_id in node_ids and required_id in node_ids and (item_id, required_id) not in seen:
+            seen.add((item_id, required_id))
+            edges.append(
+                {
+                    "data": {
+                        "id": f"{required_id}-{item_id}",
+                        "source": str(required_id),
+                        "target": str(item_id),
+                    }
+                }
+            )
+    return {"nodes": nodes, "edges": edges, "truncated": ids is None and len(nodes) >= limit}

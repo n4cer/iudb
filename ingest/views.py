@@ -1,0 +1,67 @@
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from accounts.models import AuditEvent
+from accounts.permissions import admin_required, submit_required
+
+from .forms import PasteForm
+from .models import Paste
+from .parsers.base import all_parsers
+from .services import process, submit
+
+
+@submit_required
+def paste_new(request):
+    form = PasteForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        result = submit(form.cleaned_data["text"], request.user)
+        if not result.already_known:
+            AuditEvent.log(
+                request,
+                "paste.submitted",
+                f"Text #{result.paste.pk} eingefügt ({result.paste.parser_key or 'nicht erkannt'})",
+            )
+        return render(request, "ingest/result.html", {"result": result, "paste": result.paste})
+    return render(request, "ingest/paste_form.html", {"form": form, "parsers": all_parsers()})
+
+
+def paste_list(request):
+    pastes = Paste.objects.select_related("submitted_by").defer("raw_text")
+    if not request.user.is_alliance_admin:
+        pastes = pastes.filter(submitted_by=request.user)
+    status = request.GET.get("status")
+    if status in Paste.Status.values:
+        pastes = pastes.filter(status=status)
+    page = Paginator(pastes, 50).get_page(request.GET.get("page"))
+    return render(request, "ingest/paste_list.html", {"page": page, "statuses": Paste.Status.choices})
+
+
+def paste_detail(request, pk):
+    paste = get_object_or_404(Paste.objects.select_related("submitted_by"), pk=pk)
+    if not request.user.is_alliance_admin and paste.submitted_by_id != request.user.pk:
+        raise PermissionDenied
+    return render(request, "ingest/paste_detail.html", {"paste": paste, "parsers": all_parsers()})
+
+
+@admin_required
+@require_POST
+def paste_reparse(request, pk):
+    paste = get_object_or_404(Paste, pk=pk)
+    parser_key = request.POST.get("parser") or None
+    process(paste, parser_key=parser_key)
+    AuditEvent.log(request, "paste.reparsed", f"Text #{paste.pk} neu ausgewertet ({paste.parser_key})")
+    messages.success(request, f"Neu ausgewertet: {paste.get_status_display()}.")
+    return redirect("paste_detail", pk=paste.pk)
+
+
+@admin_required
+@require_POST
+def paste_delete(request, pk):
+    paste = get_object_or_404(Paste, pk=pk)
+    AuditEvent.log(request, "paste.deleted", f"Text #{paste.pk} samt daraus erzeugten Scans gelöscht")
+    paste.delete()
+    messages.success(request, "Text und daraus erzeugte Scans gelöscht.")
+    return redirect("paste_list")

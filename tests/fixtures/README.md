@@ -1,0 +1,14 @@
+# Sample texts for the parser tests
+
+Fixture contents are copied from the game and therefore German. Files with `synthetic_` in their
+name are **hand-made**, not copied from the game. They mimic the format as far as it is known and
+are replaced by real copies once those are available.
+
+To add a real copy:
+
+1. Open the page or report in the game, press Ctrl+A, Ctrl+C.
+2. Paste it into `eingang/` (gitignored) as a new UTF-8 `.txt` file.
+3. **Anonymize** it: replace other players' and alliances' names with `SpielerA`, `AllyB`, etc.,
+   and replace your own coordinates. Then move it here with a descriptive name, e.g.
+   `geo_report_2026-12-10.txt`.
+4. Add the expected values to the matching test.

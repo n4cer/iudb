@@ -1,0 +1,45 @@
+from django import template
+from django.utils import timezone
+
+from core.models import SiteSettings
+
+register = template.Library()
+
+
+@register.filter
+def age_class(dt):
+    """CSS class by report age: fresh / medium / old (as in the old iwdb)."""
+    if not dt:
+        return "age-unknown"
+    settings_obj = SiteSettings.load()
+    days = (timezone.now() - dt).total_seconds() / 86400
+    if days <= settings_obj.scan_fresh_days:
+        return "age-fresh"
+    if days >= settings_obj.scan_old_days:
+        return "age-old"
+    return "age-medium"
+
+
+@register.filter
+def de_number(value, decimals=0):
+    """Number in German format: 1.234.567 or 0,89."""
+    if value is None or value == "":
+        return "–"
+    try:
+        decimals = int(decimals)
+        text = f"{float(value):,.{decimals}f}"
+    except (TypeError, ValueError):
+        return value
+    return text.replace(",", "\u2009").replace(".", ",").replace("\u2009", ".")
+
+
+@register.simple_tag(takes_context=True)
+def query_with(context, **kwargs):
+    """Keep the current GET parameters and replace some of them (for sort links)."""
+    params = context["request"].GET.copy()
+    for key, value in kwargs.items():
+        if value is None or value == "":
+            params.pop(key, None)
+        else:
+            params[key] = value
+    return params.urlencode()

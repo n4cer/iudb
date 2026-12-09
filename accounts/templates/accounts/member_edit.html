@@ -1,0 +1,11 @@
+{% extends "core/base.html" %}
+{% block title %}{{ member.username }} · {% endblock %}
+{% block content %}
+<h2>{{ member.username }} bearbeiten</h2>
+<form method="post" style="max-width: 30rem;">{% csrf_token %}
+  {% if form.non_field_errors %}<p class="status-error">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+  {{ form.as_div }}
+  <button type="submit">Speichern</button>
+</form>
+<p class="muted"><small>Gesperrte Konten können sich nicht mehr anmelden. Ihre eingefügten Daten bleiben erhalten.</small></p>
+{% endblock %}

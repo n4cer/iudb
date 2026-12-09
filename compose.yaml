@@ -1,0 +1,16 @@
+# Default: SQLite in a Docker volume. For PostgreSQL or MariaDB add
+# compose.postgres.yaml or compose.mariadb.yaml (see docs/installation.md).
+services:
+  web:
+    build: .
+    image: iudb:latest
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - iudb-data:/data
+    ports:
+      # Local only; put a reverse proxy with HTTPS in front (e.g. Caddy).
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  iudb-data:

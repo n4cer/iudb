@@ -1,0 +1,26 @@
+# docker compose -f compose.yaml -f compose.mariadb.yaml up -d
+services:
+  web:
+    environment:
+      DATABASE_URL: mysql://iudb:${MARIADB_PASSWORD:?MARIADB_PASSWORD in .env setzen}@db:3306/iudb
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: iudb
+      MARIADB_USER: iudb
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?MARIADB_PASSWORD in .env setzen}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  mariadb-data:

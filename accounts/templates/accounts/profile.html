@@ -1,0 +1,11 @@
+{% extends "core/base.html" %}
+{% block title %}Profil · {% endblock %}
+{% block content %}
+<h2>Profil: {{ user.username }}</h2>
+<p>Rolle: <strong>{{ user.get_role_display }}</strong></p>
+<form method="post" style="max-width: 30rem;">{% csrf_token %}
+  {{ form.as_div }}
+  <button type="submit">Speichern</button>
+</form>
+<p><a href="{% url 'password_change' %}">Passwort ändern</a></p>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block title %}Registrieren · {% endblock %}
+{% block content %}
+<article style="max-width: 30rem; margin: 2rem auto;">
+  <h3>Willkommen bei {{ alliance.alliance_name }}</h3>
+  <p class="muted">Einladung als <strong>{{ invite.get_role_display }}</strong>, gültig bis {{ invite.expires_at|date:"d.m.Y H:i" }}.</p>
+  <form method="post">{% csrf_token %}
+    {{ form.as_div }}
+    <button type="submit">Konto anlegen</button>
+  </form>
+  <p class="muted"><small>Bitte nicht das Passwort aus dem Spiel verwenden.</small></p>
+</article>
+{% endblock %}

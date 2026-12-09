@@ -1,0 +1,14 @@
+{% if paste.result %}
+<table class="compact">
+  <thead><tr><th>Datensatz</th><th>Ergebnis</th><th>Hinweise</th></tr></thead>
+  <tbody>
+  {% for entry in paste.result %}
+    <tr>
+      <td>{% if entry.url %}<a href="{{ entry.url }}">{{ entry.label }}</a>{% else %}{{ entry.label }}{% endif %}</td>
+      <td class="{% if entry.status == 'error' %}status-error{% elif entry.status == 'created' or entry.status == 'updated' %}status-ok{% endif %}">{{ entry.status_label }}</td>
+      <td class="muted">{{ entry.message }}{% for w in entry.warnings %} {{ w }}{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}

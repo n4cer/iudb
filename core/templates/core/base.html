@@ -1,0 +1,54 @@
+{% load static %}<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %}{{ alliance.alliance_tag|default:alliance.alliance_name }} · iudb</title>
+  <link rel="stylesheet" href="{% static 'iudb/vendor/pico.min.css' %}">
+  <link rel="stylesheet" href="{% static 'iudb/css/app.css' %}">
+  <script src="{% static 'iudb/vendor/htmx.min.js' %}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <header class="container-fluid topbar">
+    <nav>
+      <ul>
+        <li><a href="{% url 'home' %}" class="brand"><strong>{{ alliance.alliance_tag|default:"iudb" }}</strong> <small>{{ alliance.alliance_name }}</small></a></li>
+      </ul>
+      {% if user.is_authenticated %}
+      <ul>
+        {% if user.can_submit %}<li><a href="{% url 'paste_new' %}" class="paste-link">+ Einfügen</a></li>{% endif %}
+        <li><a href="{% url 'scan_list' %}">Sondierungen</a></li>
+        <li><a href="{% url 'tech_list' %}">Techtree</a></li>
+        <li><a href="{% url 'planner' %}">Planer</a></li>
+        <li><a href="{% url 'member_list' %}">Mitglieder</a></li>
+        <li>
+          <details class="dropdown">
+            <summary>{{ user.username }}</summary>
+            <ul dir="rtl">
+              <li><a href="{% url 'profile' %}">Profil</a></li>
+              <li><a href="{% url 'paste_list' %}">Eingefügte Texte</a></li>
+              {% if user.is_alliance_admin %}
+              <li><a href="{% url 'invite_list' %}">Einladungen</a></li>
+              <li><a href="{% url 'site_settings' %}">Einstellungen</a></li>
+              <li><a href="{% url 'audit_log' %}">Protokoll</a></li>
+              <li><a href="{% url 'admin:index' %}">Django-Admin</a></li>
+              {% endif %}
+              <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="linklike">Abmelden</button></form></li>
+            </ul>
+          </details>
+        </li>
+      </ul>
+      {% endif %}
+    </nav>
+  </header>
+  <main class="container">
+    {% for message in messages %}
+      <article class="flash flash-{{ message.tags }}">{{ message }}</article>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="container muted"><small>iudb · Allianz-Datenbank für IceUniverse</small></footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

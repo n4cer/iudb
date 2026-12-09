@@ -1,0 +1,8 @@
+{% load iudb %}
+{% if page.has_other_pages %}
+<nav class="muted">
+  {% if page.has_previous %}<a href="?{% query_with page=page.previous_page_number %}">« zurück</a>{% endif %}
+  Seite {{ page.number }} von {{ page.paginator.num_pages }}
+  {% if page.has_next %}<a href="?{% query_with page=page.next_page_number %}">weiter »</a>{% endif %}
+</nav>
+{% endif %}

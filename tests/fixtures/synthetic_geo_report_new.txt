@@ -1,0 +1,29 @@
+Nachrichten
+Flottenberichte
+Geologischer Sondierungsbericht: 2-99-7
+Absender: Sondierungszentrale
+08.12.2026 14:32
+Himmelskörper
+Steinplanet
+Lebensbedingungen
+i
+130%
+Natürliches Eisvorkommen
+i
+500,000
+Eisendichte
+i
+94%
+Chemiedichte
+i
+112%
+Eisdichte
+i
+40%
+Gravitation
+i
+0.89
+Mond
+Nein
+Keine weiteren besonderen Eigenschaften.
+← Zur Übersicht

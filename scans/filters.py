@@ -1,0 +1,83 @@
+from datetime import timedelta
+
+from django import forms
+from django.db.models import F
+from django.utils import timezone
+
+from core.models import SiteSettings
+
+from .models import Planet
+
+SORTS = {
+    "coords": ["galaxy", "system", "position"],
+    "life": [F("latest_geoscan__life_conditions").desc(nulls_last=True)],
+    "ice": [F("latest_geoscan__ice_amount").desc(nulls_last=True)],
+    "iron": [F("latest_geoscan__iron_density").desc(nulls_last=True)],
+    "chem": [F("latest_geoscan__chem_density").desc(nulls_last=True)],
+    "icedens": [F("latest_geoscan__ice_density").desc(nulls_last=True)],
+    "gravity": [F("latest_geoscan__gravity").asc(nulls_last=True)],
+    "age": [F("latest_geoscan__reported_at").desc()],
+}
+
+
+class ScanFilterForm(forms.Form):
+    galaxy = forms.IntegerField(label="Galaxie", required=False, min_value=0)
+    system_from = forms.IntegerField(label="System von", required=False, min_value=0)
+    system_to = forms.IntegerField(label="bis", required=False, min_value=0)
+    planet_type = forms.ChoiceField(label="Planetentyp", required=False)
+    min_life = forms.IntegerField(label="Lebensbed. ab %", required=False, min_value=0)
+    rating = forms.ChoiceField(
+        label="Bewertung",
+        required=False,
+        choices=[("", "alle"), ("very-good", "sehr gut"), ("medium", "mittel+"), ("ice", "Eisquelle")],
+    )
+    special = forms.CharField(label="Besonderheit", required=False, max_length=50)
+    moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
+    max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
+    sort = forms.ChoiceField(
+        required=False,
+        choices=[(key, key) for key in SORTS],
+        widget=forms.HiddenInput,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        types = (
+            Planet.objects.exclude(planet_type="")
+            .order_by("planet_type")
+            .values_list("planet_type", flat=True)
+            .distinct()
+        )
+        self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
+
+    def filter(self, queryset):
+        if not self.is_valid():
+            return queryset.order_by(*SORTS["life"], "galaxy", "system", "position")
+        data = self.cleaned_data
+        if data["galaxy"] is not None:
+            queryset = queryset.filter(galaxy=data["galaxy"])
+        if data["system_from"] is not None:
+            queryset = queryset.filter(system__gte=data["system_from"])
+        if data["system_to"] is not None:
+            queryset = queryset.filter(system__lte=data["system_to"])
+        if data["planet_type"]:
+            queryset = queryset.filter(planet_type=data["planet_type"])
+        if data["min_life"] is not None:
+            queryset = queryset.filter(latest_geoscan__life_conditions__gte=data["min_life"])
+        if data["rating"]:
+            site = SiteSettings.load()
+            if data["rating"] == "very-good":
+                queryset = queryset.filter(latest_geoscan__life_conditions__gte=site.rating_very_good_min)
+            elif data["rating"] == "medium":
+                queryset = queryset.filter(latest_geoscan__life_conditions__gte=site.rating_medium_min)
+            elif data["rating"] == "ice":
+                queryset = queryset.filter(planet_type__istartswith="eis")
+        if data["special"]:
+            queryset = queryset.filter(latest_geoscan__specials__icontains=data["special"].strip())
+        if data["moon"] in ("0", "1"):
+            queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
+        if data["max_age"]:
+            since = timezone.now() - timedelta(days=data["max_age"])
+            queryset = queryset.filter(latest_geoscan__reported_at__gte=since)
+        order = SORTS.get(data.get("sort") or "life", SORTS["life"])
+        return queryset.order_by(*order, "galaxy", "system", "position")

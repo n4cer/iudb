@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block title %}Ergebnis · {% endblock %}
+{% block content %}
+<h2>Ergebnis</h2>
+{% if result.already_known %}
+  <article class="flash flash-info">Genau dieser Text wurde schon am {{ paste.submitted_at|date:"d.m.Y H:i" }} von {{ paste.submitted_by|default:"?" }} eingefügt. Nichts geändert.</article>
+{% else %}
+  <p>Erkannt als: <strong class="status-{{ paste.status }}">{{ paste.parser_key|default:"nicht erkannt" }}</strong> · {{ paste.get_status_display }}
+  {% for label, count in result.counts.items %}· {{ count }} {{ label }} {% endfor %}</p>
+  {% if paste.message %}<p class="muted">{{ paste.message }}</p>{% endif %}
+{% endif %}
+{% include "ingest/_result_table.html" %}
+<p><a href="{% url 'paste_new' %}" role="button">Nächsten Bericht einfügen</a> <a href="{% url 'paste_detail' paste.pk %}" class="secondary">Details</a></p>
+{% endblock %}

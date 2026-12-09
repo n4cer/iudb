@@ -1,0 +1,110 @@
+import pytest
+from django.urls import reverse
+
+from ingest.services import submit
+from techtree.graph import plan_for
+from techtree.models import OwnedTech, Requirement, TechItem
+from tests.helpers import fixture_text
+from tests.tech_texts import building_text, research_text
+
+pytestmark = pytest.mark.django_db
+
+PORNO = "Wo finde ich die besten Pornoseiten?"
+ABEND = "Was mache ich heute Abend?"
+
+
+@pytest.fixture
+def tree(member):
+    submit(research_text("Computertechnik", "1.000"), member)
+    submit(building_text("Universität", "Eisen: 5.000 · Stahl: 2.000", research=("Computertechnik",)), member)
+    submit(research_text("Internet", "5.000", research=("Computertechnik",), buildings=("universitaet",)), member)
+    submit(research_text(ABEND, "480", research=("Internet",)), member)
+    submit(fixture_text("research_dialog_2026-12-09.txt"), member)
+
+
+def test_items_and_requirements_created(tree):
+    porno = TechItem.objects.get(name=PORNO)
+    assert not porno.is_placeholder
+    assert porno.fp == 9600
+    assert porno.category == "Unifragen"
+    assert set(porno.requirements.values_list("requires__name", flat=True)) == {ABEND, "Internet", "Universität"}
+    siedeln = TechItem.objects.get(name="exterrestrisches Siedeln")
+    assert siedeln.is_placeholder
+    assert siedeln.requirements.filter(requires=porno).exists()
+
+
+def test_internal_building_name_maps_to_display_name(member):
+    submit(research_text("Internet", "5.000", buildings=("universitaet",)), member)
+    uni = TechItem.objects.get(slug="universitaet")
+    assert uni.is_placeholder and uni.kind == "building" and uni.name == "universitaet"
+    submit(building_text("Universität", "Eisen: 5.000 · Stahl: 2.000"), member)
+    uni.refresh_from_db()
+    assert not uni.is_placeholder
+    assert uni.name == "Universität"
+    assert uni.attributes["points"] == 50
+
+
+def test_real_building_sample(member):
+    submit(fixture_text("building_section_2026-12-09.txt"), member)
+    bunker = TechItem.objects.get(name="Stahlbunker")
+    assert bunker.kind == "building"
+    assert {c.resource.key: c.amount for c in bunker.costs.all()} == {"eisen": 2000, "stahl": 600}
+    assert bunker.attributes["max_level"] == 6
+    assert TechItem.objects.get(name="Bunkerbau").is_placeholder
+
+
+def test_planner_order_and_sums(tree):
+    plan = plan_for(TechItem.objects.get(name=PORNO), owned_ids=set())
+    names = [s.name for s in plan.steps]
+    assert names.index("Computertechnik") < names.index("Universität") < names.index("Internet")
+    assert names.index("Internet") < names.index(ABEND) < names.index(PORNO)
+    assert names[-1] == PORNO
+    assert plan.total_fp == 1000 + 5000 + 480 + 9600
+    assert plan.totals == {"Eisen": 5000, "Stahl": 2000}
+    assert not plan.cycle
+
+
+def test_planner_skips_owned(tree, member):
+    for name in ("Universität", "Computertechnik", "Internet"):
+        OwnedTech.objects.create(user=member, item=TechItem.objects.get(name=name))
+    owned = set(OwnedTech.objects.filter(user=member).values_list("item_id", flat=True))
+    plan = plan_for(TechItem.objects.get(name=PORNO), owned)
+    assert [s.name for s in plan.steps] == [ABEND, PORNO]
+
+
+def test_repasting_changed_page_records_revision(tree, member):
+    changed = fixture_text("research_dialog_2026-12-09.txt").replace("9.600", "10.000")
+    result = submit(changed, member)
+    assert result.paste.result[0]["status"] == "updated"
+    porno = TechItem.objects.get(name=PORNO)
+    assert porno.fp == 10000
+    assert porno.revisions.first().changes["fp"] == {"vorher": 9600, "nachher": 10000}
+
+
+def test_enables_edge_replaced_when_page_repasted(tree, member):
+    porno = TechItem.objects.get(name=PORNO)
+    assert Requirement.objects.filter(origin=porno, requires=porno).count() == 2
+    text = fixture_text("research_dialog_2026-12-09.txt").replace(
+        "forschungen: exterrestrisches Siedeln, semiintelligente KI Technik", "forschungen: exterrestrisches Siedeln"
+    )
+    submit(text, member)
+    assert Requirement.objects.filter(origin=porno, requires=porno).count() == 1
+
+
+def test_views(member_client, tree):
+    porno = TechItem.objects.get(name=PORNO)
+    bunker_text = fixture_text("building_section_2026-12-09.txt")
+    member_client.post(reverse("paste_new"), {"text": bunker_text})
+    bunker = TechItem.objects.get(name="Stahlbunker")
+    assert member_client.get(reverse("tech_list")).status_code == 200
+    assert member_client.get(reverse("tech_detail", args=[porno.slug])).status_code == 200
+    detail = member_client.get(reverse("tech_detail", args=[bunker.slug])).content.decode()
+    assert "Ausbaustufen" in detail and "64.000" in detail
+    assert member_client.get(reverse("tech_graph")).status_code == 200
+    data = member_client.get(reverse("tech_graph_json"), {"focus": porno.slug}).json()
+    assert {n["data"]["label"] for n in data["nodes"]} >= {PORNO, "Internet", "Universität", "Computertechnik"}
+    response = member_client.get(reverse("planner"), {"ziel": porno.slug})
+    assert "16.080" in response.content.decode()  # FP-Summe
+    toggle = member_client.post(reverse("tech_toggle_owned", args=[porno.slug]))
+    assert toggle.status_code == 200
+    assert OwnedTech.objects.filter(item=porno).exists()

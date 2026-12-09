@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+data/
+staticfiles/
+.env
+*.sqlite3
+*.sqlite3-*
+
+# Raw copies from the game, before anonymizing
+tests/fixtures/eingang/

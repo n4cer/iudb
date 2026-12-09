@@ -1,0 +1,11 @@
+Geologischer Sondierungsbericht: 2-100-3
+Sondierungszentrale · 09.12.2026, 21:05
+Himmelskörper: Steinplanet
+Lebensbedingungen: 124 %
+Natürliches Eisvorkommen: 350.000
+Eisendichte: 101 %
+Chemiedichte: 88 %
+Eisdichte: 35 %
+Gravitation: 0,95
+Mond: vorhanden
+Keine weiteren besonderen Eigenschaften.

@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+{% block title %}Einladungen · {% endblock %}
+{% block content %}
+<h2>Einladungen</h2>
+{% if new_link %}
+<article class="flash flash-success">
+  <p><strong>Neuer Einladungslink</strong> (wird nur jetzt angezeigt, bitte direkt weitergeben):</p>
+  <p class="copybox">{{ new_link }}</p>
+</article>
+{% endif %}
+<details {% if not invites %}open{% endif %}>
+  <summary role="button" class="secondary">Neue Einladung</summary>
+  <form method="post" class="filters">{% csrf_token %}
+    {% for field in form %}<label>{{ field.label }} {{ field }}</label>{% endfor %}
+    <button type="submit">Link erzeugen</button>
+  </form>
+</details>
+<table class="compact">
+  <thead><tr><th>Notiz</th><th>Rolle</th><th>Erstellt</th><th>Gültig bis</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for invite in invites %}
+    <tr>
+      <td>{{ invite.note|default:"–" }}</td>
+      <td>{{ invite.get_role_display }}</td>
+      <td>{{ invite.created_at|date:"d.m.Y" }} von {{ invite.created_by|default:"?" }}</td>
+      <td>{{ invite.expires_at|date:"d.m.Y H:i" }}</td>
+      <td>{{ invite.status }}{% if invite.used_by %}: {{ invite.used_by }}{% endif %}</td>
+      <td>{% if invite.is_valid %}
+        <form method="post" action="{% url 'invite_revoke' invite.pk %}" class="inline-form">{% csrf_token %}<button type="submit" class="secondary outline">widerrufen</button></form>
+      {% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="muted">Noch keine Einladungen.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

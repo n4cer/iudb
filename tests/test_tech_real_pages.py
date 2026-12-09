@@ -1,0 +1,108 @@
+"""Real page copies from 2026-12-08/09: ship research, research overview, full buildings page."""
+
+import pytest
+
+from ingest.parsers.building_info import BuildingInfoParser
+from ingest.parsers.research_info import ResearchInfoParser
+from ingest.parsers.research_overview import ResearchOverviewParser
+from ingest.services import submit
+from techtree.models import OwnedTech, TechItem
+from tests.helpers import fixture_text
+
+BUILDINGS = "buildings_all_2026-12-09.txt"
+
+
+def test_ship_research_dialog():
+    data = ResearchInfoParser().parse(fixture_text("research_dialog_ship_2026-12-09.txt")).records[0].data
+    assert data["name"] == "Slayer (Zerstörer)"
+    assert data["category"] == "Prototypen"
+    assert data["fp"] == 50000
+    assert data["costs"] == {"stahl": 3000, "chemische elemente": 1350, "energie": 3000}
+    assert data["enables"] == [{"name": "slayer", "level": None, "kind": "ship"}]
+    assert data["effects"] == []  # „Keine Angaben hinterlegt.“
+    assert "first_researched" not in data["attributes"]  # „Noch niemand“
+
+
+def test_research_overview_parse():
+    record = ResearchOverviewParser().parse(fixture_text("research_overview_2026-12-09.txt")).records[0]
+    items = record.data["items"]
+    assert len(items) == 35
+    assert items[0] == {"name": "Astronomie", "category": "Physik", "evo": 1, "status": "done"}
+    by_name = {i["name"]: i for i in items}
+    assert by_name["Wo finde ich die besten Pornoseiten?"]["status"] == "running"
+    assert by_name["Atomraketen"]["status"] == "available"
+    assert sum(i["status"] == "done" for i in items) == 23
+    assert "Alle" not in by_name and "259 Technologien" not in by_name
+
+
+def test_building_page_all_entries():
+    records = BuildingInfoParser().parse(fixture_text(BUILDINGS)).records
+    assert len(records) == 46
+    by_name = {r.data["name"]: r for r in records}
+    mine = by_name["kleine Eisenmine"].data
+    assert mine["category"] == "Ressourcenproduktion"
+    assert mine["costs"] == {"Eisen": 100, "Stahl": 50, "Energie": 50}
+    assert mine["effects"] == ["+20 Eisen", "Betriebskosten: −1 Energie/h"]
+    assert mine["owned"] is True
+    assert mine["requires_known"] is False
+    assert by_name["Universität"].data["attributes"]["limit"] == 1
+    assert by_name["Universität"].data["category"] == "Forschung & Technologie"
+    assert by_name["Hilfskiste Eisen"].data["attributes"]["free"] is True
+    # level building from level 1 on: list costs only apply to the next level
+    assert by_name["Energielager"].data["costs"] == {}
+    # lab gets more expensive with every unit: costs only "observed"
+    assert by_name["kleines Forschungslabor"].data["costs_tentative"] is True
+    assert by_name["Kraftwerk (Solar)"].data["costs_tentative"] is False
+    # expanded detail in the middle of the list
+    werft = by_name["kleine planetare Werft"].data
+    assert werft["requires_known"] is True
+    assert [r["name"] for r in werft["requires"]] == ["Raumfahrt", "Kontrollzentrum mit Startrampe"]
+    assert werft["attributes"]["points"] == 106
+    # status and "Es fehlt" lines do not end up in the description
+    assert all("Bauplätze belegt" not in r.data["description"] for r in records)
+    assert all("Es fehlt" not in r.data["description"] for r in records)
+
+
+@pytest.mark.django_db
+def test_building_list_keeps_known_requirements_and_costs(member):
+    submit(fixture_text("building_section_2026-12-09.txt"), member)  # detail with requirement
+    lab_text = fixture_text(BUILDINGS)
+    submit(lab_text, member)
+    bunker = TechItem.objects.get(name="Stahlbunker")
+    assert bunker.requirements.filter(requires__name="Bunkerbau").exists()
+    assert bunker.category == "Lager & Bunker"
+    lab = TechItem.objects.get(name="kleines Forschungslabor")
+    assert lab.attributes["costs_observed"] is True
+    # a later observation with different costs does not overwrite
+    submit(lab_text.replace("Eisen: 850", "Eisen: 900"), member)
+    lab.refresh_from_db()
+    assert {c.resource.key: c.amount for c in lab.costs.all()}["eisen"] == 850
+
+
+@pytest.mark.django_db
+def test_owned_flags_from_overview_and_building_list(member):
+    submit(fixture_text("research_overview_2026-12-09.txt"), member)
+    submit(fixture_text(BUILDINGS), member)
+    owned = set(OwnedTech.objects.filter(user=member).values_list("item__name", flat=True))
+    assert {"Internet", "Raumfahrt", "Universität", "kleine Eisenmine"} <= owned
+    assert "Atomraketen" not in owned and "Kraftwerk (Solar)" not in owned
+    assert TechItem.objects.get(name="Atomraketen").category == "Militär"
+    assert TechItem.objects.get(name="Atomraketen").is_placeholder
+
+
+@pytest.mark.django_db
+def test_old_overview_does_not_undo_newer_mark(member):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    result = submit(fixture_text("research_overview_2026-12-09.txt"), member)
+    atom = TechItem.objects.get(name="Atomraketen")
+    OwnedTech.objects.create(user=member, item=atom)  # researched and marked later
+    paste = result.paste
+    paste.submitted_at = timezone.now() - timedelta(days=1)
+    paste.save(update_fields=["submitted_at"])
+    from ingest.services import process
+
+    process(paste)
+    assert OwnedTech.objects.filter(user=member, item=atom).exists()

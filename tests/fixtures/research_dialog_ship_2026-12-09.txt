@@ -1,0 +1,29 @@
+Slayer (Zerstörer)
+Prototypen · EVO 1
+
+📖 Beschreibung
+Beschreibung folgt.
+
+🔬 Forschungskosten
+forschungspunkte: 50.000
+
+stahl: 3.000
+
+chemische elemente: 1.350
+
+energie: 3.000
+
+🔒 Voraussetzungen
+forschungen:
+✓ Raumschiffchassis
+
+⚡ Auswirkungen
+Keine Angaben hinterlegt.
+
+🚀 Freischaltungen
+prototypen: slayer
+
+Andere Forschung läuft
+Zuerst erforscht von: Noch niemand
+
+Schließen

@@ -1,0 +1,84 @@
+# Operations
+
+## First admin and members
+
+1. `python manage.py createsuperuser` creates the first admin (with Docker prefix it with
+   `docker compose exec web …`).
+2. Log in and enter the alliance name and tag under **Einstellungen**.
+3. Create one link per member under **Einladungen**. The link is shown only once, is valid for
+   7 days by default and for a single registration. Partner alliances get the role **Gast**
+   (read-only).
+4. Deactivate members who leave the alliance under **Mitglieder → bearbeiten**. Their data is
+   kept.
+
+## Updates
+
+```bash
+git pull
+docker compose up -d --build      # migrations run automatically on startup
+```
+
+After an update that changes parsers, re-parse the stored texts (see below).
+
+## Re-parsing texts (`reparse`)
+
+Every pasted text is stored raw. When a parser changes, for example because the game changed a
+format, everything can be parsed again:
+
+```bash
+docker compose exec web python manage.py reparse              # unrecognized and failed texts
+docker compose exec web python manage.py reparse --outdated   # all with an older parser version
+docker compose exec web python manage.py reparse --parser geo_report
+docker compose exec web python manage.py reparse --all --dry-run
+```
+
+Admins can also re-parse or delete single texts on a text's detail page. Deleting a text also
+deletes the scans created from it.
+
+## Backup
+
+**SQLite (Docker):**
+
+```bash
+docker compose exec web python -c "import sqlite3; s=sqlite3.connect('/data/iudb.sqlite3'); d=sqlite3.connect('/data/backup.sqlite3'); s.backup(d)"
+docker compose cp web:/data/backup.sqlite3 ./iudb-$(date +%F).sqlite3
+```
+
+**PostgreSQL:**
+
+```bash
+docker compose -f compose.yaml -f compose.postgres.yaml exec db pg_dump -U iudb iudb > iudb-$(date +%F).sql
+```
+
+**MariaDB:**
+
+```bash
+docker compose -f compose.yaml -f compose.mariadb.yaml exec db sh -c 'mariadb-dump -u iudb -p"$MARIADB_PASSWORD" iudb' > iudb-$(date +%F).sql
+```
+
+**Database-independent** (also suitable for switching databases):
+
+```bash
+docker compose exec web python manage.py dumpdata --natural-foreign --exclude contenttypes \
+  --exclude auth.permission --exclude axes --exclude sessions --indent 1 > iudb-$(date +%F).json
+```
+
+## Switching databases (e.g. SQLite → PostgreSQL)
+
+1. Export with `dumpdata` as above while the old database is still running.
+2. Switch to the new database (`compose.postgres.yaml` or `DATABASE_URL`) and start. The
+   migrations create the empty tables.
+3. Import:
+   ```bash
+   docker compose cp iudb-DATE.json web:/data/import.json
+   docker compose exec web python manage.py loaddata /data/import.json
+   ```
+4. Spot-check members, scans and the tech tree.
+
+## Security
+
+- Always serve over HTTPS (`IUDB_HTTPS=true`).
+- `python manage.py check --deploy` lists missing security settings.
+- After 5 wrong passwords, login is locked for that name + IP for one hour. To unlock:
+  `python manage.py axes_reset_username <name>`.
+- The **Protokoll** (admin menu) shows logins, invites, role changes and pasted texts.

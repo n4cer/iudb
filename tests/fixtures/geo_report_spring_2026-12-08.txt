@@ -1,0 +1,150 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+
+🚪 Logout
+KOMMANDO
+AKTIVER PLANET
+
+[3:42:3] Homeworld
+1 eigene Planeten
+
+◈
+Heimatwelt
+Homeworld
+
+▦
+Gebäude
+Planeten ausbauen
+
+▥
+Wirtschaft
+Produktion & Verbrauch
+
+⌬
+Forschung
+Technologien entwickeln
+
+♛
+Herrscherinfo
+Staatsform & Genetik
+
+△
+Werft
+Schiffe konstruieren
+
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+
+◎
+Galaxie
+Universum erkunden
+
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+
+✧
+IU News
+Ereignisse im Universum
+
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+330/h)
+7209
+🔩 Stahl(+80/h)
+1223
+🧪 Chemie(+60/h)
+8037
+🔷 VV4A(0/h)
+0
+👥 Bevölkerung(0/h)
+2250
+Frei: 100 / Gesamt: 2250 / Maximal: 2250
+😊 Zufriedenheit(+0,10/h)
+100,00 %
+🧊 Eis0,7% Eisabbau(−0,8/h)
+176
+💧 Wasser(+5/h)
+1857
+⚡ Energie(+75/h)
+9477
+💰 Credits(+209/h)
+26387
+🔬 Forschungspunkte
+487,31 FP/h
+🧪 Wo finde ich die besten Pornoseiten?
+4.189,4 / 9.600 FP
+LAGER
+⛓️ Eisen ∞
+🔩 Stahl ∞
+🔷 VV4A ∞
+🧪 Chemie 25.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 25.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+ICE UNIVERSE · KOMMUNIKATION
+Nachrichten
+Private Nachrichten und Flottenberichte.
+
++ Neue Nachricht
+Posteingang
+Flottenberichte
+Gesendet
+Archiv Eingang
+Archiv Gesendet
+Schreiben
+Blockiert
+← Zur Übersicht
+Geologischer Sondierungsbericht: 3-42-10
+Sondierungszentrale · 8.12.2026, 12:23:31
+Die Sonde hat nachgesehen. Der Planet war kooperativ.
+
+Koordinaten: 3-42-10
+
+Himmelskörper: Gesteinsplanet
+
+Lebensbedingungen: i 110 %
+
+Natürliches Eisvorkommen: i 1.365.000
+
+Rohstoffdichten
+Eisendichte: i 64,4 %
+
+Chemiedichte: i 72,8 %
+
+Eisdichte: i 45,5 %
+
+Planeteneigenschaften
+Gravitation: i 1,36 g
+
+Mond vorhanden: i Nein
+
+Natürliche Quellei
+Wenig Rohstoffei
+Natürliche Quelle: i 15 / h

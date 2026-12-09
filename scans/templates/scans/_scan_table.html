@@ -1,0 +1,44 @@
+{% load iudb %}
+<p class="muted"><small>{{ page.paginator.count }} Planeten · aktueller Scan je Planet ·
+  <a href="{% url 'scan_csv' %}?{{ request.GET.urlencode }}">CSV-Export</a></small></p>
+<div class="overflow-auto">
+<table class="compact striped">
+  <thead>
+    <tr>
+      <th><a href="?{% query_with sort='coords' page=None %}" hx-get="?{% query_with sort='coords' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'coords' %}class="sort-active"{% endif %}>Koord.</a></th>
+      <th>Typ</th>
+      <th class="num"><a href="?{% query_with sort='life' page=None %}" hx-get="?{% query_with sort='life' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'life' %}class="sort-active"{% endif %}>Lebensb.</a></th>
+      <th>Bewertung</th>
+      <th class="num"><a href="?{% query_with sort='ice' page=None %}" hx-get="?{% query_with sort='ice' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'ice' %}class="sort-active"{% endif %}>Eisvork.</a></th>
+      <th class="num"><a href="?{% query_with sort='iron' page=None %}" hx-get="?{% query_with sort='iron' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'iron' %}class="sort-active"{% endif %}>Eisen</a></th>
+      <th class="num"><a href="?{% query_with sort='chem' page=None %}" hx-get="?{% query_with sort='chem' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'chem' %}class="sort-active"{% endif %}>Chemie</a></th>
+      <th class="num"><a href="?{% query_with sort='icedens' page=None %}" hx-get="?{% query_with sort='icedens' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'icedens' %}class="sort-active"{% endif %}>Eis</a></th>
+      <th class="num"><a href="?{% query_with sort='gravity' page=None %}" hx-get="?{% query_with sort='gravity' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'gravity' %}class="sort-active"{% endif %}>Grav.</a></th>
+      <th>Mond</th>
+      <th>Besonderheiten</th>
+      <th><a href="?{% query_with sort='age' page=None %}" hx-get="?{% query_with sort='age' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'age' %}class="sort-active"{% endif %}>Stand</a></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for planet, rating in rows %}{% with scan=planet.latest_geoscan %}
+    <tr>
+      <td><a href="{{ planet.get_absolute_url }}">{{ planet.coords }}</a></td>
+      <td>{{ scan.planet_type|default:"–" }}</td>
+      <td class="num">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
+      <td><span class="badge rating-{{ rating.0 }}">{{ rating.1 }}</span></td>
+      <td class="num">{{ scan.ice_amount|de_number }}</td>
+      <td class="num">{% if scan.iron_density is not None %}{{ scan.iron_density|de_number }} %{% else %}–{% endif %}</td>
+      <td class="num">{% if scan.chem_density is not None %}{{ scan.chem_density|de_number }} %{% else %}–{% endif %}</td>
+      <td class="num">{% if scan.ice_density is not None %}{{ scan.ice_density|de_number }} %{% else %}–{% endif %}</td>
+      <td class="num">{% if scan.gravity is not None %}{{ scan.gravity|de_number:2 }} g{% else %}–{% endif %}</td>
+      <td>{% if scan.has_moon is True %}ja{% elif scan.has_moon is False %}nein{% else %}–{% endif %}</td>
+      <td><small>{{ scan.specials|default:"" }}</small></td>
+      <td class="{{ scan.reported_at|age_class }}" title="eingefügt von {{ scan.submitted_by|default:'?' }}">{{ scan.reported_at|date:"d.m.y H:i" }}{% if scan.reported_at_estimated %}*{% endif %}</td>
+    </tr>
+  {% endwith %}{% empty %}
+    <tr><td colspan="12" class="muted">Keine Scans gefunden.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% include "core/_pagination.html" %}

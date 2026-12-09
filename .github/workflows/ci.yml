@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - db: sqlite
+            database_url: "sqlite:////tmp/iudb.sqlite3"
+          - db: postgres
+            database_url: "postgres://iudb:iudb@localhost:5432/iudb"
+          - db: mariadb
+            database_url: "mysql://root:iudb@127.0.0.1:3306/iudb"
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: iudb
+          POSTGRES_USER: iudb
+          POSTGRES_PASSWORD: iudb
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U iudb" --health-interval 5s --health-retries 20
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_DATABASE: iudb
+          MARIADB_ROOT_PASSWORD: iudb
+        ports: ["3306:3306"]
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: ${{ matrix.database_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: System packages for mysqlclient
+        run: sudo apt-get update && sudo apt-get install -y pkg-config default-libmysqlclient-dev
+      - run: pip install ".[postgres,mysql,dev]"
+      - run: python manage.py makemigrations --check --dry-run
+        env:
+          IUDB_TESTING: "1"
+      - run: pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t iudb:ci .
+      - name: Container starts and responds
+        run: |
+          docker run -d --name iudb -e IUDB_SECRET_KEY=ci-test -p 8000:8000 iudb:ci
+          for i in $(seq 1 30); do curl -fs -H "Host: localhost" http://127.0.0.1:8000/healthz && exit 0; sleep 2; done
+          docker logs iudb; exit 1

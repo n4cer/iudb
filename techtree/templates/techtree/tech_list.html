@@ -1,0 +1,38 @@
+{% extends "core/base.html" %}
+{% block title %}Techtree · {% endblock %}
+{% block content %}
+<h2>Techtree</h2>
+<form method="get" class="filters">
+  <label>Suche <input type="search" name="q" value="{{ request.GET.q }}"></label>
+  <label>Art
+    <select name="kind" onchange="this.form.submit()">
+      <option value="">alle</option>
+      {% for value, label in kinds %}<option value="{{ value }}" {% if request.GET.kind == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Kategorie
+    <select name="category" onchange="this.form.submit()">
+      <option value="">alle</option>
+      {% for c in categories %}<option {% if request.GET.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Filtern</button>
+</form>
+<p><a href="{% url 'tech_graph' %}">Als Graph anzeigen</a> · <a href="{% url 'planner' %}">Pfadplaner</a>
+{% if placeholder_count %} · <span class="muted">{{ placeholder_count }} Einträge nur als Voraussetzung bekannt (kursiv): deren Infoseite fehlt noch.</span>{% endif %}</p>
+<table class="compact striped">
+  <thead><tr><th>Name</th><th>Art</th><th>Kategorie</th><th class="num">FP</th><th>Stand</th><th></th></tr></thead>
+  <tbody>
+  {% for item in items %}
+    <tr class="{% if item.is_placeholder %}placeholder{% endif %}">
+      <td class="kind-{{ item.kind }}"><a href="{{ item.get_absolute_url }}">{{ item.name }}</a></td>
+      <td>{{ item.get_kind_display }}</td>
+      <td>{{ item.category|default:"–" }}</td>
+      <td class="num">{{ item.fp|default_if_none:"–" }}</td>
+      <td class="muted">{{ item.last_confirmed|date:"d.m.Y"|default:"–" }}</td>
+      <td>{% if item.pk in owned %}✓{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="muted">Noch leer. Forschungs- oder Gebäudeinfos aus dem Spiel einfügen.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

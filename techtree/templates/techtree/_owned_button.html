@@ -1,0 +1,3 @@
+<form class="inline-form" hx-post="{% url 'tech_toggle_owned' item.slug %}" hx-swap="outerHTML">
+  <button type="submit" class="{% if is_owned %}{% else %}secondary outline{% endif %}">{% if is_owned %}✓ habe ich{% else %}als vorhanden markieren{% endif %}</button>
+</form>

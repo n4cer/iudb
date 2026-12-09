@@ -1,0 +1,102 @@
+# AGENTS.md
+
+Guidance for anyone working on this repository, human or AI coding agent. Read it before
+changing code. [CONTRIBUTING.md](CONTRIBUTING.md) covers the workflow for pull requests.
+
+## What iudb is
+
+A self-hosted database for one alliance in the browser game IceUniverse (iceuniverse.de, in
+alpha). Members copy game pages (Ctrl+A, Ctrl+C) and paste them into iudb. Parsers turn the text
+into records: geo scans, tech tree items, owned research and buildings.
+
+Stack: Python ≥ 3.12, Django, server-rendered templates with htmx, no JavaScript build step.
+Vendored front-end libraries live in `core/static/iudb/vendor/`.
+
+## Language rule
+
+| Element | Language |
+|---|---|
+| Code identifiers, comments, docstrings | English |
+| Documentation (`README.md`, `docs/`, this file) | English |
+| Commit messages, pull request texts, issues | English |
+| Templates, messages, form labels, `verbose_name`, help texts | **German** |
+| Parser warnings and result messages shown to users | **German** |
+| Output of management commands used by admins (`reparse`) | **German** |
+| Regexes and labels matching game text, test fixtures | **German** (that is the game) |
+
+When a docstring quotes game text, keep the quote in German, e.g.
+`"""Split at the heading "Geologischer Sondierungsbericht"."""`.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `config/` | settings (environment-based), URLs, WSGI; `settings_test.py` for pytest |
+| `core/` | site settings singleton, base layout, template tags, CSS, vendored JS |
+| `accounts/` | user model with roles admin/member/guest, invites, audit log, permissions |
+| `ingest/` | `Paste` model (raw text), parser registry, handler registry, paste views, `reparse` |
+| `ingest/parsers/` | one module per game page; shared helpers in `util.py` and `tech_common.py` |
+| `scans/` | planets, geo scans, rating, filters, CSV export |
+| `techtree/` | tech items, costs, requirements, revisions, owned items, graph and path planner |
+| `tests/` | pytest suite; `tests/fixtures/` holds anonymized game copies |
+| `docs/` | installation, operations, parser guide |
+
+## Core design rules
+
+1. **Store raw text first.** Every paste is saved as `Paste` before parsing. Parsers may fail or
+   change; `manage.py reparse` re-processes stored pastes. Never drop the raw text.
+2. **Parsers are pure.** `recognize(text) -> float` and `parse(text) -> ParseResult` do not touch
+   the database. Domain apps store records through handlers registered with
+   `@handles(kind)` in `<app>/handlers.py`. `ingest` must not import domain models.
+3. **Handlers are idempotent.** `reparse` runs them again on old pastes. Re-processing an older
+   paste must not overwrite newer data (see `_sync_owned` in `techtree/handlers.py`).
+4. **Bump the parser `version`** whenever its output changes, so `reparse --outdated` finds
+   affected pastes.
+5. **Be tolerant.** The game is in alpha. Unknown "label: value" lines go into `extra` instead of
+   raising. Add a German warning to the record when something looks off.
+6. **Three databases.** SQLite, PostgreSQL and MariaDB/MySQL must all work. Use the Django ORM
+   only: no raw SQL, no database-specific fields or lookups, no `JSONField` queries beyond what
+   all three support. CI runs the suite on all three.
+7. **Migrations** are created with `makemigrations` and committed. Once a release is deployed,
+   never edit an existing migration; add a new one.
+8. **Security.** No game passwords, no scraping or bots: only manual pasting. Registration by
+   invite only. Check permissions with `accounts/permissions.py` (`admin_required`,
+   `submit_required`); guests are read-only. Log admin-relevant actions with `AuditEvent.log`.
+9. **Keep scope small.** New features go into their own Django app or extend an existing one
+   through handlers; avoid coupling apps directly.
+
+## Working with game copies (fixtures)
+
+- Raw copies go into `tests/fixtures/eingang/` (gitignored). Never commit raw copies.
+- Before a copy becomes a fixture, **anonymize** it: replace other players' and alliances' names
+  (`SpielerA`, `AllyB`, …) and the contributor's own coordinates. The game developer's name may
+  stay where it appears as game content.
+- Fixture names: `<page>_<YYYY-MM-DD>.txt`; hand-made samples start with `synthetic_`.
+- Every parser change needs a test against a real (anonymized) fixture. Keep old fixtures so old
+  formats stay covered while they are supported.
+- See `docs/parser.md` for the parser workflow and `tests/fixtures/README.md` for details.
+
+## Commands
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Windows: .venv\Scripts\pip
+pytest                                   # SQLite, uses config.settings_test
+ruff check . && ruff format --check .    # lint and format (line length 120)
+python manage.py makemigrations --check --dry-run
+```
+
+Testing against PostgreSQL or MariaDB locally (Docker):
+
+```bash
+docker compose -f compose.yaml -f compose.postgres.yaml run --rm web pytest
+docker compose -f compose.yaml -f compose.mariadb.yaml run --rm web pytest
+```
+
+On Windows, set `PYTHONIOENCODING=utf-8` when printing game text to the console.
+
+## Before you finish a change
+
+- `pytest` passes, `ruff check .` and `ruff format --check .` are clean.
+- `makemigrations --check` reports no missing migrations.
+- User-facing strings are German; comments and docs are English.
+- Docs in `docs/` are updated if behaviour, setup or a parser changed.

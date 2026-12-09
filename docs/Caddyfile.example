@@ -1,0 +1,5 @@
+# Caddy obtains the HTTPS certificate automatically (Let's Encrypt).
+iudb.example.de {
+	encode gzip
+	reverse_proxy 127.0.0.1:8000
+}
