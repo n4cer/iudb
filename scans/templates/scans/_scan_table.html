@@ -9,6 +9,7 @@
       <th>Typ</th>
       <th class="num"><a href="?{% query_with sort='life' page=None %}" hx-get="?{% query_with sort='life' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'life' %}class="sort-active"{% endif %}>Lebensb.</a></th>
       <th>Bewertung</th>
+      <th class="num"><a href="?{% query_with sort='score' page=None %}" hx-get="?{% query_with sort='score' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'score' %}class="sort-active"{% endif %}>Punkte</a></th>
       <th class="num"><a href="?{% query_with sort='ice' page=None %}" hx-get="?{% query_with sort='ice' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'ice' %}class="sort-active"{% endif %}>Eisvork.</a></th>
       <th class="num"><a href="?{% query_with sort='iron' page=None %}" hx-get="?{% query_with sort='iron' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'iron' %}class="sort-active"{% endif %}>Eisen</a></th>
       <th class="num"><a href="?{% query_with sort='chem' page=None %}" hx-get="?{% query_with sort='chem' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'chem' %}class="sort-active"{% endif %}>Chemie</a></th>
@@ -21,12 +22,13 @@
     </tr>
   </thead>
   <tbody>
-  {% for planet, rating in rows %}{% with scan=planet.latest_geoscan %}
+  {% for planet, rating, points in rows %}{% with scan=planet.latest_geoscan %}
     <tr>
       <td><a href="{{ planet.get_absolute_url }}">{{ planet.coords }}</a></td>
       <td>{{ scan.planet_type|default:"–" }}</td>
       <td class="num">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
       <td><span class="badge rating-{{ rating.0 }}">{{ rating.1 }}</span></td>
+      {% include "scans/_score.html" %}
       <td class="num">{{ scan.ice_amount|de_number }}</td>
       <td class="num">{% if scan.iron_density is not None %}{{ scan.iron_density|de_number }} %{% else %}–{% endif %}</td>
       <td class="num">{% if scan.chem_density is not None %}{{ scan.chem_density|de_number }} %{% else %}–{% endif %}</td>
@@ -39,7 +41,7 @@
       <td class="{{ scan.reported_at|age_class }}" title="eingefügt von {{ scan.submitted_by|default:'?' }}">{{ scan.reported_at|date:"d.m.y H:i" }}{% if scan.reported_at_estimated %}*{% endif %}</td>
     </tr>
   {% endwith %}{% empty %}
-    <tr><td colspan="13" class="muted">Keine Scans gefunden.</td></tr>
+    <tr><td colspan="14" class="muted">Keine Scans gefunden.</td></tr>
   {% endfor %}
   </tbody>
 </table>

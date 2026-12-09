@@ -1,17 +1,19 @@
 from datetime import timedelta
 
 from django import forms
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from core.models import SiteSettings
 from universe.models import Reservation
 
 from .models import Planet
+from .rating import ICE_PREFIX, score_expression
 
 SORTS = {
     "coords": ["galaxy", "system", "position"],
     "life": [F("latest_geoscan__life_conditions").desc(nulls_last=True)],
+    "score": [F("score").desc(nulls_last=True)],
     "ice": [F("latest_geoscan__ice_amount").desc(nulls_last=True)],
     "iron": [F("latest_geoscan__iron_density").desc(nulls_last=True)],
     "chem": [F("latest_geoscan__chem_density").desc(nulls_last=True)],
@@ -30,8 +32,15 @@ class ScanFilterForm(forms.Form):
     rating = forms.ChoiceField(
         label="Bewertung",
         required=False,
-        choices=[("", "alle"), ("very-good", "sehr gut"), ("medium", "mittel+"), ("ice", "Eisquelle")],
+        choices=[
+            ("", "alle"),
+            ("very-good", "sehr gut"),
+            ("medium", "mittel+"),
+            ("weak", "schwach"),
+            ("ice", "Eisquelle"),
+        ],
     )
+    min_score = forms.IntegerField(label="Punkte ab", required=False)
     special = forms.CharField(label="Besonderheit", required=False, max_length=50)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
@@ -62,6 +71,8 @@ class ScanFilterForm(forms.Form):
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
 
     def filter(self, queryset):
+        site = SiteSettings.load()
+        queryset = queryset.annotate(score=score_expression(site, prefix="latest_geoscan__"))
         if not self.is_valid():
             return queryset.order_by(*SORTS["life"], "galaxy", "system", "position")
         data = self.cleaned_data
@@ -76,13 +87,9 @@ class ScanFilterForm(forms.Form):
         if data["min_life"] is not None:
             queryset = queryset.filter(latest_geoscan__life_conditions__gte=data["min_life"])
         if data["rating"]:
-            site = SiteSettings.load()
-            if data["rating"] == "very-good":
-                queryset = queryset.filter(latest_geoscan__life_conditions__gte=site.rating_very_good_min)
-            elif data["rating"] == "medium":
-                queryset = queryset.filter(latest_geoscan__life_conditions__gte=site.rating_medium_min)
-            elif data["rating"] == "ice":
-                queryset = queryset.filter(planet_type__istartswith="eis")
+            queryset = self._filter_rating(queryset, data["rating"], site)
+        if data["min_score"] is not None:
+            queryset = queryset.filter(score__gte=data["min_score"])
         if data["special"]:
             queryset = queryset.filter(latest_geoscan__specials__icontains=data["special"].strip())
         if data["moon"] in ("0", "1"):
@@ -93,6 +100,22 @@ class ScanFilterForm(forms.Form):
         queryset = self._filter_occupancy(queryset, data["occupancy"])
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
+
+    @staticmethod
+    def _filter_rating(queryset, rating, site):
+        """Same rules as ``scans.rating.rate`` on the latest scan."""
+        life = "latest_geoscan__life_conditions"
+        no_life = Q(**{f"{life}__isnull": True}) | Q(**{life: 0})
+        ice = Q(latest_geoscan__planet_type__istartswith=ICE_PREFIX) & no_life
+        if rating == "very-good":
+            return queryset.filter(**{f"{life}__gte": site.rating_very_good_min})
+        if rating == "medium":
+            return queryset.filter(**{f"{life}__gte": site.rating_medium_min})
+        if rating == "weak":
+            return queryset.filter(**{f"{life}__lt": site.rating_medium_min}).exclude(ice)
+        if rating == "ice":
+            return queryset.filter(ice)
+        return queryset
 
     @staticmethod
     def _filter_occupancy(queryset, occupancy):

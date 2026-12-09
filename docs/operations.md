@@ -32,6 +32,9 @@ Members may reserve free planets for themselves and extend or release their own 
 admins, HP and HC may reserve for others and release any reservation. How long a reservation
 lasts is set under Einstellungen ("Planetenreservierung gilt", default 14 days).
 
+The thresholds of the geo scan rating and the points for a moon and for special properties are
+also set under Einstellungen; see [rating.md](rating.md).
+
 ## Updates
 
 ```bash

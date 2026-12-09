@@ -41,37 +41,67 @@ Notes and questions:
 
 ### Review the geo scan rating
 
-- **Status:** idea
+- **Status:** in progress (first version implemented; weights still need checking in the game)
 - **Source:** maintainer, 2026-12-09
 - **Area:** `scans` (`scans/rating.py`, `scans/filters.py`, `SiteSettings`)
 
 Goal: check whether the rating fits the game. Decide which values should lead to which rating,
 then write the rules down (in `docs/` and as help text on the scan pages).
 
-How it works today (`rate()` in `scans/rating.py`):
+Done (2026-12-09), described in [docs/rating.md](docs/rating.md):
 
-| Rating | Rule |
-|---|---|
-| Eisquelle | no life conditions (empty or 0) and the planet type starts with "Eis" |
-| sehr gut | life conditions ≥ `rating_very_good_min` (default 140 %) |
-| mittel | life conditions ≥ `rating_medium_min` (default 60 %) |
-| schwach | below that |
-| – | no scan, or no life conditions on a planet that is not an ice planet |
+- The tier ("sehr gut" / "mittel" / "schwach" / "Eisquelle") stays as it was, based on life
+  conditions only.
+- New score ("Punkte") modelled on the iwdb (see below): densities + life conditions / 4 + moon +
+  special properties. Moon and special points are site settings. Sortable, filterable
+  ("Punkte ab"), in the CSV export, with a breakdown on the planet page and in the tooltip.
+- The tier filter now follows `rate()`: "Eisquelle" uses the scan's planet type and requires
+  empty or 0 life conditions; new filter "schwach".
+- Explanation box "So wird bewertet" on the scan list.
 
-Questions:
+Still open:
 
-- Only life conditions count. The scan also records ice amount, iron, chemicals and ice
-  density, gravity, moon and specials (`Besonderheiten`), and none of these affect the rating.
-  Which of them matter for colonizing, and how much?
-- Are 140 % and 60 % the right thresholds? Are life conditions above 100 % common?
-- Does one rating fit all uses (a colony to settle, a source of ice or resources), or are
-  separate ratings needed, e.g. a settlement rating and a resource rating?
-- Can ice planets be rated in more detail than "Eisquelle", e.g. by `ice_amount` and
-  `ice_density`?
-- The filter differs from `rate()`: "Eisquelle" filters on `Planet.planet_type` starting with
-  "eis" and ignores life conditions, while `rate()` uses the scan's planet type and requires
-  life conditions to be empty or 0. There is no filter for "schwach". Make the filter and
-  `rate()` follow one rule.
+- Are the weights right for IceUniverse (iron and chemicals full, ice density half, life
+  conditions a quarter)? They come from Icewars.
+- Point values for special properties are guesses: Gold +30 and Natürliche Quelle +5 are taken
+  from the iwdb (Gold, mystische Quelle), Wenig Rohstoffe −25 is our own guess. Which specials
+  exist in the game, and what do they do?
+- Gravity and the natural ice amount (`ice_amount`) do not count yet. Does high gravity cost
+  something (e.g. higher costs), and should ice planets be rated by `ice_amount`?
+- Are 140 % and 60 % the right tier thresholds? (The iwdb coloured by 75 % and 95 %.)
+- Does one score fit all uses, or are separate ratings needed (settlement vs. resources)?
+
+Reference: rating of the old iwdb (`rating()` in `includes/function.php`, identical in the
+local archive r281 and in GitHub Olias/iwdb):
+
+```
+Rohstoffe = Eisengehalt + Chemievorkommen + Eisdichte / 2 + Lebensbedingungen / 4
+Teiler    = Gebäudekosten × Gebäudedauer × Schiffskosten × Schiffsdauer   (0 → 1)
+Rating    = Rohstoffe / Teiler + Besonderheiten
+```
+
+Specials: Asteroidengürtel +40, Gold +30, roter Nebel +30, Mond +25, gelber/grüner/violetter
+Nebel +15, blauer Nebel +10, Ureinwohner +5, mystische Quelle +5, instabiler Kern −50,
+planetarer Ring −50. The number was coloured by life conditions only: red < 75 %, yellow
+75–95 %, green ≥ 95 %. IceUniverse reports have no cost or duration modifiers, so iudb has no
+divisor.
+
+### Docker test commands in AGENTS.md do not work
+
+- **Status:** open
+- **Source:** found while testing the rating, 2026-12-09
+- **Area:** `Dockerfile`, compose files, `AGENTS.md`
+
+`docker compose -f compose.yaml -f compose.<db>.yaml run --rm web pytest` fails:
+
+- The image installs only `.[postgres,mysql]`, not the `dev` extras, so `pytest` is missing.
+- MariaDB: the `iudb` user may not create the test database `test_iudb` (error 1044). PostgreSQL
+  worked once pytest was installed in the container.
+- Both compose setups also need a `.env` with passwords before they start.
+
+Options: a test stage or build arg in the Dockerfile with the dev extras, a separate
+`compose.test.yaml` (DB user with rights for `test_*`, e.g. root for MariaDB), or change
+AGENTS.md to describe the CI approach instead.
 
 ## Done
 

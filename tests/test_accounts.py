@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from accounts.models import AuditEvent, Invite
+from core.models import SiteSettings
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -80,19 +81,28 @@ def test_successful_login(client, member):
     assert AuditEvent.objects.filter(action="account.login").exists()
 
 
+SETTINGS_POST = {
+    "alliance_name": "Eiskalt",
+    "alliance_tag": "EK",
+    "game_url": "https://iceuniverse.de",
+    "rating_very_good_min": 150,
+    "rating_medium_min": 70,
+    "rating_moon_points": 20,
+    "rating_special_points": "Gold = 40\n# Kommentar\nWenig Rohstoffe = -10",
+    "scan_fresh_days": 2,
+    "scan_old_days": 10,
+    "reservation_days": 14,
+}
+
+
 def test_settings_page(admin_client):
-    response = admin_client.post(
-        reverse("site_settings"),
-        {
-            "alliance_name": "Eiskalt",
-            "alliance_tag": "EK",
-            "game_url": "https://iceuniverse.de",
-            "rating_very_good_min": 150,
-            "rating_medium_min": 70,
-            "scan_fresh_days": 2,
-            "scan_old_days": 10,
-            "reservation_days": 14,
-        },
-    )
+    response = admin_client.post(reverse("site_settings"), SETTINGS_POST)
     assert response.status_code == 302
     assert "EK" in admin_client.get(reverse("home")).content.decode()
+    assert SiteSettings.load().special_points() == [("Gold", 40), ("Wenig Rohstoffe", -10)]
+
+
+def test_settings_reject_invalid_special_points(admin_client):
+    response = admin_client.post(reverse("site_settings"), {**SETTINGS_POST, "rating_special_points": "Gold viel"})
+    assert response.status_code == 200
+    assert "Zeile 1: erwartet" in response.content.decode()

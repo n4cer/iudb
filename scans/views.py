@@ -11,7 +11,7 @@ from universe.models import Reservation
 
 from .filters import ScanFilterForm
 from .models import Planet
-from .rating import rate
+from .rating import WEIGHTS, rate, score_info
 
 
 def _filtered(request):
@@ -34,8 +34,15 @@ def scan_list(request):
     form, planets = _filtered(request)
     page = Paginator(planets, 100).get_page(request.GET.get("page"))
     site = SiteSettings.load()
-    rows = [(planet, rate(planet.latest_geoscan, site)) for planet in page]
-    context = {"form": form, "page": page, "rows": rows, "sort": request.GET.get("sort", "life")}
+    rows = [(planet, rate(planet.latest_geoscan, site), score_info(planet.latest_geoscan, site)) for planet in page]
+    context = {
+        "form": form,
+        "page": page,
+        "rows": rows,
+        "sort": request.GET.get("sort", "life"),
+        "site": site,
+        "weights": WEIGHTS,
+    }
     template = "scans/_scan_table.html" if request.headers.get("HX-Request") else "scans/scan_list.html"
     return render(request, template, context)
 
@@ -45,9 +52,11 @@ def planet_detail(request, galaxy, system, position):
     scans = planet.geoscans.select_related("submitted_by", "paste").order_by("-reported_at")
     site = SiteSettings.load()
     occupation = getattr(planet, "occupation", None)
+    rows = [(scan, rate(scan, site), score_info(scan, site)) for scan in scans]
     context = {
         "planet": planet,
-        "scans": [(scan, rate(scan, site)) for scan in scans],
+        "scans": rows,
+        "latest_points": rows[0][2] if rows else None,
         "occupation": occupation,
         "reservation": Reservation.objects.active().filter(planet=planet).select_related("user").first(),
     }
@@ -67,6 +76,7 @@ def scan_csv(request):
             "Planetentyp",
             "Lebensbedingungen",
             "Bewertung",
+            "Punkte",
             "Eisvorkommen",
             "Eisendichte",
             "Chemiedichte",
@@ -87,6 +97,7 @@ def scan_csv(request):
                 scan.planet_type,
                 _num(scan.life_conditions),
                 rate(scan, site)[1],
+                _num(score_info(scan, site).value),
                 scan.ice_amount if scan.ice_amount is not None else "",
                 _num(scan.iron_density),
                 _num(scan.chem_density),
@@ -104,4 +115,4 @@ def scan_csv(request):
 def _num(value):
     if value is None:
         return ""
-    return f"{value:g}".replace(".", ",")
+    return f"{round(value, 2):g}".replace(".", ",")

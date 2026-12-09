@@ -8,5 +8,6 @@
   {{ form.sort }}
   <a href="{% url 'scan_list' %}" class="secondary">zurücksetzen</a>
 </form>
+{% include "scans/_rating_help.html" %}
 <div id="scan-table">{% include "scans/_scan_table.html" %}</div>
 {% endblock %}

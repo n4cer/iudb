@@ -1,5 +1,27 @@
+import re
+
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+
+DEFAULT_SPECIAL_POINTS = "Gold = 30\nNatürliche Quelle = 5\nWenig Rohstoffe = -25"
+POINTS_LINE_RE = re.compile(r"^(.+?)\s*[=:]\s*([+-]?\d+)$")
+
+
+def parse_points(text: str) -> list[tuple[str, int]]:
+    """Parse lines like "Gold = 30" into (name, points). Empty lines and "#" comments are skipped.
+
+    Raises ``ValueError`` with a German message for the settings form.
+    """
+    result = []
+    for number, line in enumerate((text or "").splitlines(), start=1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = POINTS_LINE_RE.match(line)
+        if not match:
+            raise ValueError(f"Zeile {number}: erwartet „Name = Punkte“, z. B. „Gold = 30“.")
+        result.append((match.group(1).strip(), int(match.group(2))))
+    return result
 
 
 class SiteSettings(models.Model):
@@ -13,6 +35,16 @@ class SiteSettings(models.Model):
         "Bewertung „sehr gut“ ab Lebensbedingungen (%)", default=140
     )
     rating_medium_min = models.PositiveSmallIntegerField("Bewertung „mittel“ ab Lebensbedingungen (%)", default=60)
+    rating_moon_points = models.SmallIntegerField(
+        "Punkte für einen Mond", default=25, help_text="Fließt in die Punktzahl der Geoscans ein."
+    )
+    rating_special_points = models.TextField(
+        "Punkte für Besonderheiten",
+        default=DEFAULT_SPECIAL_POINTS,
+        blank=True,
+        help_text="Eine Besonderheit pro Zeile: „Name = Punkte“, negative Werte erlaubt. "
+        "Der Name wird im Text der Besonderheiten gesucht (Groß-/Kleinschreibung egal).",
+    )
     scan_fresh_days = models.PositiveSmallIntegerField(
         "Scan gilt als frisch bis (Tage)", default=3, validators=[MinValueValidator(1)]
     )
@@ -38,6 +70,13 @@ class SiteSettings(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1
         super().save(*args, **kwargs)
+
+    def special_points(self) -> list[tuple[str, int]]:
+        """Configured points per special property; invalid settings count as none."""
+        try:
+            return parse_points(self.rating_special_points)
+        except ValueError:
+            return []
 
     @classmethod
     def load(cls):

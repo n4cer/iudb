@@ -4,7 +4,7 @@ from django.urls import reverse
 from core.models import SiteSettings
 from ingest.services import submit
 from scans.models import Planet
-from scans.rating import rate
+from scans.rating import rate, score_expression, score_info
 from tests.helpers import fixture_text
 
 pytestmark = pytest.mark.django_db
@@ -48,7 +48,7 @@ def test_planet_detail_and_csv(member_client, scans):
     assert response.status_code == 200
     csv = member_client.get(reverse("scan_csv")).content.decode("utf-8-sig")
     assert csv.splitlines()[0].startswith("Koordinaten;Planetentyp")
-    assert "2:99:7;Steinplanet;130;mittel;500000;94;112;40;0,89;nein" in csv
+    assert "2:99:7;Steinplanet;130;mittel;258,5;500000;94;112;40;0,89;nein" in csv
 
 
 def test_filter_by_special_property(member_client, member):
@@ -56,3 +56,71 @@ def test_filter_by_special_property(member_client, member):
     submit(fixture_text("geo_report_spring_2026-12-08.txt"), member)
     body = member_client.get(reverse("scan_list"), {"special": "gold"}).content.decode()
     assert "3:42:5" in body and "3:42:10" not in body
+
+
+@pytest.fixture
+def real_scans(member):
+    for name in ("geo_report_2026-12-09.txt", "geo_report_gold_2026-12-08.txt", "geo_report_spring_2026-12-08.txt"):
+        submit(fixture_text(name), member)
+
+
+def test_score_breakdown_real_reports(real_scans):
+    site = SiteSettings.load()
+    gold = score_info(Planet.objects.get(system=42, position=5).latest_geoscan, site)
+    # 75 + 127 + 101 / 2 + 39 / 4 + Gold 30
+    assert gold.value == pytest.approx(292.25)
+    assert ("Gold", 30.0) in gold.parts
+    spring = score_info(Planet.objects.get(system=42, position=10).latest_geoscan, site)
+    # 64.4 + 72.8 + 45.5 / 2 + 110 / 4 + Natürliche Quelle 5 + Wenig Rohstoffe -25
+    assert spring.value == pytest.approx(167.45)
+    plain = score_info(Planet.objects.get(system=43, position=2).latest_geoscan, site)
+    assert plain.value == pytest.approx(180.25)
+    labels = [label for label, _ in plain.parts]
+    assert labels == ["Eisendichte", "Chemiedichte", "Eisdichte / 2", "Lebensbedingungen / 4"]
+
+
+def test_score_expression_matches_python(scans, real_scans):
+    site = SiteSettings.load()
+    site.rating_moon_points = 25
+    site.save()
+    planets = Planet.objects.annotate(db_score=score_expression(site, prefix="latest_geoscan__"))
+    assert planets.count() == 7
+    for planet in planets:
+        assert planet.db_score == pytest.approx(score_info(planet.latest_geoscan, site).value), planet.coords
+
+
+def test_moon_and_special_points_are_configurable(scans, real_scans):
+    site = SiteSettings.load()
+    site.rating_moon_points = 0
+    site.rating_special_points = "gold = 100"
+    site.save()
+    gold = score_info(Planet.objects.get(system=42, position=5).latest_geoscan, site)
+    assert gold.value == pytest.approx(362.25)
+    moon = Planet.objects.get(system=99, position=1).latest_geoscan
+    assert moon.has_moon
+    assert "Mond" not in [label for label, _ in score_info(moon, site).parts]
+
+
+def test_scan_list_sort_and_filter_by_score(member_client, real_scans):
+    body = member_client.get(reverse("scan_list"), {"sort": "score"}).content.decode()
+    assert body.index("3:42:5") < body.index("3:43:2") < body.index("3:42:10")
+    body = member_client.get(reverse("scan_list"), {"min_score": 200}).content.decode()
+    assert "3:42:5" in body and "3:43:2" not in body
+    assert "So wird bewertet" in body
+
+
+def test_rating_filter_follows_rate(member_client, scans, real_scans):
+    site = SiteSettings.load()
+    for key in ("very-good", "medium", "weak", "ice"):
+        body = member_client.get(reverse("scan_list"), {"rating": key}).content.decode()
+        for planet in Planet.objects.all():
+            expected = rate(planet.latest_geoscan, site)[0] == key or (
+                key == "medium" and rate(planet.latest_geoscan, site)[0] == "very-good"
+            )
+            assert (f">{planet.coords}<" in body) == expected, (key, planet.coords)
+
+
+def test_planet_detail_shows_breakdown(member_client, real_scans):
+    body = member_client.get(reverse("planet_detail", args=[3, 42, 5])).content.decode()
+    assert "Punkte (aktueller Scan)" in body
+    assert "Gold: 30,0" in body
