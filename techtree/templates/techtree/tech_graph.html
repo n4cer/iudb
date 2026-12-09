@@ -1,30 +1,31 @@
 {% extends "core/base.html" %}{% load static iudb %}
-{% block title %}Techtree-Graph · {% endblock %}
-{% block head %}
-<script src="{% static 'iudb/vendor/cytoscape.min.js' %}" defer></script>
-<script src="{% static 'iudb/vendor/dagre.min.js' %}" defer></script>
-<script src="{% static 'iudb/vendor/cytoscape-dagre.js' %}" defer></script>
-<script src="{% static 'iudb/js/techgraph.js' %}" defer></script>
-{% endblock %}
+{% block title %}Techtree-Karte · {% endblock %}
+{% block head %}<script src="{% static 'iudb/js/techmap.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Techtree-Graph{% if focus %}: {{ focus.name }}{% endif %}</h2>
+  <h2>Techtree-Karte{% if focus %}: {{ focus.name }}{% endif %}</h2>
   <nav>{% if focus %}<a href="{% url 'tech_graph' %}">Ganzer Techtree</a>{% endif %}<a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
 </div>
 
 <div class="graph-toolbar">
-  <input type="search" id="graph-search" placeholder="Suchen …" aria-label="Im Graph suchen">
+  <input type="search" id="tm-search" placeholder="Suchen … (Enter springt hin)" aria-label="Im Techtree suchen">
+  <select id="tm-jump" aria-label="Springe zu"><option value="">Springe zu …</option></select>
   <label class="kind-research"><input type="checkbox" data-kind="research" checked> {{ "research"|kind_icon }} Forschung</label>
   <label class="kind-building"><input type="checkbox" data-kind="building" checked> {{ "building"|kind_icon }} Gebäude</label>
   <label class="kind-ship"><input type="checkbox" data-kind="ship" checked> {{ "ship"|kind_icon }} Schiffe</label>
   <label class="kind-defense"><input type="checkbox" data-kind="defense" checked> {{ "defense"|kind_icon }} Verteidigung</label>
-  <label><input type="checkbox" id="hide-owned"> Vorhandenes ausblenden</label>
-  <button type="button" class="secondary outline" id="graph-fit">Einpassen</button>
-  <button type="button" class="secondary outline" id="graph-turn">Drehen</button>
+  <label><input type="checkbox" id="tm-hide-owned"> Vorhandenes ausblenden</label>
+  <button type="button" class="secondary outline" id="tm-fullscreen">Vollbild</button>
 </div>
 
-<div class="graph-wrap">
-  <div id="graph" data-src="{% url 'tech_graph_json' %}{% if focus %}?focus={{ focus.slug }}{% endif %}"></div>
+<div class="tm-wrap" id="tm-wrap">
+  <div class="tm-map" id="tm-map" data-src="{% url 'tech_graph_json' %}{% if focus %}?focus={{ focus.slug }}{% endif %}"></div>
+  <div class="tm-zoom">
+    <button type="button" id="tm-zoom-in" title="Vergrößern" aria-label="Vergrößern">+</button>
+    <button type="button" id="tm-zoom-out" title="Verkleinern" aria-label="Verkleinern">−</button>
+    <button type="button" id="tm-fit" title="Alles zeigen" aria-label="Alles zeigen">⤢</button>
+  </div>
+  <div class="tm-minimap" id="tm-minimap"></div>
   <article id="graph-info" hidden>
     <h4 id="info-name"></h4>
     <p id="info-meta" class="muted"></p>
@@ -32,76 +33,91 @@
     <div class="buttons"><a id="info-open" role="button" href="#">Details</a><a id="info-plan" role="button" class="secondary" href="#">Weg planen</a></div>
   </article>
 </div>
-<div class="legend">
-  <span class="kind-research"><span class="swatch filled"></span>vorhanden</span>
-  <span class="kind-research"><span class="swatch"></span>noch nicht vorhanden</span>
-  <span class="kind-other"><span class="swatch dashed"></span>Infoseite fehlt</span>
-  <span><span class="line" style="background:#e0b44c"></span>Weg dorthin</span>
-  <span><span class="line" style="background:#4cc27f"></span>was danach kommt</span>
-  <span>Klick: hervorheben · Doppelklick: öffnen · Mausrad: zoomen</span>
+<div class="tm-legend" id="tm-legend"></div>
+<div class="tm-legend">
+  <span><i style="background:#10291f;border:1px solid #4cc27f"></i>vorhanden (✓)</span>
+  <span><i style="border:1px dashed #8197b4"></i>Infoseite fehlt</span>
+  <span><i style="background:#e0b44c"></i>Weg dorthin</span>
+  <span><i style="background:#4cc27f"></i>was danach kommt</span>
+  <span>gestrichelte Linie: Voraussetzung aus einem anderen Band</span>
+  <span>Ziehen: verschieben · Mausrad: zoomen · Klick: Weg zeigen · Doppelklick: öffnen · Esc: zurücksetzen</span>
 </div>
-<p id="graph-truncated" class="muted" hidden><small>Der Techtree ist groß; es werden nur die ersten 600 Einträge gezeigt. Über „Im Graph zeigen“ auf einer Detailseite siehst du das Umfeld eines Eintrags.</small></p>
+<p id="tm-truncated" class="muted" hidden><small>Der Techtree ist sehr groß; es werden nicht alle Einträge gezeigt. Über „Im Graph zeigen“ auf einer Detailseite siehst du das Umfeld eines Eintrags.</small></p>
 {% endblock %}
 {% block scripts %}
 <script>
 document.addEventListener("DOMContentLoaded", async () => {
-  const G = iudbTechGraph;
   const plannerUrl = "{% url 'planner' %}";
   const info = document.getElementById("graph-info");
 
   function showInfo(node) {
     if (!node) { info.hidden = true; return; }
-    const d = node.data();
-    info.className = "kind-" + d.kind;
-    document.getElementById("info-name").textContent = d.label;
-    const parts = [G.KIND_LABELS[d.kind] || d.kind];
-    if (d.category) parts.push(d.category);
-    if (d.owned) parts.push("✓ vorhanden");
-    if (d.placeholder) parts.push("Infoseite fehlt");
+    info.className = "kind-" + node.kind;
+    document.getElementById("info-name").textContent = node.label;
+    const parts = [node.kindLabel];
+    if (node.category) parts.push(node.category);
+    if (node.evo != null) parts.push("EVO " + node.evo);
+    if (node.fp) parts.push(Number(node.fp).toLocaleString("de-DE") + " FP");
+    if (node.owned) parts.push("✓ vorhanden");
+    if (node.placeholder) parts.push("Infoseite fehlt");
     document.getElementById("info-meta").textContent = parts.join(" · ");
-    const up = node.predecessors("node").length, down = node.successors("node").length;
-    document.getElementById("info-links").textContent = `${up} Voraussetzungen · ermöglicht ${down}`;
-    document.getElementById("info-open").href = d.url;
-    document.getElementById("info-plan").href = plannerUrl + "?ziel=" + encodeURIComponent(d.slug);
+    document.getElementById("info-links").textContent = `${node.upCount} Voraussetzungen (gesamt) · ermöglicht ${node.downCount}`;
+    document.getElementById("info-open").href = node.url;
+    document.getElementById("info-plan").href = plannerUrl + "?ziel=" + encodeURIComponent(node.slug);
     info.hidden = false;
   }
 
-  const {cy, truncated} = await G.render(document.getElementById("graph"), {onSelect: showInfo});
-  document.getElementById("graph-truncated").hidden = !truncated;
+  const map = await iudbTechMap.create(document.getElementById("tm-map"), {
+    minimap: document.getElementById("tm-minimap"),
+    onSelect: showInfo,
+  });
+  document.getElementById("tm-truncated").hidden = !map.truncated;
+
+  const legend = document.getElementById("tm-legend");
+  for (const c of map.categories()) {
+    const span = document.createElement("span");
+    const swatch = document.createElement("i");
+    swatch.style.background = c.color;
+    span.append(swatch, c.name);
+    legend.appendChild(span);
+  }
+
+  const jump = document.getElementById("tm-jump");
+  function fillJump() {
+    jump.length = 1;
+    for (const b of map.bands()) jump.add(new Option(b.label, b.key));
+  }
+  fillJump();
+  jump.addEventListener("change", () => { if (jump.value) map.centerOnBand(jump.value); jump.value = ""; });
 
   function applyFilters() {
     const hidden = new Set([...document.querySelectorAll("[data-kind]")].filter((c) => !c.checked).map((c) => c.dataset.kind));
-    const hideOwned = document.getElementById("hide-owned").checked;
-    cy.batch(() => {
-      cy.nodes().forEach((n) => {
-        const hide = hidden.has(n.data("kind")) || (hideOwned && n.data("owned") && !n.data("focus"));
-        n.style("display", hide ? "none" : "element");
-      });
-    });
+    const hideOwned = document.getElementById("tm-hide-owned").checked;
+    map.setFilter((n) => !hidden.has(n.kind) && !(hideOwned && n.owned && !n.focus));
+    fillJump();
+    showInfo(null);
   }
-  document.querySelectorAll("[data-kind], #hide-owned").forEach((c) => c.addEventListener("change", applyFilters));
+  document.querySelectorAll("[data-kind], #tm-hide-owned").forEach((c) => c.addEventListener("change", applyFilters));
 
-  const search = document.getElementById("graph-search");
-  search.addEventListener("input", () => {
-    const q = search.value.trim().toLowerCase();
-    cy.nodes().removeClass("match");
-    if (q.length < 2) return;
-    cy.nodes().filter((n) => n.data("label").toLowerCase().includes(q)).addClass("match");
-  });
+  const search = document.getElementById("tm-search");
+  let hits = [], hitIndex = 0;
+  search.addEventListener("input", () => { hits = map.search(search.value); hitIndex = 0; });
   search.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
+    if (e.key !== "Enter" || !hits.length) return;
     e.preventDefault();
-    const hit = cy.nodes(".match:visible").first();
-    if (hit.empty()) return;
-    cy.elements().unselect();
-    hit.select();
-    G.highlight(cy, hit);
-    showInfo(hit);
-    cy.animate({center: {eles: hit}, zoom: Math.max(cy.zoom(), 1)}, {duration: 300});
+    map.select(hits[hitIndex % hits.length]);
+    hitIndex++;
   });
 
-  document.getElementById("graph-fit").addEventListener("click", () => cy.animate({fit: {eles: cy.elements(":visible"), padding: 30}}, {duration: 300}));
-  document.getElementById("graph-turn").addEventListener("click", () => G.relayout(cy));
+  document.getElementById("tm-zoom-in").addEventListener("click", () => map.zoomBy(1.25));
+  document.getElementById("tm-zoom-out").addEventListener("click", () => map.zoomBy(0.8));
+  document.getElementById("tm-fit").addEventListener("click", () => map.fit());
+  document.getElementById("tm-fullscreen").addEventListener("click", () => {
+    const wrap = document.getElementById("tm-wrap");
+    if (document.fullscreenElement) document.exitFullscreen();
+    else wrap.requestFullscreen?.();
+  });
+  document.addEventListener("fullscreenchange", () => setTimeout(() => map.fit(), 50));
 });
 </script>
 {% endblock %}

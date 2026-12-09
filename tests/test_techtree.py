@@ -102,7 +102,7 @@ def test_views(member_client, tree):
     assert "Ausbaustufen" in detail and "64.000" in detail
     assert member_client.get(reverse("tech_graph")).status_code == 200
     data = member_client.get(reverse("tech_graph_json"), {"focus": porno.slug}).json()
-    assert {n["data"]["label"] for n in data["nodes"]} >= {PORNO, "Internet", "Universität", "Computertechnik"}
+    assert {n["label"] for n in data["nodes"]} >= {PORNO, "Internet", "Universität", "Computertechnik"}
     response = member_client.get(reverse("planner"), {"ziel": porno.slug})
     assert "16.080" in response.content.decode()  # FP-Summe
     toggle = member_client.post(reverse("tech_toggle_owned", args=[porno.slug]))
@@ -126,5 +126,5 @@ def test_list_groups_and_owned_marks(member_client, member, tree):
     assert PORNO not in {i.name for g in missing for c in g["categories"] for i in c["items"]}
 
     data = member_client.get(reverse("tech_graph_json"), {"focus": porno.slug}).json()
-    owned_labels = {n["data"]["label"] for n in data["nodes"] if n["data"]["owned"]}
+    owned_labels = {n["label"] for n in data["nodes"] if n["owned"]}
     assert owned_labels == {PORNO}

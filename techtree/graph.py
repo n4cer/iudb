@@ -108,8 +108,12 @@ def plan_for(target: TechItem, owned_ids: set[int]) -> Plan:
     return plan
 
 
-def graph_json(focus: TechItem | None = None, owned_ids: set[int] | None = None, limit: int = 600) -> dict:
-    """Nodes and edges for Cytoscape.js. With ``focus`` only its neighbourhood; ``owned_ids`` marks owned items."""
+def graph_json(focus: TechItem | None = None, owned_ids: set[int] | None = None, limit: int = 2000) -> dict:
+    """Nodes and edges for the tech tree map (techmap.js). With ``focus`` only its neighbourhood.
+
+    ``owned_ids`` marks the items the current member already has. An edge points from the
+    requirement (``source``) to the item that needs it (``target``).
+    """
     owned_ids = owned_ids or set()
     if focus is not None:
         ids = ancestors(focus) | descendants(focus) | {focus.pk}
@@ -119,33 +123,30 @@ def graph_json(focus: TechItem | None = None, owned_ids: set[int] | None = None,
         ids = None
     nodes = [
         {
-            "data": {
-                "id": str(item.pk),
-                "label": item.name,
-                "slug": item.slug,
-                "kind": item.kind,
-                "category": item.category,
-                "owned": item.pk in owned_ids,
-                "placeholder": item.is_placeholder,
-                "focus": focus is not None and item.pk == focus.pk,
-                "url": item.get_absolute_url(),
-            }
+            "id": item.pk,
+            "label": item.name,
+            "slug": item.slug,
+            "kind": item.kind,
+            "category": item.category,
+            "evo": (item.attributes or {}).get("evo"),
+            "fp": item.fp,
+            "owned": item.pk in owned_ids,
+            "placeholder": item.is_placeholder,
+            "focus": focus is not None and item.pk == focus.pk,
+            "url": item.get_absolute_url(),
         }
         for item in items
     ]
-    node_ids = {int(n["data"]["id"]) for n in nodes}
-    seen = set()
-    edges = []
-    for item_id, required_id in Requirement.objects.values_list("item_id", "requires_id"):
-        if item_id in node_ids and required_id in node_ids and (item_id, required_id) not in seen:
-            seen.add((item_id, required_id))
-            edges.append(
-                {
-                    "data": {
-                        "id": f"{required_id}-{item_id}",
-                        "source": str(required_id),
-                        "target": str(item_id),
-                    }
-                }
-            )
-    return {"nodes": nodes, "edges": edges, "truncated": ids is None and len(nodes) >= limit}
+    node_ids = {n["id"] for n in nodes}
+    edges = sorted(
+        {
+            (required_id, item_id)
+            for item_id, required_id in Requirement.objects.values_list("item_id", "requires_id")
+            if item_id in node_ids and required_id in node_ids and item_id != required_id
+        }
+    )
+    return {
+        "nodes": nodes,
+        "edges": [{"source": source, "target": target} for source, target in edges],
+        "truncated": ids is None and len(nodes) >= limit,
+    }

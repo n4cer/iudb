@@ -1,11 +1,6 @@
 {% extends "core/base.html" %}{% load iudb static %}
 {% block title %}{{ item.name }} · {% endblock %}
-{% block head %}
-<script src="{% static 'iudb/vendor/cytoscape.min.js' %}" defer></script>
-<script src="{% static 'iudb/vendor/dagre.min.js' %}" defer></script>
-<script src="{% static 'iudb/vendor/cytoscape-dagre.js' %}" defer></script>
-<script src="{% static 'iudb/js/techgraph.js' %}" defer></script>
-{% endblock %}
+{% block head %}<script src="{% static 'iudb/js/techmap.js' %}" defer></script>{% endblock %}
 {% block content %}
 <p class="muted"><small><a href="{% url 'tech_list' %}">Techtree</a> › <a href="{% url 'tech_list' %}?kind={{ item.kind }}">{{ item.get_kind_display }}</a>{% if item.category %} › <a href="{% url 'tech_list' %}?kind={{ item.kind }}&amp;category={{ item.category|urlencode }}">{{ item.category }}</a>{% endif %}</small></p>
 
@@ -67,12 +62,12 @@
 
 {% if requirements or unlocks %}
 <h4>Umfeld im Techtree</h4>
-<div id="mini-graph" data-src="{% url 'tech_graph_json' %}?focus={{ item.slug }}"></div>
-<p class="muted"><small>Gelb: Weg dorthin, grün: was danach kommt. Gefüllte Kästchen hast du schon. Klick öffnet den Eintrag.</small></p>
+<div class="tm-wrap compact"><div class="tm-map" id="mini-map" data-src="{% url 'tech_graph_json' %}?focus={{ item.slug }}"></div></div>
+<p class="muted"><small>Gelb: Weg dorthin, grün: was danach kommt, ✓: hast du schon. Ziehen verschiebt, Mausrad zoomt, Klick öffnet den Eintrag.</small></p>
 {% endif %}
 
 <p><a href="{% url 'planner' %}?ziel={{ item.slug }}" role="button">Weg dorthin planen</a>
-   <a href="{% url 'tech_graph' %}?focus={{ item.slug }}" role="button" class="secondary">Im großen Graph zeigen</a></p>
+   <a href="{% url 'tech_graph' %}?focus={{ item.slug }}" role="button" class="secondary">Auf der Techtree-Karte zeigen</a></p>
 
 {% if revisions %}
 <details>
@@ -89,8 +84,8 @@
 {% block scripts %}
 <script>
 document.addEventListener("DOMContentLoaded", () => {
-  const el = document.getElementById("mini-graph");
-  if (el) iudbTechGraph.render(el, {navigateOnTap: true});
+  const el = document.getElementById("mini-map");
+  if (el) iudbTechMap.create(el, {compact: true});
 });
 </script>
 {% endblock %}

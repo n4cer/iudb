@@ -65,4 +65,4 @@ Before contributing, read [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 [MIT](LICENSE). Bundled libraries under `core/static/iudb/vendor/` are under their own licenses:
-htmx (0BSD), Pico CSS, Cytoscape.js, dagre and cytoscape-dagre (all MIT).
+htmx (0BSD) and Pico CSS (MIT).
