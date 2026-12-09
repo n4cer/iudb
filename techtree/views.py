@@ -1,4 +1,7 @@
-from django.db.models import Q
+from itertools import groupby
+from operator import attrgetter
+
+from django.db.models import Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
@@ -6,7 +9,43 @@ from django.views.decorators.http import require_POST
 from accounts.permissions import submit_required
 
 from .graph import ancestors, graph_json, plan_for
-from .models import OwnedTech, Requirement, TechItem
+from .models import Cost, OwnedTech, Requirement, TechItem
+
+KIND_ORDER = {value: index for index, value in enumerate(TechItem.Kind.values)}
+
+
+def owned_ids(user) -> set[int]:
+    return set(OwnedTech.objects.filter(user=user).values_list("item_id", flat=True))
+
+
+def group_items(items, owned: set[int]) -> list[dict]:
+    """Group items by kind, then category, with owned counts for the progress bars."""
+    labels = dict(TechItem.Kind.choices)
+    groups = []
+    for kind, kind_items in groupby(items, key=attrgetter("kind")):
+        categories = []
+        for category, category_items in groupby(kind_items, key=attrgetter("category")):
+            category_items = list(category_items)
+            owned_count = sum(item.pk in owned for item in category_items)
+            categories.append(
+                {
+                    "name": category or "Ohne Kategorie",
+                    "items": category_items,
+                    "owned": owned_count,
+                    "percent": round(100 * owned_count / len(category_items)),
+                }
+            )
+        groups.append(
+            {
+                "kind": kind,
+                "label": labels.get(kind, kind),
+                "categories": categories,
+                "count": sum(len(c["items"]) for c in categories),
+                "owned": sum(c["owned"] for c in categories),
+            }
+        )
+    groups.sort(key=lambda group: KIND_ORDER.get(group["kind"], 99))
+    return groups
 
 
 def tech_list(request):
@@ -20,18 +59,30 @@ def tech_list(request):
     query = request.GET.get("q", "").strip()
     if query:
         items = items.filter(Q(name__icontains=query) | Q(description__icontains=query))
-    owned = set(OwnedTech.objects.filter(user=request.user).values_list("item_id", flat=True))
+    owned = owned_ids(request.user)
+    status = request.GET.get("status")
+    if status == "vorhanden":
+        items = items.filter(pk__in=owned)
+    elif status == "fehlt":
+        items = items.exclude(pk__in=owned)
+    items = items.order_by("kind", "category", "name").prefetch_related(
+        Prefetch("costs", queryset=Cost.objects.select_related("resource"))
+    )
     categories = (
         TechItem.objects.exclude(category="").order_by("category").values_list("category", flat=True).distinct()
     )
+    known = TechItem.objects.filter(is_placeholder=False).count()
     return render(
         request,
         "techtree/tech_list.html",
         {
-            "items": items.order_by("kind", "category", "name"),
+            "groups": group_items(items, owned),
             "kinds": TechItem.Kind.choices,
             "categories": categories,
             "owned": owned,
+            "known_count": known,
+            "owned_count": len(owned),
+            "owned_percent": round(100 * len(owned) / known) if known else 0,
             "placeholder_count": TechItem.objects.filter(is_placeholder=True).count(),
         },
     )
@@ -44,7 +95,7 @@ def tech_detail(request, slug):
     # the same edge may be reported by two pages -> show it once
     requirements = list({r.requires_id: r for r in requirements}.values())
     unlocks = list({r.item_id: r for r in unlocks}.values())
-    is_owned = OwnedTech.objects.filter(user=request.user, item=item).exists()
+    owned = owned_ids(request.user)
     return render(
         request,
         "techtree/tech_detail.html",
@@ -55,7 +106,9 @@ def tech_detail(request, slug):
             "unlocks": unlocks,
             "ancestor_count": len(ancestors(item)),
             "revisions": item.revisions.select_related("paste__submitted_by")[:20],
-            "is_owned": is_owned,
+            "is_owned": item.pk in owned,
+            "owned": owned,
+            "missing_count": sum(r.requires_id not in owned for r in requirements),
         },
     )
 
@@ -81,18 +134,22 @@ def tech_graph_json(request):
     focus = None
     if request.GET.get("focus"):
         focus = get_object_or_404(TechItem, slug=request.GET["focus"])
-    return JsonResponse(graph_json(focus))
+    return JsonResponse(graph_json(focus, owned_ids(request.user)))
 
 
 def planner(request):
-    targets = TechItem.objects.filter(is_placeholder=False).order_by("kind", "name")
+    targets = TechItem.objects.filter(is_placeholder=False).order_by("kind", "category", "name")
     target = None
     plan = None
     slug = request.GET.get("ziel")
     if slug:
         target = get_object_or_404(TechItem, slug=slug)
-        owned = set(OwnedTech.objects.filter(user=request.user).values_list("item_id", flat=True))
+        owned = owned_ids(request.user)
         if request.GET.get("alles"):
             owned = set()
         plan = plan_for(target, owned)
-    return render(request, "techtree/planner.html", {"targets": targets, "target": target, "plan": plan})
+    return render(
+        request,
+        "techtree/planner.html",
+        {"target_groups": group_items(targets, set()), "target": target, "plan": plan},
+    )

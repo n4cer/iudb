@@ -1,42 +1,60 @@
 {% extends "core/base.html" %}{% load iudb %}
 {% block title %}Pfadplaner · {% endblock %}
 {% block content %}
-<h2>Pfadplaner</h2>
+<div class="page-head">
+  <h2>Pfadplaner</h2>
+  <nav><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Graph</a></nav>
+</div>
 <form method="get">
   <fieldset role="group">
-    <select name="ziel" required>
+    <select name="ziel" required aria-label="Ziel">
       <option value="">Ziel wählen …</option>
-      {% for t in targets %}<option value="{{ t.slug }}" {% if target.pk == t.pk %}selected{% endif %}>{{ t.name }} ({{ t.get_kind_display }})</option>{% endfor %}
+      {% for group in target_groups %}
+      <optgroup label="{{ group.kind|kind_icon }} {{ group.label }}">
+        {% for category in group.categories %}{% for t in category.items %}<option value="{{ t.slug }}" {% if target.pk == t.pk %}selected{% endif %}>{{ t.name }}{% if t.category %} ({{ t.category }}){% endif %}</option>{% endfor %}{% endfor %}
+      </optgroup>
+      {% endfor %}
     </select>
     <button type="submit">Planen</button>
   </fieldset>
   <label><input type="checkbox" name="alles" value="1" {% if request.GET.alles %}checked{% endif %}> Vorhandenes ignorieren (kompletter Weg)</label>
 </form>
+
 {% if plan %}
-  <h3>Weg zu <a href="{{ plan.target.get_absolute_url }}">{{ plan.target.name }}</a></h3>
+  <header class="tech-hero kind-{{ plan.target.kind }}">
+    <span class="icon">{{ plan.target.kind|kind_icon }}</span>
+    <div>
+      <span class="sub">Weg zu</span>
+      <h2><a href="{{ plan.target.get_absolute_url }}">{{ plan.target.name }}</a></h2>
+    </div>
+    <div class="actions"><a href="{% url 'tech_graph' %}?focus={{ plan.target.slug }}" role="button" class="secondary outline">Im Graph zeigen</a></div>
+  </header>
   {% if plan.cycle %}<article class="flash flash-warning">Im Techtree gibt es einen Kreis. Die Reihenfolge ist deshalb nicht ganz sicher; vermutlich ist eine Seite falsch geparst.</article>{% endif %}
-  {% if not plan.steps %}<p>Alles schon vorhanden.</p>{% else %}
-  <div class="stats">
-    <article><span class="num">{{ plan.steps|length }}</span>Schritte</article>
-    <article><span class="num">{{ plan.total_fp|de_number }}</span>Forschungspunkte</article>
+  {% if not plan.steps %}<article class="flash flash-success">Alles schon vorhanden.</article>{% else %}
+  <div class="facts">
+    <div class="fact"><small>Schritte</small><strong>{{ plan.steps|length }}</strong></div>
+    <div class="fact fp"><small>Forschungspunkte</small><strong>{{ plan.total_fp|de_number }}</strong></div>
+    {% for name, amount in plan.totals.items %}<div class="fact"><small>{{ name }}</small><strong>{{ amount|de_number }}</strong></div>{% endfor %}
   </div>
-  {% if plan.totals %}<p>Ressourcen gesamt: {% for name, amount in plan.totals.items %}<strong>{{ amount|de_number }}</strong> {{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
-  {% if plan.unknown_cost %}<p class="muted">Ohne bekannte Kosten (Infoseite fehlt): {% for s in plan.unknown_cost %}<a href="{{ s.get_absolute_url }}">{{ s.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
-  <table class="compact striped">
-    <thead><tr><th>#</th><th>Name</th><th>Art</th><th class="num">FP</th><th>Kosten</th></tr></thead>
-    <tbody>
+  {% if plan.unknown_cost %}<p class="muted"><small>Ohne bekannte Kosten (Infoseite fehlt): {% for s in plan.unknown_cost %}<a href="{{ s.get_absolute_url }}">{{ s.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</small></p>{% endif %}
+
+  <ol class="timeline">
     {% for step in plan.steps %}
-      <tr class="{% if step.is_placeholder %}placeholder{% endif %}">
-        <td>{{ forloop.counter }}</td>
-        <td class="kind-{{ step.kind }}"><a href="{{ step.get_absolute_url }}">{{ step.name }}</a></td>
-        <td>{{ step.get_kind_display }}</td>
-        <td class="num">{{ step.fp|de_number }}</td>
-        <td><small>{% for c in step.plan_costs %}{{ c.amount|de_number }} {{ c.resource.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</small></td>
-      </tr>
+    <li class="kind-{{ step.kind }}{% if step.is_placeholder %} placeholder{% endif %}{% if forloop.last and step.pk == plan.target.pk %} goal{% endif %}">
+      <div class="step">
+        <a href="{{ step.get_absolute_url }}">{{ step.name }}</a>
+        <small>{{ step.kind|kind_icon }} {{ step.get_kind_display }}{% if step.category %} · {{ step.category }}{% endif %}</small>
+      </div>
+      {% if step.fp or step.plan_costs %}
+      <ul class="chips">
+        {% if step.fp %}<li><span class="chip small kind-research">FP <span class="amount">{{ step.fp|de_number }}</span></span></li>{% endif %}
+        {% for c in step.plan_costs %}<li><span class="chip small">{{ c.resource.name }} <span class="amount">{{ c.amount|de_number }}</span></span></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </li>
     {% endfor %}
-    </tbody>
-  </table>
+  </ol>
   {% endif %}
-  <p class="muted"><small>Was du schon hast, markierst du auf der Detailseite mit „als vorhanden markieren“.</small></p>
+  <p class="muted"><small>Was du schon hast, markierst du auf der Detailseite mit „als vorhanden markieren“ oder per Einfügen der Forschungsübersicht bzw. Gebäudeseite.</small></p>
 {% endif %}
 {% endblock %}

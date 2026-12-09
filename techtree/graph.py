@@ -108,8 +108,9 @@ def plan_for(target: TechItem, owned_ids: set[int]) -> Plan:
     return plan
 
 
-def graph_json(focus: TechItem | None = None, limit: int = 600) -> dict:
-    """Nodes and edges for Cytoscape.js. With ``focus`` only its neighbourhood."""
+def graph_json(focus: TechItem | None = None, owned_ids: set[int] | None = None, limit: int = 600) -> dict:
+    """Nodes and edges for Cytoscape.js. With ``focus`` only its neighbourhood; ``owned_ids`` marks owned items."""
+    owned_ids = owned_ids or set()
     if focus is not None:
         ids = ancestors(focus) | descendants(focus) | {focus.pk}
         items = TechItem.objects.filter(pk__in=ids)
@@ -121,7 +122,10 @@ def graph_json(focus: TechItem | None = None, limit: int = 600) -> dict:
             "data": {
                 "id": str(item.pk),
                 "label": item.name,
+                "slug": item.slug,
                 "kind": item.kind,
+                "category": item.category,
+                "owned": item.pk in owned_ids,
                 "placeholder": item.is_placeholder,
                 "focus": focus is not None and item.pk == focus.pk,
                 "url": item.get_absolute_url(),

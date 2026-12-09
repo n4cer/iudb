@@ -108,3 +108,23 @@ def test_views(member_client, tree):
     toggle = member_client.post(reverse("tech_toggle_owned", args=[porno.slug]))
     assert toggle.status_code == 200
     assert OwnedTech.objects.filter(item=porno).exists()
+
+
+def test_list_groups_and_owned_marks(member_client, member, tree):
+    porno = TechItem.objects.get(name=PORNO)
+    OwnedTech.objects.create(user=member, item=porno)
+
+    response = member_client.get(reverse("tech_list"))
+    groups = response.context["groups"]
+    assert [g["kind"] for g in groups] == sorted((g["kind"] for g in groups), key=TechItem.Kind.values.index)
+    assert sum(g["owned"] for g in groups) == 1
+    assert response.context["owned_count"] == 1
+
+    owned_only = member_client.get(reverse("tech_list"), {"status": "vorhanden"}).context["groups"]
+    assert [i.name for g in owned_only for c in g["categories"] for i in c["items"]] == [PORNO]
+    missing = member_client.get(reverse("tech_list"), {"status": "fehlt"}).context["groups"]
+    assert PORNO not in {i.name for g in missing for c in g["categories"] for i in c["items"]}
+
+    data = member_client.get(reverse("tech_graph_json"), {"focus": porno.slug}).json()
+    owned_labels = {n["data"]["label"] for n in data["nodes"] if n["data"]["owned"]}
+    assert owned_labels == {PORNO}

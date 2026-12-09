@@ -1,49 +1,79 @@
-{% extends "core/base.html" %}{% load iudb %}
+{% extends "core/base.html" %}{% load iudb static %}
 {% block title %}{{ item.name }} · {% endblock %}
+{% block head %}
+<script src="{% static 'iudb/vendor/cytoscape.min.js' %}" defer></script>
+<script src="{% static 'iudb/vendor/dagre.min.js' %}" defer></script>
+<script src="{% static 'iudb/vendor/cytoscape-dagre.js' %}" defer></script>
+<script src="{% static 'iudb/js/techgraph.js' %}" defer></script>
+{% endblock %}
 {% block content %}
-<h2 class="kind-{{ item.kind }}">{{ item.name }}</h2>
-<p>{{ item.get_kind_display }}{% if item.category %} · {{ item.category }}{% endif %}
-  {% if item.last_confirmed %} · Stand {{ item.last_confirmed|date:"d.m.Y" }}{% endif %}
-  {% if user.can_submit %} · {% include "techtree/_owned_button.html" %}{% endif %}</p>
+<p class="muted"><small><a href="{% url 'tech_list' %}">Techtree</a> › <a href="{% url 'tech_list' %}?kind={{ item.kind }}">{{ item.get_kind_display }}</a>{% if item.category %} › <a href="{% url 'tech_list' %}?kind={{ item.kind }}&amp;category={{ item.category|urlencode }}">{{ item.category }}</a>{% endif %}</small></p>
+
+<header class="tech-hero kind-{{ item.kind }}">
+  <span class="icon">{{ item.kind|kind_icon }}</span>
+  <div>
+    <h2>{{ item.name }}</h2>
+    <span class="sub">{{ item.get_kind_display }}{% if item.category %} · {{ item.category }}{% endif %}{% if item.attributes.evo is not None %} · EVO {{ item.attributes.evo }}{% endif %}{% if item.last_confirmed %} · Stand {{ item.last_confirmed|date:"d.m.Y" }}{% endif %}</span>
+  </div>
+  {% if user.can_submit %}<div class="actions">{% include "techtree/_owned_button.html" %}</div>{% endif %}
+</header>
+
 {% if item.is_placeholder %}
   <article class="flash flash-warning">Nur als Voraussetzung bzw. Freischaltung einer anderen Seite bekannt. Bitte die Infoseite dazu einfügen.</article>
 {% endif %}
+
+<div class="facts">
+  {% if item.fp is not None %}<div class="fact fp"><small>Forschungspunkte</small><strong>{{ item.fp|de_number }}</strong></div>{% endif %}
+  {% for cost in costs %}<div class="fact"><small>{{ cost.resource.name }}</small><strong>{{ cost.amount|de_number }}</strong></div>{% endfor %}
+  {% if item.attributes.free %}<div class="fact"><small>Kosten</small><strong>kostenlos</strong></div>{% endif %}
+  {% if item.duration %}<div class="fact"><small>Dauer</small><strong>{{ item.duration }}</strong></div>{% endif %}
+  {% if item.attributes.workers is not None %}<div class="fact"><small>Arbeitskräfte</small><strong>{{ item.attributes.workers|de_number }}</strong></div>{% endif %}
+  {% if item.attributes.limit %}<div class="fact"><small>Baulimit</small><strong>{{ item.attributes.limit }} pro {{ item.attributes.limit_scope|default:"Planet" }}</strong></div>{% endif %}
+  {% if item.attributes.max_level %}<div class="fact"><small>Max. Stufe</small><strong>{{ item.attributes.max_level }}</strong></div>{% endif %}
+  {% if item.attributes.points is not None %}<div class="fact"><small>Punkte</small><strong>{{ item.attributes.points|de_number }}</strong></div>{% endif %}
+</div>
+{% if item.attributes.costs_observed %}<p class="muted"><small>Kosten aus der Gebäudeliste beobachtet; sie können mit der Anzahl steigen. Für die Grundkosten das Gebäude im Spiel aufklappen und einfügen.</small></p>{% endif %}
+
 {% if item.description %}<blockquote>{{ item.description|linebreaksbr }}</blockquote>{% endif %}
+
 <div class="grid">
   <section>
-    <h4>Kosten</h4>
-    <table class="compact">
-      {% if item.fp is not None %}<tr><td>Forschungspunkte</td><td class="num">{{ item.fp|de_number }}</td></tr>{% endif %}
-      {% for cost in costs %}<tr><td>{{ cost.resource.name }}</td><td class="num">{{ cost.amount|de_number }}</td></tr>{% endfor %}
-      {% if item.duration %}<tr><td>Dauer</td><td class="num">{{ item.duration }}</td></tr>{% endif %}
-      {% if item.attributes.workers is not None %}<tr><td>Arbeitskräfte</td><td class="num">{{ item.attributes.workers|de_number }}</td></tr>{% endif %}
-      {% if item.attributes.limit %}<tr><td>Baulimit</td><td class="num">{{ item.attributes.limit }} pro {{ item.attributes.limit_scope|default:"Planet" }}</td></tr>{% endif %}
-      {% if item.attributes.free %}<tr><td>Kosten</td><td class="num">kostenlos</td></tr>{% endif %}
-      {% if item.attributes.max_level %}<tr><td>Max. Stufe</td><td class="num">{{ item.attributes.max_level }}</td></tr>{% endif %}
-      {% if item.attributes.points is not None %}<tr><td>Punkte</td><td class="num">{{ item.attributes.points|de_number }}</td></tr>{% endif %}
-      {% if item.attributes.evo is not None %}<tr><td>EVO</td><td class="num">{{ item.attributes.evo }}</td></tr>{% endif %}
-    </table>
-    {% if item.attributes.costs_observed %}<p class="muted"><small>Kosten aus der Gebäudeliste beobachtet; sie können mit der Anzahl steigen. Für die Grundkosten das Gebäude im Spiel aufklappen und einfügen.</small></p>{% endif %}
-    {% if item.attributes.first_researched %}<p class="muted"><small>Zuerst erforscht von {{ item.attributes.first_researched }}</small></p>{% endif %}
+    <h4>Benötigt{% if requirements %} <small class="muted">{% if missing_count %}{{ missing_count }} fehlen dir{% else %}alles vorhanden{% endif %}</small>{% endif %}</h4>
+    <ul class="chips">
+      {% for r in requirements %}<li><a href="{{ r.requires.get_absolute_url }}" class="chip kind-{{ r.requires.kind }} {% if r.requires_id in owned %}owned{% else %}missing{% endif %}{% if r.requires.is_placeholder %} placeholder{% endif %}">{{ r.requires.name }}{% if r.min_level %} <small>Stufe {{ r.min_level }}</small>{% endif %}</a></li>
+      {% empty %}<li class="muted">nichts bekannt</li>{% endfor %}
+    </ul>
+    {% if ancestor_count > requirements|length %}<p class="muted"><small>insgesamt {{ ancestor_count }} Voraussetzungen (auch indirekt)</small></p>{% endif %}
+    <h4>Ermöglicht</h4>
+    <ul class="chips">
+      {% for r in unlocks %}<li><a href="{{ r.item.get_absolute_url }}" class="chip kind-{{ r.item.kind }}{% if r.item_id in owned %} owned{% endif %}{% if r.item.is_placeholder %} placeholder{% endif %}">{{ r.item.name }}</a></li>
+      {% empty %}<li class="muted">nichts bekannt</li>{% endfor %}
+    </ul>
+  </section>
+  <section>
     {% if item.effects %}<h4>Wirkung</h4><ul>{% for e in item.effects %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    {% if item.attributes.first_researched %}<p class="muted"><small>Zuerst erforscht von {{ item.attributes.first_researched }}</small></p>{% endif %}
     {% if item.attributes.levels %}
     <h4>Ausbaustufen</h4>
-    <table class="compact">
+    <div class="overflow-auto">
+    <table class="compact striped">
       <thead><tr>{% for column in item.attributes.levels.0.keys %}<th class="num">{{ column }}</th>{% endfor %}</tr></thead>
       <tbody>{% for row in item.attributes.levels %}<tr>{% for value in row.values %}<td class="num">{{ value|de_number }}</td>{% endfor %}</tr>{% endfor %}</tbody>
     </table>
+    </div>
     {% endif %}
   </section>
-  <section>
-    <h4>Benötigt</h4>
-    <ul>{% for r in requirements %}<li class="{% if r.requires.is_placeholder %}placeholder{% endif %}"><a href="{{ r.requires.get_absolute_url }}">{{ r.requires.name }}</a>{% if r.min_level %} (Stufe {{ r.min_level }}){% endif %}</li>{% empty %}<li class="muted">nichts bekannt</li>{% endfor %}</ul>
-    {% if ancestor_count %}<p class="muted"><small>insgesamt {{ ancestor_count }} Voraussetzungen (auch indirekt)</small></p>{% endif %}
-    <h4>Ermöglicht</h4>
-    <ul>{% for r in unlocks %}<li class="{% if r.item.is_placeholder %}placeholder{% endif %}"><a href="{{ r.item.get_absolute_url }}">{{ r.item.name }}</a></li>{% empty %}<li class="muted">nichts bekannt</li>{% endfor %}</ul>
-  </section>
 </div>
+
+{% if requirements or unlocks %}
+<h4>Umfeld im Techtree</h4>
+<div id="mini-graph" data-src="{% url 'tech_graph_json' %}?focus={{ item.slug }}"></div>
+<p class="muted"><small>Gelb: Weg dorthin, grün: was danach kommt. Gefüllte Kästchen hast du schon. Klick öffnet den Eintrag.</small></p>
+{% endif %}
+
 <p><a href="{% url 'planner' %}?ziel={{ item.slug }}" role="button">Weg dorthin planen</a>
-   <a href="{% url 'tech_graph' %}?focus={{ item.slug }}" role="button" class="secondary">Im Graph zeigen</a></p>
+   <a href="{% url 'tech_graph' %}?focus={{ item.slug }}" role="button" class="secondary">Im großen Graph zeigen</a></p>
+
 {% if revisions %}
 <details>
   <summary>Änderungsverlauf</summary>
@@ -55,4 +85,12 @@
   </table>
 </details>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const el = document.getElementById("mini-graph");
+  if (el) iudbTechGraph.render(el, {navigateOnTap: true});
+});
+</script>
 {% endblock %}

@@ -1,38 +1,107 @@
-{% extends "core/base.html" %}{% load static %}
+{% extends "core/base.html" %}{% load static iudb %}
 {% block title %}Techtree-Graph · {% endblock %}
 {% block head %}
 <script src="{% static 'iudb/vendor/cytoscape.min.js' %}" defer></script>
 <script src="{% static 'iudb/vendor/dagre.min.js' %}" defer></script>
 <script src="{% static 'iudb/vendor/cytoscape-dagre.js' %}" defer></script>
+<script src="{% static 'iudb/js/techgraph.js' %}" defer></script>
 {% endblock %}
 {% block content %}
-<h2>Techtree-Graph{% if focus %}: {{ focus.name }}{% endif %}</h2>
-<p class="muted"><small>Pfeil = „wird benötigt für“. Klick auf einen Knoten öffnet die Detailseite.
-{% if focus %}<a href="{% url 'tech_graph' %}">Ganzen Techtree zeigen</a>{% endif %}</small></p>
-<div id="graph" data-src="{% url 'tech_graph_json' %}{% if focus %}?focus={{ focus.slug }}{% endif %}"></div>
+<div class="page-head">
+  <h2>Techtree-Graph{% if focus %}: {{ focus.name }}{% endif %}</h2>
+  <nav>{% if focus %}<a href="{% url 'tech_graph' %}">Ganzer Techtree</a>{% endif %}<a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+</div>
+
+<div class="graph-toolbar">
+  <input type="search" id="graph-search" placeholder="Suchen …" aria-label="Im Graph suchen">
+  <label class="kind-research"><input type="checkbox" data-kind="research" checked> {{ "research"|kind_icon }} Forschung</label>
+  <label class="kind-building"><input type="checkbox" data-kind="building" checked> {{ "building"|kind_icon }} Gebäude</label>
+  <label class="kind-ship"><input type="checkbox" data-kind="ship" checked> {{ "ship"|kind_icon }} Schiffe</label>
+  <label class="kind-defense"><input type="checkbox" data-kind="defense" checked> {{ "defense"|kind_icon }} Verteidigung</label>
+  <label><input type="checkbox" id="hide-owned"> Vorhandenes ausblenden</label>
+  <button type="button" class="secondary outline" id="graph-fit">Einpassen</button>
+  <button type="button" class="secondary outline" id="graph-turn">Drehen</button>
+</div>
+
+<div class="graph-wrap">
+  <div id="graph" data-src="{% url 'tech_graph_json' %}{% if focus %}?focus={{ focus.slug }}{% endif %}"></div>
+  <article id="graph-info" hidden>
+    <h4 id="info-name"></h4>
+    <p id="info-meta" class="muted"></p>
+    <p id="info-links"></p>
+    <div class="buttons"><a id="info-open" role="button" href="#">Details</a><a id="info-plan" role="button" class="secondary" href="#">Weg planen</a></div>
+  </article>
+</div>
+<div class="legend">
+  <span class="kind-research"><span class="swatch filled"></span>vorhanden</span>
+  <span class="kind-research"><span class="swatch"></span>noch nicht vorhanden</span>
+  <span class="kind-other"><span class="swatch dashed"></span>Infoseite fehlt</span>
+  <span><span class="line" style="background:#e0b44c"></span>Weg dorthin</span>
+  <span><span class="line" style="background:#4cc27f"></span>was danach kommt</span>
+  <span>Klick: hervorheben · Doppelklick: öffnen · Mausrad: zoomen</span>
+</div>
+<p id="graph-truncated" class="muted" hidden><small>Der Techtree ist groß; es werden nur die ersten 600 Einträge gezeigt. Über „Im Graph zeigen“ auf einer Detailseite siehst du das Umfeld eines Eintrags.</small></p>
 {% endblock %}
 {% block scripts %}
 <script>
 document.addEventListener("DOMContentLoaded", async () => {
-  const el = document.getElementById("graph");
-  const data = await (await fetch(el.dataset.src)).json();
-  const colors = {research: "#4a90d9", building: "#d98f4a", ship: "#9b59b6", defense: "#c0392b", other: "#888"};
-  const cy = cytoscape({
-    container: el,
-    elements: [...data.nodes, ...data.edges],
-    style: [
-      {selector: "node", style: {
-        "label": "data(label)", "font-size": 10, "color": "#ddd", "text-valign": "bottom", "text-margin-y": 3,
-        "background-color": (n) => colors[n.data("kind")] || "#888", "width": 14, "height": 14}},
-      {selector: "node[?placeholder]", style: {"border-width": 2, "border-style": "dashed", "border-color": "#aaa", "background-opacity": 0.3}},
-      {selector: "node[?focus]", style: {"width": 22, "height": 22, "border-width": 3, "border-color": "#fff"}},
-      {selector: "edge", style: {"width": 1, "line-color": "#666", "target-arrow-color": "#666",
-        "target-arrow-shape": "triangle", "curve-style": "bezier", "arrow-scale": 0.7}},
-    ],
-    layout: {name: "dagre", rankDir: "LR", nodeSep: 12, rankSep: 70},
-    wheelSensitivity: 0.3,
+  const G = iudbTechGraph;
+  const plannerUrl = "{% url 'planner' %}";
+  const info = document.getElementById("graph-info");
+
+  function showInfo(node) {
+    if (!node) { info.hidden = true; return; }
+    const d = node.data();
+    info.className = "kind-" + d.kind;
+    document.getElementById("info-name").textContent = d.label;
+    const parts = [G.KIND_LABELS[d.kind] || d.kind];
+    if (d.category) parts.push(d.category);
+    if (d.owned) parts.push("✓ vorhanden");
+    if (d.placeholder) parts.push("Infoseite fehlt");
+    document.getElementById("info-meta").textContent = parts.join(" · ");
+    const up = node.predecessors("node").length, down = node.successors("node").length;
+    document.getElementById("info-links").textContent = `${up} Voraussetzungen · ermöglicht ${down}`;
+    document.getElementById("info-open").href = d.url;
+    document.getElementById("info-plan").href = plannerUrl + "?ziel=" + encodeURIComponent(d.slug);
+    info.hidden = false;
+  }
+
+  const {cy, truncated} = await G.render(document.getElementById("graph"), {onSelect: showInfo});
+  document.getElementById("graph-truncated").hidden = !truncated;
+
+  function applyFilters() {
+    const hidden = new Set([...document.querySelectorAll("[data-kind]")].filter((c) => !c.checked).map((c) => c.dataset.kind));
+    const hideOwned = document.getElementById("hide-owned").checked;
+    cy.batch(() => {
+      cy.nodes().forEach((n) => {
+        const hide = hidden.has(n.data("kind")) || (hideOwned && n.data("owned") && !n.data("focus"));
+        n.style("display", hide ? "none" : "element");
+      });
+    });
+  }
+  document.querySelectorAll("[data-kind], #hide-owned").forEach((c) => c.addEventListener("change", applyFilters));
+
+  const search = document.getElementById("graph-search");
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    cy.nodes().removeClass("match");
+    if (q.length < 2) return;
+    cy.nodes().filter((n) => n.data("label").toLowerCase().includes(q)).addClass("match");
   });
-  cy.on("tap", "node", (evt) => { window.location = evt.target.data("url"); });
+  search.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const hit = cy.nodes(".match:visible").first();
+    if (hit.empty()) return;
+    cy.elements().unselect();
+    hit.select();
+    G.highlight(cy, hit);
+    showInfo(hit);
+    cy.animate({center: {eles: hit}, zoom: Math.max(cy.zoom(), 1)}, {duration: 300});
+  });
+
+  document.getElementById("graph-fit").addEventListener("click", () => cy.animate({fit: {eles: cy.elements(":visible"), padding: 30}}, {duration: 300}));
+  document.getElementById("graph-turn").addEventListener("click", () => G.relayout(cy));
 });
 </script>
 {% endblock %}

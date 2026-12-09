@@ -43,3 +43,12 @@ def query_with(context, **kwargs):
         else:
             params[key] = value
     return params.urlencode()
+
+
+KIND_ICONS = {"research": "🔬", "building": "🏗️", "ship": "🚀", "defense": "🛡️", "other": "◆"}
+
+
+@register.filter
+def kind_icon(kind):
+    """Symbol for a tech item kind."""
+    return KIND_ICONS.get(kind, "◆")

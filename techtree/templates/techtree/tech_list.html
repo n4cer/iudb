@@ -1,38 +1,72 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load iudb %}
 {% block title %}Techtree · {% endblock %}
 {% block content %}
-<h2>Techtree</h2>
+<div class="page-head">
+  <h2>Techtree</h2>
+  <nav><a href="{% url 'tech_graph' %}">Graph</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+</div>
+
+{% if known_count %}
+<div class="overall">
+  <small><strong>{{ owned_count }}</strong> von {{ known_count }} vorhanden</small>
+  <div class="progress" title="{{ owned_percent }} %"><span style="width: {{ owned_percent }}%"></span></div>
+  <small>{{ owned_percent }} %</small>
+</div>
+{% endif %}
+
+<ul class="chips">
+  <li><a class="chip {% if not request.GET.kind %}active{% endif %}" href="?{% query_with kind='' %}">Alle</a></li>
+  {% for value, label in kinds %}
+  <li><a class="chip kind-{{ value }} {% if request.GET.kind == value %}active{% endif %}" href="?{% query_with kind=value category='' %}">{{ value|kind_icon }} {{ label }}</a></li>
+  {% endfor %}
+</ul>
+
 <form method="get" class="filters">
-  <label>Suche <input type="search" name="q" value="{{ request.GET.q }}"></label>
-  <label>Art
-    <select name="kind" onchange="this.form.submit()">
-      <option value="">alle</option>
-      {% for value, label in kinds %}<option value="{{ value }}" {% if request.GET.kind == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-  </label>
+  {% if request.GET.kind %}<input type="hidden" name="kind" value="{{ request.GET.kind }}">{% endif %}
+  <label>Suche <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Name oder Beschreibung"></label>
   <label>Kategorie
     <select name="category" onchange="this.form.submit()">
       <option value="">alle</option>
       {% for c in categories %}<option {% if request.GET.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
     </select>
   </label>
+  <label>Status
+    <select name="status" onchange="this.form.submit()">
+      <option value="">alle</option>
+      <option value="fehlt" {% if request.GET.status == "fehlt" %}selected{% endif %}>noch nicht vorhanden</option>
+      <option value="vorhanden" {% if request.GET.status == "vorhanden" %}selected{% endif %}>vorhanden</option>
+    </select>
+  </label>
   <button type="submit">Filtern</button>
 </form>
-<p><a href="{% url 'tech_graph' %}">Als Graph anzeigen</a> · <a href="{% url 'planner' %}">Pfadplaner</a>
-{% if placeholder_count %} · <span class="muted">{{ placeholder_count }} Einträge nur als Voraussetzung bekannt (kursiv): deren Infoseite fehlt noch.</span>{% endif %}</p>
-<table class="compact striped">
-  <thead><tr><th>Name</th><th>Art</th><th>Kategorie</th><th class="num">FP</th><th>Stand</th><th></th></tr></thead>
-  <tbody>
-  {% for item in items %}
-    <tr class="{% if item.is_placeholder %}placeholder{% endif %}">
-      <td class="kind-{{ item.kind }}"><a href="{{ item.get_absolute_url }}">{{ item.name }}</a></td>
-      <td>{{ item.get_kind_display }}</td>
-      <td>{{ item.category|default:"–" }}</td>
-      <td class="num">{{ item.fp|default_if_none:"–" }}</td>
-      <td class="muted">{{ item.last_confirmed|date:"d.m.Y"|default:"–" }}</td>
-      <td>{% if item.pk in owned %}✓{% endif %}</td>
-    </tr>
-  {% empty %}<tr><td colspan="6" class="muted">Noch leer. Forschungs- oder Gebäudeinfos aus dem Spiel einfügen.</td></tr>{% endfor %}
-  </tbody>
-</table>
+
+{% if placeholder_count %}<p class="muted"><small>{{ placeholder_count }} Einträge sind nur als Voraussetzung bekannt (gestrichelt): Deren Infoseite fehlt noch.</small></p>{% endif %}
+
+{% for group in groups %}
+<section class="kind-section kind-{{ group.kind }}">
+  <h3>{{ group.kind|kind_icon }} {{ group.label }} <small>{{ group.owned }} / {{ group.count }} vorhanden</small></h3>
+  {% for category in group.categories %}
+  <div class="category">
+    <div class="category-head">
+      <h4>{{ category.name }}</h4>
+      <div class="progress"><span style="width: {{ category.percent }}%"></span></div>
+      <small>{{ category.owned }} / {{ category.items|length }}</small>
+    </div>
+    <div class="tech-grid">
+      {% for item in category.items %}
+      <a href="{{ item.get_absolute_url }}" class="tech-card kind-{{ item.kind }}{% if item.pk in owned %} owned{% endif %}{% if item.is_placeholder %} placeholder{% endif %}">
+        <span class="name">{{ item.name }}</span>
+        <span class="meta">{% if item.attributes.evo is not None %}EVO {{ item.attributes.evo }}{% endif %}{% if item.attributes.evo is not None and item.fp %} · {% endif %}{% if item.fp %}{{ item.fp|de_number }} FP{% endif %}{% if item.is_placeholder %}Infoseite fehlt{% endif %}</span>
+        {% with costs=item.costs.all %}{% if costs %}
+        <ul class="chips">{% for cost in costs|slice:":4" %}<li><span class="chip small">{{ cost.resource.name }} <span class="amount">{{ cost.amount|de_number }}</span></span></li>{% endfor %}{% if costs|length > 4 %}<li><span class="chip small">+{{ costs|length|add:"-4" }}</span></li>{% endif %}</ul>
+        {% endif %}{% endwith %}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% empty %}
+<p class="muted">{% if request.GET %}Nichts gefunden. <a href="{% url 'tech_list' %}">Filter zurücksetzen</a>{% else %}Noch leer. Forschungs- oder Gebäudeinfos aus dem Spiel einfügen.{% endif %}</p>
+{% endfor %}
 {% endblock %}
