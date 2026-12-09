@@ -8,8 +8,23 @@
 3. Create one link per member under **Einladungen**. The link is shown only once, is valid for
    7 days by default and for a single registration. Partner alliances get the role **Gast**
    (read-only).
-4. Deactivate members who leave the alliance under **Mitglieder → bearbeiten**. Their data is
+4. Paste the alliance overview page (Allianzen → Übersicht) to take over the in-game ranks
+   HP, HC and Mitglied. It also fills in the alliance name and tag if they are still empty.
+5. Deactivate members who leave the alliance under **Mitglieder → bearbeiten**. Their data is
    kept.
+
+### Roles and ranks
+
+iudb keeps two separate things per user:
+
+- **Role (Zugang)** – what the account may do technically: **Admin** (everything, including
+  settings, re-parsing, deleting texts, audit log and the Django admin), **Mitglied** (paste and
+  read) and **Gast** (read only).
+- **Rank (Rang im Spiel)** – HP, HC or Mitglied, as in the game. Members with rank **HP** or
+  **HC** may additionally invite people and manage members: create and revoke invites (not for
+  the admin role), deactivate accounts, switch between Mitglied and Gast, and set ranks below
+  their own. An HP can manage HCs and members, an HC only members. Nobody but an admin can edit
+  admins. Guests never get management rights, whatever their rank.
 
 ## Updates
 

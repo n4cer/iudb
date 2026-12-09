@@ -1,6 +1,6 @@
 """Geological survey report (geo scan, "Geologischer Sondierungsbericht").
 
-In the game: Nachrichten → Flottenberichte → "Geologischer Sondierungsbericht: 2-99-3".
+In the game: Nachrichten → Flottenberichte → "Geologischer Sondierungsbericht: 3-42-3".
 Supports the format introduced on 2026-12-07 (with densities, gravity, moon and special
 properties). The older format is deliberately no longer supported.
 

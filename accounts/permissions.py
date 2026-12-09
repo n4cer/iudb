@@ -23,3 +23,15 @@ def submit_required(view):
         return view(request, *args, **kwargs)
 
     return wrapper
+
+
+def manager_required(view):
+    """For member management: alliance admins and HP/HC."""
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated or not request.user.can_manage_members:
+            raise PermissionDenied("Nur für Admins, HP und HC.")
+        return view(request, *args, **kwargs)
+
+    return wrapper

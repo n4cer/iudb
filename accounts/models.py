@@ -17,8 +17,21 @@ class User(AbstractUser):
         MEMBER = "member", "Mitglied"
         GUEST = "guest", "Gast (nur lesen)"
 
+    class GameRank(models.TextChoices):
+        HP = "hp", "HP"
+        HC = "hc", "HC"
+        MEMBER = "member", "Mitglied"
+
     role = models.CharField("Rolle", max_length=10, choices=Role.choices, default=Role.MEMBER)
-    home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 2:99:3")
+    game_rank = models.CharField(
+        "Rang im Spiel",
+        max_length=10,
+        choices=GameRank.choices,
+        blank=True,
+        help_text="HP und HC dürfen Mitglieder einladen und verwalten.",
+    )
+    game_rank_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
+    home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
     notes = models.TextField("Notizen (nur für Admins)", blank=True)
 
     REQUIRED_FIELDS = []
@@ -38,6 +51,34 @@ class User(AbstractUser):
     @property
     def is_alliance_admin(self):
         return self.is_active and (self.is_superuser or self.role == self.Role.ADMIN)
+
+    @property
+    def rank_level(self) -> int:
+        """Leadership level from the in-game rank: HP 2, HC 1, otherwise 0."""
+        return {self.GameRank.HP: 2, self.GameRank.HC: 1}.get(self.game_rank, 0)
+
+    @property
+    def can_manage_members(self):
+        """May invite and manage members: alliance admins, and HP/HC with role member."""
+        if not self.is_active:
+            return False
+        return self.is_alliance_admin or (self.role == self.Role.MEMBER and self.rank_level > 0)
+
+    def can_edit_member(self, other: "User") -> bool:
+        """Admins edit everyone. HP/HC edit non-admins of a lower rank (HP edits HC, HC edits members)."""
+        if self.is_alliance_admin:
+            return True
+        if not self.can_manage_members or other.pk == self.pk:
+            return False
+        return other.role != self.Role.ADMIN and not other.is_superuser and other.rank_level < self.rank_level
+
+    def set_game_rank(self, rank: str, when=None) -> bool:
+        """Set the in-game rank and remember when; returns True if it changed."""
+        self.game_rank_updated_at = when or timezone.now()
+        if self.game_rank == rank:
+            return False
+        self.game_rank = rank
+        return True
 
     @property
     def can_submit(self):

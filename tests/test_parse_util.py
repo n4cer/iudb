@@ -39,8 +39,8 @@ def test_parse_int_and_small_decimal():
 
 
 def test_parse_coords_formats():
-    assert parse_coords("2-99-3") == (2, 99, 3)
-    assert parse_coords("[2:99:3]") == (2, 99, 3)
+    assert parse_coords("3-42-3") == (3, 42, 3)
+    assert parse_coords("[3:42:3]") == (3, 42, 3)
     assert parse_coords("Planet 2 : 118 : 10") == (2, 118, 10)
     assert parse_coords("nichts") is None
 

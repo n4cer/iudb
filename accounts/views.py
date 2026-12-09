@@ -1,15 +1,18 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_not_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import InviteForm, MemberEditForm, ProfileForm, RegisterForm
+from .forms import InviteForm, LeaderMemberEditForm, MemberEditForm, ProfileForm, RegisterForm
 from .models import AuditEvent, Invite, User
-from .permissions import admin_required
+from .permissions import admin_required, manager_required
+
+RANK_ORDER = {User.GameRank.HP: 0, User.GameRank.HC: 1, User.GameRank.MEMBER: 2, "": 3}
 
 
 @login_not_required
@@ -49,19 +52,28 @@ def profile(request):
 
 
 def member_list(request):
-    members = User.objects.order_by("-is_active", "username")
-    if not request.user.is_alliance_admin:
-        members = members.filter(is_active=True)
+    members = list(User.objects.all())
+    if not request.user.can_manage_members:
+        members = [m for m in members if m.is_active]
+    members.sort(key=lambda m: (not m.is_active, RANK_ORDER.get(m.game_rank, 3), m.username.lower()))
+    for member in members:
+        member.editable = request.user.can_edit_member(member)
     return render(request, "accounts/member_list.html", {"members": members})
 
 
-@admin_required
+@manager_required
 def member_edit(request, pk):
     member = get_object_or_404(User, pk=pk)
-    form = MemberEditForm(request.POST or None, instance=member, acting_user=request.user)
+    if not request.user.can_edit_member(member):
+        raise PermissionDenied("Diesen Eintrag darfst du nicht bearbeiten.")
+    form_class = MemberEditForm if request.user.is_alliance_admin else LeaderMemberEditForm
+    form = form_class(request.POST or None, instance=member, acting_user=request.user)
     if request.method == "POST" and form.is_valid():
         changed = {field: form.cleaned_data[field] for field in form.changed_data if field != "notes"}
-        form.save()
+        member = form.save(commit=False)
+        if "game_rank" in form.changed_data:
+            member.game_rank_updated_at = timezone.now()
+        member.save()
         if changed:
             AuditEvent.log(request, "member.changed", f"{member.username} geändert", data=changed)
         messages.success(request, f"{member.username} gespeichert.")
@@ -69,9 +81,10 @@ def member_edit(request, pk):
     return render(request, "accounts/member_edit.html", {"form": form, "member": member})
 
 
-@admin_required
+@manager_required
 def invite_list(request):
-    form = InviteForm(request.POST or None)
+    allow_admin = request.user.is_alliance_admin
+    form = InviteForm(request.POST or None, allow_admin=allow_admin)
     new_link = None
     if request.method == "POST" and form.is_valid():
         invite, token = Invite.create(
@@ -82,15 +95,17 @@ def invite_list(request):
         )
         new_link = request.build_absolute_uri(reverse("register", args=[token]))
         AuditEvent.log(request, "invite.created", f"Einladung erstellt: {invite}")
-        form = InviteForm()
+        form = InviteForm(allow_admin=allow_admin)
     invites = Invite.objects.select_related("created_by", "used_by")[:100]
     return render(request, "accounts/invite_list.html", {"form": form, "invites": invites, "new_link": new_link})
 
 
-@admin_required
+@manager_required
 @require_POST
 def invite_revoke(request, pk):
     invite = get_object_or_404(Invite, pk=pk)
+    if invite.role == User.Role.ADMIN and not request.user.is_alliance_admin:
+        raise PermissionDenied("Admin-Einladungen kann nur ein Admin widerrufen.")
     if invite.is_valid:
         invite.revoked = True
         invite.save(update_fields=["revoked"])

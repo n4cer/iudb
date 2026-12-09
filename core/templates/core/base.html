@@ -28,8 +28,8 @@
             <ul dir="rtl">
               <li><a href="{% url 'profile' %}">Profil</a></li>
               <li><a href="{% url 'paste_list' %}">Eingefügte Texte</a></li>
+              {% if user.can_manage_members %}<li><a href="{% url 'invite_list' %}">Einladungen</a></li>{% endif %}
               {% if user.is_alliance_admin %}
-              <li><a href="{% url 'invite_list' %}">Einladungen</a></li>
               <li><a href="{% url 'site_settings' %}">Einstellungen</a></li>
               <li><a href="{% url 'audit_log' %}">Protokoll</a></li>
               <li><a href="{% url 'admin:index' %}">Django-Admin</a></li>

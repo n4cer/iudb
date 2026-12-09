@@ -1,20 +1,24 @@
 {% extends "core/base.html" %}
 {% block title %}Mitglieder · {% endblock %}
 {% block content %}
-<h2>Mitglieder</h2>
-{% if user.is_alliance_admin %}<p><a href="{% url 'invite_list' %}" role="button" class="secondary">Mitglied einladen</a></p>{% endif %}
+<div class="page-head">
+  <h2>Mitglieder</h2>
+  {% if user.can_manage_members %}<nav><a href="{% url 'invite_list' %}" role="button" class="secondary">Mitglied einladen</a></nav>{% endif %}
+</div>
 <table class="compact">
-  <thead><tr><th>Spielname</th><th>Rolle</th><th>Heimatplanet</th><th>Zuletzt da</th>{% if user.is_alliance_admin %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>Spielname</th><th>Rang</th><th>Zugang</th><th>Heimatplanet</th><th>Zuletzt da</th><th></th></tr></thead>
   <tbody>
   {% for member in members %}
     <tr {% if not member.is_active %}class="muted"{% endif %}>
       <td>{{ member.username }}{% if not member.is_active %} (gesperrt){% endif %}</td>
+      <td>{% if member.game_rank %}<span class="badge rank-{{ member.game_rank }}">{{ member.get_game_rank_display }}</span>{% else %}–{% endif %}</td>
       <td>{{ member.get_role_display }}</td>
       <td>{{ member.home_planet|default:"–" }}</td>
       <td>{{ member.last_login|date:"d.m.Y H:i"|default:"nie" }}</td>
-      {% if user.is_alliance_admin %}<td><a href="{% url 'member_edit' member.pk %}">bearbeiten</a></td>{% endif %}
+      <td>{% if member.editable %}<a href="{% url 'member_edit' member.pk %}">bearbeiten</a>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
+<p class="muted"><small>Den Rang übernimmt iudb, wenn Admin, HP oder HC die Mitgliederseite der Allianz einfügen (Allianzen → Übersicht). HP und HC dürfen Mitglieder einladen und verwalten; HP auch HC.</small></p>
 {% endblock %}

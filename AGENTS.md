@@ -60,8 +60,10 @@ When a docstring quotes game text, keep the quote in German, e.g.
 7. **Migrations** are created with `makemigrations` and committed. Once a release is deployed,
    never edit an existing migration; add a new one.
 8. **Security.** No game passwords, no scraping or bots: only manual pasting. Registration by
-   invite only. Check permissions with `accounts/permissions.py` (`admin_required`,
-   `submit_required`); guests are read-only. Log admin-relevant actions with `AuditEvent.log`.
+   invite only. Check permissions with `accounts/permissions.py` (`admin_required` for
+   technical administration, `manager_required` for member management by admins and HP/HC,
+   `submit_required`); guests are read-only. The iudb role (`User.role`) and the in-game rank
+   (`User.game_rank`) are separate on purpose; never derive technical rights from the rank alone. Log admin-relevant actions with `AuditEvent.log`.
 9. **Keep scope small.** New features go into their own Django app or extend an existing one
    through handlers; avoid coupling apps directly.
 

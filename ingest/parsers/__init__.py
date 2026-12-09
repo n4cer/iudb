@@ -10,6 +10,7 @@ MODULES = [
     "ingest.parsers.geo_report",
     "ingest.parsers.research_info",
     "ingest.parsers.research_overview",
+    "ingest.parsers.alliance_members",
     "ingest.parsers.building_info",
 ]
 

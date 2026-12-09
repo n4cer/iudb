@@ -23,11 +23,18 @@ class InviteForm(forms.Form):
     role = forms.ChoiceField(label="Rolle", choices=User.Role.choices, initial=User.Role.MEMBER)
     days = forms.IntegerField(label="Gültig (Tage)", min_value=1, max_value=30, initial=7)
 
+    def __init__(self, *args, allow_admin=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not allow_admin:
+            self.fields["role"].choices = [c for c in User.Role.choices if c[0] != User.Role.ADMIN]
+
 
 class MemberEditForm(forms.ModelForm):
+    """Full edit form for alliance admins."""
+
     class Meta:
         model = User
-        fields = ["role", "is_active", "home_planet", "notes"]
+        fields = ["role", "game_rank", "is_active", "home_planet", "notes"]
         labels = {"is_active": "Konto aktiv"}
 
     def __init__(self, *args, acting_user=None, **kwargs):
@@ -46,4 +53,23 @@ class MemberEditForm(forms.ModelForm):
         return data
 
 
-__all__ = ["RegisterForm", "ProfileForm", "InviteForm", "MemberEditForm", "Invite"]
+class LeaderMemberEditForm(forms.ModelForm):
+    """Edit form for HP/HC: no admin role, only ranks below their own, no admin notes."""
+
+    class Meta:
+        model = User
+        fields = ["role", "game_rank", "is_active", "home_planet"]
+        labels = {"is_active": "Konto aktiv"}
+
+    def __init__(self, *args, acting_user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["role"].choices = [c for c in User.Role.choices if c[0] != User.Role.ADMIN]
+        allowed = [
+            (value, label)
+            for value, label in User.GameRank.choices
+            if User(game_rank=value).rank_level < acting_user.rank_level
+        ]
+        self.fields["game_rank"].choices = [("", "–")] + allowed
+
+
+__all__ = ["RegisterForm", "ProfileForm", "InviteForm", "MemberEditForm", "LeaderMemberEditForm", "Invite"]

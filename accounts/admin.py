@@ -6,11 +6,11 @@ from .models import AuditEvent, Invite, User
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    list_display = ["username", "role", "home_planet", "is_active", "last_login"]
-    list_filter = ["role", "is_active"]
+    list_display = ["username", "role", "game_rank", "home_planet", "is_active", "last_login"]
+    list_filter = ["role", "game_rank", "is_active"]
     fieldsets = [
         (None, {"fields": ["username", "password"]}),
-        ("Allianz", {"fields": ["role", "home_planet", "notes"]}),
+        ("Allianz", {"fields": ["role", "game_rank", "home_planet", "notes"]}),
         ("Status", {"fields": ["is_active", "is_superuser", "last_login", "date_joined"]}),
     ]
     add_fieldsets = [(None, {"classes": ["wide"], "fields": ["username", "role", "password1", "password2"]})]

@@ -8,7 +8,7 @@ class ParsedRecord:
     """One record from a text, e.g. a geo scan or a research item."""
 
     kind: str  # handler key, e.g. "geo_scan" or "tech_item"
-    label: str  # for display, e.g. "Geoscan 2:99:3"
+    label: str  # for display, e.g. "Geoscan 3:42:3"
     data: dict
     warnings: list[str] = field(default_factory=list)
 
