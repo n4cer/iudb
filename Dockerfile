@@ -22,9 +22,11 @@ WORKDIR /app
 COPY --from=build /wheels /wheels
 RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
 COPY . .
+# gunicorn >= 27 puts its control socket in $HOME/.gunicorn; /app itself stays read-only for iudb.
 RUN chmod +x docker/entrypoint.sh \
  && IUDB_SECRET_KEY=nur-fuer-collectstatic python manage.py collectstatic --noinput \
- && chown -R iudb /app/staticfiles
+ && chown -R iudb /app/staticfiles \
+ && install -d -o iudb -m 700 /app/.gunicorn
 USER iudb
 VOLUME ["/data"]
 EXPOSE 8000
