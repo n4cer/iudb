@@ -33,7 +33,8 @@ admins, HP and HC may reserve for others and release any reservation. How long a
 lasts is set under Einstellungen ("Planetenreservierung gilt", default 14 days).
 
 The thresholds of the geo scan rating and the points for a moon and for special properties are
-also set under Einstellungen; see [rating.md](rating.md).
+also set under Einstellungen; see [rating.md](rating.md). `python manage.py rating_stats` shows
+the distribution of the scores to help choose the thresholds.
 
 ## Updates
 

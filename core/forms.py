@@ -10,8 +10,8 @@ class SiteSettingsForm(forms.ModelForm):
             "alliance_name",
             "alliance_tag",
             "game_url",
-            "rating_very_good_min",
-            "rating_medium_min",
+            "rating_very_good_points",
+            "rating_medium_points",
             "rating_moon_points",
             "rating_special_points",
             "scan_fresh_days",
@@ -22,9 +22,9 @@ class SiteSettingsForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        if data.get("rating_medium_min") is not None and data.get("rating_very_good_min") is not None:
-            if data["rating_medium_min"] >= data["rating_very_good_min"]:
-                self.add_error("rating_medium_min", "Muss kleiner als die Schwelle für „sehr gut“ sein.")
+        if data.get("rating_medium_points") is not None and data.get("rating_very_good_points") is not None:
+            if data["rating_medium_points"] >= data["rating_very_good_points"]:
+                self.add_error("rating_medium_points", "Muss kleiner als die Schwelle für „sehr gut“ sein.")
         if data.get("scan_fresh_days") and data.get("scan_old_days"):
             if data["scan_fresh_days"] >= data["scan_old_days"]:
                 self.add_error("scan_fresh_days", "Muss kleiner als „veraltet ab“ sein.")

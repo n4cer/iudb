@@ -31,10 +31,12 @@ class SiteSettings(models.Model):
     alliance_tag = models.CharField("Allianztag", max_length=20, blank=True)
     game_url = models.URLField("Spiel-URL", default="https://iceuniverse.de")
 
-    rating_very_good_min = models.PositiveSmallIntegerField(
-        "Bewertung „sehr gut“ ab Lebensbedingungen (%)", default=140
+    rating_very_good_points = models.PositiveSmallIntegerField(
+        "Bewertung „sehr gut“ ab Punkten",
+        default=250,
+        help_text="Verteilung der Punkte prüfen: manage.py rating_stats",
     )
-    rating_medium_min = models.PositiveSmallIntegerField("Bewertung „mittel“ ab Lebensbedingungen (%)", default=60)
+    rating_medium_points = models.PositiveSmallIntegerField("Bewertung „mittel“ ab Punkten", default=150)
     rating_moon_points = models.SmallIntegerField(
         "Punkte für einen Mond", default=25, help_text="Fließt in die Punktzahl der Geoscans ein."
     )

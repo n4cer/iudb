@@ -34,7 +34,7 @@ def scan_list(request):
     form, planets = _filtered(request)
     page = Paginator(planets, 100).get_page(request.GET.get("page"))
     site = SiteSettings.load()
-    rows = [(planet, rate(planet.latest_geoscan, site), score_info(planet.latest_geoscan, site)) for planet in page]
+    rows = [_rated(planet, planet.latest_geoscan, site) for planet in page]
     context = {
         "form": form,
         "page": page,
@@ -52,7 +52,7 @@ def planet_detail(request, galaxy, system, position):
     scans = planet.geoscans.select_related("submitted_by", "paste").order_by("-reported_at")
     site = SiteSettings.load()
     occupation = getattr(planet, "occupation", None)
-    rows = [(scan, rate(scan, site), score_info(scan, site)) for scan in scans]
+    rows = [_rated(scan, scan, site) for scan in scans]
     context = {
         "planet": planet,
         "scans": rows,
@@ -91,13 +91,14 @@ def scan_csv(request):
     site = SiteSettings.load()
     for planet in planets:
         scan = planet.latest_geoscan
+        points = score_info(scan, site)
         writer.writerow(
             [
                 planet.coords,
                 scan.planet_type,
                 _num(scan.life_conditions),
-                rate(scan, site)[1],
-                _num(score_info(scan, site).value),
+                rate(scan, site, points.value)[1],
+                _num(points.value),
                 scan.ice_amount if scan.ice_amount is not None else "",
                 _num(scan.iron_density),
                 _num(scan.chem_density),
@@ -110,6 +111,12 @@ def scan_csv(request):
             ]
         )
     return response
+
+
+def _rated(obj, scan, site):
+    """(object, tier, score) for a table row."""
+    points = score_info(scan, site)
+    return obj, rate(scan, site, points.value), points
 
 
 def _num(value):

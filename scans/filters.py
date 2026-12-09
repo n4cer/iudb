@@ -103,18 +103,19 @@ class ScanFilterForm(forms.Form):
 
     @staticmethod
     def _filter_rating(queryset, rating, site):
-        """Same rules as ``scans.rating.rate`` on the latest scan."""
+        """Same rules as ``scans.rating.rate`` on the latest scan (needs the ``score`` annotation)."""
         life = "latest_geoscan__life_conditions"
         no_life = Q(**{f"{life}__isnull": True}) | Q(**{life: 0})
         ice = Q(latest_geoscan__planet_type__istartswith=ICE_PREFIX) & no_life
-        if rating == "very-good":
-            return queryset.filter(**{f"{life}__gte": site.rating_very_good_min})
-        if rating == "medium":
-            return queryset.filter(**{f"{life}__gte": site.rating_medium_min})
-        if rating == "weak":
-            return queryset.filter(**{f"{life}__lt": site.rating_medium_min}).exclude(ice)
         if rating == "ice":
             return queryset.filter(ice)
+        queryset = queryset.exclude(ice)
+        if rating == "very-good":
+            return queryset.filter(score__gte=site.rating_very_good_points)
+        if rating == "medium":
+            return queryset.filter(score__gte=site.rating_medium_points)
+        if rating == "weak":
+            return queryset.filter(score__lt=site.rating_medium_points)
         return queryset
 
     @staticmethod

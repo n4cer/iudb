@@ -1,25 +1,12 @@
 # Geo scan rating
 
-Every geo scan gets two values, shown side by side in the scan list, on the planet page and in
-the CSV export. The rules are also explained on the scan list ("So wird bewertet").
-
-## Tier (Bewertung)
-
-Based on the life conditions only:
-
-| Tier | Rule |
-|---|---|
-| sehr gut | life conditions ≥ "Bewertung „sehr gut“ ab" (default 140 %) |
-| mittel | life conditions ≥ "Bewertung „mittel“ ab" (default 60 %) |
-| schwach | below that |
-| Eisquelle | planet type starts with "Eis" and the life conditions are empty or 0 |
-| – | no scan, or no life conditions on a planet that is not an ice planet |
-
-The "Bewertung" filter uses the same rules ("mittel+" includes "sehr gut").
+Every geo scan gets a score (Punkte) and a tier (Bewertung) derived from it. Both are shown in
+the scan list, on the planet page and in the CSV export. The rules are also explained on the
+scan list ("So wird bewertet").
 
 ## Score (Punkte)
 
-A number for comparing planets, modelled on the rating of the old iwdb:
+Modelled on the rating of the old iwdb:
 
 ```
 Punkte = Eisendichte + Chemiedichte + Eisdichte / 2 + Lebensbedingungen / 4
@@ -37,6 +24,36 @@ Punkte = Eisendichte + Chemiedichte + Eisdichte / 2 + Lebensbedingungen / 4
   have no such values, so there is no divisor.
 - The scan list can be sorted by score and filtered with "Punkte ab". The tooltip of a score
   and the planet page show how it is made up.
+
+## Tier (Bewertung)
+
+| Tier | Rule |
+|---|---|
+| Eisquelle | planet type starts with "Eis" and the life conditions are empty or 0, whatever the score |
+| sehr gut | score ≥ "Bewertung „sehr gut“ ab Punkten" (default 250) |
+| mittel | score ≥ "Bewertung „mittel“ ab Punkten" (default 150) |
+| schwach | below that |
+| – | no scan, or a scan without measurements |
+
+The "Bewertung" filter uses the same rules ("mittel+" includes "sehr gut"). Life conditions
+still have their own column and filter ("Lebensbed. ab %").
+
+## Choosing the thresholds
+
+`rating_stats` shows how the scores of the stored scans are distributed (minimum, median,
+percentiles, a histogram) and how many scans each tier gets with the current thresholds:
+
+```bash
+python manage.py rating_stats                 # latest scan per planet
+python manage.py rating_stats --galaxy 3      # one galaxy only
+python manage.py rating_stats --all-scans     # every scan, including older ones
+python manage.py rating_stats --step 50       # wider histogram steps
+```
+
+With Docker, prefix it with `docker compose exec web`. Ice sources are counted separately and
+are not part of the distribution.
+
+## Implementation note
 
 The score is computed twice: in Python for display (`score_parts`) and as a database
 expression for sorting and filtering (`score_expression`). Both must stay in step; a test

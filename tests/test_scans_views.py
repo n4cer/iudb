@@ -1,4 +1,7 @@
+from io import StringIO
+
 import pytest
+from django.core.management import call_command
 from django.urls import reverse
 
 from core.models import SiteSettings
@@ -17,13 +20,17 @@ def scans(member):
     submit(fixture_text("synthetic_geo_report_inline.txt"), member)
 
 
-def test_rating_thresholds(scans):
+def test_rating_tiers_follow_score(scans):
     site = SiteSettings.load()
+    assert (site.rating_very_good_points, site.rating_medium_points) == (250, 150)
     ratings = {p.coords: rate(p.latest_geoscan, site)[0] for p in Planet.objects.all()}
-    assert ratings == {"2:99:7": "medium", "2:99:1": "medium", "2:101:4": "ice", "2:100:3": "medium"}
-    site.rating_very_good_min = 125
+    # scores: 2:99:7 258.5, 2:100:3 262.5, 2:99:1 210.5; 2:101:4 is an ice planet without life
+    assert ratings == {"2:99:7": "very-good", "2:100:3": "very-good", "2:99:1": "medium", "2:101:4": "ice"}
+    site.rating_very_good_points = 260
+    site.rating_medium_points = 220
     site.save()
-    assert rate(Planet.objects.get(system=99, position=7).latest_geoscan)[0] == "very-good"
+    ratings = {p.coords: rate(p.latest_geoscan)[0] for p in Planet.objects.all()}
+    assert ratings == {"2:99:7": "medium", "2:100:3": "very-good", "2:99:1": "weak", "2:101:4": "ice"}
 
 
 def test_scan_list_filters_and_sorting(member_client, scans):
@@ -48,7 +55,7 @@ def test_planet_detail_and_csv(member_client, scans):
     assert response.status_code == 200
     csv = member_client.get(reverse("scan_csv")).content.decode("utf-8-sig")
     assert csv.splitlines()[0].startswith("Koordinaten;Planetentyp")
-    assert "2:99:7;Steinplanet;130;mittel;258,5;500000;94;112;40;0,89;nein" in csv
+    assert "2:99:7;Steinplanet;130;sehr gut;258,5;500000;94;112;40;0,89;nein" in csv
 
 
 def test_filter_by_special_property(member_client, member):
@@ -111,6 +118,9 @@ def test_scan_list_sort_and_filter_by_score(member_client, real_scans):
 
 def test_rating_filter_follows_rate(member_client, scans, real_scans):
     site = SiteSettings.load()
+    site.rating_very_good_points = 260  # so that every tier occurs
+    site.rating_medium_points = 200
+    site.save()
     for key in ("very-good", "medium", "weak", "ice"):
         body = member_client.get(reverse("scan_list"), {"rating": key}).content.decode()
         for planet in Planet.objects.all():
@@ -124,3 +134,20 @@ def test_planet_detail_shows_breakdown(member_client, real_scans):
     body = member_client.get(reverse("planet_detail", args=[3, 42, 5])).content.decode()
     assert "Punkte (aktueller Scan)" in body
     assert "Gold: 30,0" in body
+
+
+def test_rating_stats_command(real_scans, scans):
+    out = StringIO()
+    call_command("rating_stats", stdout=out)
+    text = out.getvalue()
+    assert "6 mit Punkten, 1 Eisquellen, 0 ohne Messwerte" in text
+    # 167.45, 180.25, 210.5, 258.5, 262.5, 292.25
+    assert "Minimum 167 · Median 234 · Mittelwert 229 · Maximum 292" in text
+    assert "sehr gut      3  (50%)" in text
+    assert "mittel        3  (50%)" in text
+    assert "schwach       0  (0%)" in text
+    out = StringIO()
+    call_command("rating_stats", "--galaxy", "3", "--step", "50", stdout=out)
+    text = out.getvalue()
+    assert "3 mit Punkten" in text and "Galaxie 3" in text
+    assert "150–199" in text

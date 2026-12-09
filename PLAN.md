@@ -50,14 +50,16 @@ then write the rules down (in `docs/` and as help text on the scan pages).
 
 Done (2026-12-09), described in [docs/rating.md](docs/rating.md):
 
-- The tier ("sehr gut" / "mittel" / "schwach" / "Eisquelle") stays as it was, based on life
-  conditions only.
 - New score ("Punkte") modelled on the iwdb (see below): densities + life conditions / 4 + moon +
   special properties. Moon and special points are site settings. Sortable, filterable
   ("Punkte ab"), in the CSV export, with a breakdown on the planet page and in the tooltip.
-- The tier filter now follows `rate()`: "Eisquelle" uses the scan's planet type and requires
-  empty or 0 life conditions; new filter "schwach".
+- The tier ("sehr gut" / "mittel" / "schwach") is derived from the score with point thresholds
+  (defaults 250 / 150, site settings) instead of life conditions; at first it was based on life
+  conditions only, which contradicted the score (e.g. 292 points but "schwach").
+  "Eisquelle" stays a separate mark for ice planets without life conditions.
+- The tier filter follows `rate()`; new filter "schwach".
 - Explanation box "So wird bewertet" on the scan list.
+- `manage.py rating_stats` shows the score distribution to choose the thresholds.
 
 Still open:
 
@@ -68,7 +70,8 @@ Still open:
   exist in the game, and what do they do?
 - Gravity and the natural ice amount (`ice_amount`) do not count yet. Does high gravity cost
   something (e.g. higher costs), and should ice planets be rated by `ice_amount`?
-- Are 140 % and 60 % the right tier thresholds? (The iwdb coloured by 75 % and 95 %.)
+- Are 250 / 150 points the right tier thresholds? Check with `rating_stats` once there are
+  enough real scans (the test data ranges from 167 to 292).
 - Does one score fit all uses, or are separate ratings needed (settlement vs. resources)?
 
 Reference: rating of the old iwdb (`rating()` in `includes/function.php`, identical in the

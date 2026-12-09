@@ -1,9 +1,5 @@
 """Rating of geo scans.
 
-Two parts, shown side by side:
-
-- **Tier** (``rate``): "sehr gut", "mittel", "schwach" or "Eisquelle", from the life
-  conditions only. Thresholds are site settings.
 - **Score** (``score_parts``/``score_info``): a number for comparing planets, modelled on the
   rating of the old iwdb::
 
@@ -12,6 +8,8 @@ Two parts, shown side by side:
 
   Moon and special points are site settings, because their value in the game is still
   unclear. The iwdb divisor for cost/duration modifiers is left out: game reports have none.
+- **Tier** (``rate``): "sehr gut", "mittel" or "schwach" by score thresholds (site settings).
+  An ice planet without life conditions is marked "Eisquelle" instead, whatever its score.
 
 ``score_expression`` computes the same score in the database (for sorting and filtering on
 all supported databases). Keep it in step with ``score_parts``.
@@ -37,19 +35,28 @@ WEIGHTS = [
 ]
 
 
-def rate(scan, settings_obj: SiteSettings | None = None):
-    """Tier of a geo scan as (key, label). Thresholds are configurable."""
+def is_ice_source(scan) -> bool:
+    return not scan.life_conditions and (scan.planet_type or "").strip().lower().startswith(ICE_PREFIX)
+
+
+def rate(scan, settings_obj: SiteSettings | None = None, points: float | None = None):
+    """Tier of a geo scan as (key, label). ``points`` saves computing the score again."""
     if scan is None:
         return ("none", "–")
-    settings_obj = settings_obj or SiteSettings.load()
-    life = scan.life_conditions
-    if not life and (scan.planet_type or "").strip().lower().startswith(ICE_PREFIX):
+    if is_ice_source(scan):
         return ("ice", "Eisquelle")
-    if life is None:
+    settings_obj = settings_obj or SiteSettings.load()
+    if points is None:
+        points = score_info(scan, settings_obj).value
+    if points is None:
         return ("none", "–")
-    if life >= settings_obj.rating_very_good_min:
+    return tier_for_points(points, settings_obj)
+
+
+def tier_for_points(points: float, settings_obj: SiteSettings):
+    if points >= settings_obj.rating_very_good_points:
         return ("very-good", "sehr gut")
-    if life >= settings_obj.rating_medium_min:
+    if points >= settings_obj.rating_medium_points:
         return ("medium", "mittel")
     return ("weak", "schwach")
 
