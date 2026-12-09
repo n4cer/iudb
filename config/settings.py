@@ -176,7 +176,7 @@ if env_bool("IUDB_HTTPS", False):
     SECURE_SSL_REDIRECT = env_bool("IUDB_SSL_REDIRECT", True)
     SECURE_HSTS_SECONDS = int(env("IUDB_HSTS_SECONDS", "2592000"))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
-    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$", r"^metrics$"]
 
 # HSTS for subdomains and preload deliberately off: iudb usually runs on a subdomain of a
 # private domain whose other subdomains we do not know.
@@ -205,6 +205,10 @@ STORAGES = {
 # Maximum size of a pasted text (characters). Game pages are rarely larger than 200 kB.
 IUDB_MAX_PASTE_CHARS = int(env("IUDB_MAX_PASTE_CHARS", "500000"))
 DATA_UPLOAD_MAX_MEMORY_SIZE = IUDB_MAX_PASTE_CHARS * 4 + 65536
+
+# Prometheus metrics at /metrics: off unless a token is set. The scraper sends it as
+# "Authorization: Bearer <token>". See docs/operations.md, "Monitoring".
+IUDB_METRICS_TOKEN = env("IUDB_METRICS_TOKEN", "")
 
 LOGGING = {
     "version": 1,

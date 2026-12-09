@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import secrets
 from datetime import timedelta
 
@@ -6,7 +7,10 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
 
+from core.logfmt import logfmt
 from core.net import client_ip
+
+audit_log = logging.getLogger("iudb.audit")
 
 
 class User(AbstractUser):
@@ -168,10 +172,22 @@ class AuditEvent(models.Model):
         if user is None and request is not None and request.user.is_authenticated:
             user = request.user
         safe_data = {k: str(v) for k, v in (data or {}).items()}
-        return cls.objects.create(
+        event = cls.objects.create(
             user=user,
             action=action,
             message=message[:250],
             ip_address=client_ip(request) if request is not None else "",
             data=safe_data,
         )
+        log_audit(action, user=user.username if user else "", ip=event.ip_address, msg=event.message)
+        return event
+
+
+def log_audit(action, *, user="", ip="", msg=""):
+    """Write one logfmt line per security-relevant event for log collectors.
+
+    Format: ``iudb-audit action=account.login user=Name ip=203.0.113.5 msg="..."``. ``action``
+    comes from code constants; user names and messages are quoted and escaped, so they cannot
+    add fields or lines.
+    """
+    audit_log.info(logfmt("iudb-audit", action=action, user=user, ip=ip, msg=msg))

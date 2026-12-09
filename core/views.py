@@ -1,7 +1,11 @@
+import hmac
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
 
 from accounts.models import AuditEvent
 from accounts.permissions import admin_required
@@ -10,6 +14,7 @@ from scans.models import GeoScan, Planet
 from techtree.models import TechItem
 
 from .forms import SiteSettingsForm
+from .metrics import render_metrics
 from .models import SiteSettings
 
 
@@ -39,3 +44,20 @@ def site_settings(request):
 @login_not_required
 def healthz(request):
     return HttpResponse("ok", content_type="text/plain")
+
+
+@login_not_required
+@never_cache
+def metrics(request):
+    """Prometheus metrics. Off unless IUDB_METRICS_TOKEN is set; then a bearer token is required.
+
+    Answers 404 both when disabled and for a wrong token, so the endpoint does not reveal itself.
+    """
+    token = settings.IUDB_METRICS_TOKEN
+    if not token:
+        raise Http404
+    header = request.headers.get("Authorization", "")
+    scheme, _, given = header.partition(" ")
+    if scheme.lower() != "bearer" or not hmac.compare_digest(given.strip().encode(), token.encode()):
+        raise Http404
+    return HttpResponse(render_metrics(), content_type="text/plain; version=0.0.4; charset=utf-8")
