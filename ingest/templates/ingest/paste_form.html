@@ -13,6 +13,7 @@
   <ul>
     {% for parser in parsers %}<li>{{ parser.label }}</li>{% endfor %}
   </ul>
+  <p class="muted"><small>JSON aus der Spiel-API (inoffiziell, Nutzung nicht bestätigt): Im Spiel die Entwicklertools öffnen (F12), Reiter „Netzwerk“, die Anfrage <code>research</code>, <code>buildings?planetId=…</code> oder <code>overview</code> (Rangliste) wählen, unter „Antwort“ den Inhalt kopieren und hier einfügen. iudb ruft die API nie selbst auf; bitte keine Cookies oder Zugangsdaten einfügen.</small></p>
   <p class="muted"><small>Nicht erkannte Texte werden trotzdem gespeichert. Ein Admin kann sie auswerten, sobald der Parser angepasst ist.</small></p>
 </details>
 {% endblock %}

@@ -89,6 +89,29 @@ planetarer Ring −50. The number was coloured by life conditions only: red < 75
 75–95 %, green ≥ 95 %. IceUniverse reports have no cost or duration modifiers, so iudb has no
 divisor.
 
+### Import JSON from the game API
+
+- **Status:** in progress (parsers for research, buildings and ranking done, 2026-12-10)
+- **Source:** user, 2026-12-10, based on observations of the game front end
+- **Area:** `ingest/parsers/api_json.py`, `techtree` (`TechItem.game_id`)
+
+Members paste JSON responses of `api.iceuniverse.de` (`/research`, `/buildings?planetId=…`,
+`/ranking/overview`) copied from the browser's developer tools. iudb never calls the API and
+accepts no cookies. See `docs/parser.md`.
+
+Open:
+
+- **Permission:** whether using the API is allowed is not confirmed. Ask the operator. If it is
+  not allowed, remove the parsers (stored pastes stay and are shown as unrecognized after
+  `reparse`).
+- The level of detail may change at any time (alpha); the parsers are tolerant, but expect to
+  bump their versions.
+- Not yet: file upload instead of pasting, `/planet`, `/planets`, `/shipyard`, `/galaxies`.
+- A per-entry diff against the previous import is covered by `TechItemRevision`; a summary view
+  "what changed in the last import" could help with alpha balancing.
+- Text pastes of a name that exists as research and building ("Biosphären") now go to the item
+  of the matching kind, but an older database may already have mixed them into one item.
+
 ## Done
 
 ### Docker test commands in AGENTS.md do not work

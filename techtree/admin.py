@@ -19,7 +19,7 @@ class RequirementInline(admin.TabularInline):
 class TechItemAdmin(admin.ModelAdmin):
     list_display = ["name", "kind", "category", "fp", "is_placeholder", "last_confirmed"]
     list_filter = ["kind", "is_placeholder", "category"]
-    search_fields = ["name"]
+    search_fields = ["name", "game_id"]
     prepopulated_fields = {"slug": ["name"]}
     inlines = [CostInline, RequirementInline]
 

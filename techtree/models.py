@@ -58,6 +58,13 @@ class TechItem(models.Model):
 
     name = models.CharField(max_length=150)
     slug = models.SlugField(max_length=120, unique=True)
+    game_id = models.CharField(
+        "Spiel-ID",
+        max_length=120,
+        blank=True,
+        db_index=True,
+        help_text="Interner Schlüssel des Spiels aus einem API-Import, z. B. kolonie_felsige_planeten.",
+    )
     kind = models.CharField("Art", max_length=10, choices=Kind.choices, default=Kind.RESEARCH, db_index=True)
     category = models.CharField("Kategorie", max_length=100, blank=True, db_index=True)
     description = models.TextField("Beschreibung", blank=True)
@@ -87,15 +94,69 @@ class TechItem(models.Model):
     def get_absolute_url(self):
         return reverse("tech_detail", args=[self.slug])
 
+    @staticmethod
+    def slug_candidates(name: str, kind: str | None = None) -> list[str]:
+        """Slugs an item may have. The game uses some names for a research and a building
+        ("Biosphären"); the second one gets the kind as suffix."""
+        base = make_slug(name)
+        return [base, f"{base[:110]}-{kind}"] if kind else [base]
+
     @classmethod
-    def get_or_placeholder(cls, name: str, kind: str | None = None) -> "TechItem":
-        slug = make_slug(name)
-        item = cls.objects.filter(slug=slug).first()
+    def free_slug(cls, name: str, kind: str | None = None) -> str:
+        candidates = cls.slug_candidates(name, kind)
+        for slug in candidates:
+            if not cls.objects.filter(slug=slug).exists():
+                return slug
+        number = 2
+        while cls.objects.filter(slug=f"{candidates[-1][:110]}-{number}").exists():
+            number += 1
+        return f"{candidates[-1][:110]}-{number}"
+
+    @classmethod
+    def find(cls, name: str, kind: str | None = None, game_id: str = "") -> "TechItem | None":
+        """Existing item by game id (if given), otherwise by name.
+
+        An item of another kind only matches if it is a placeholder without game id: its kind
+        was a guess (e.g. an unlock without group). A matching name of the same kind wins over a
+        differing game id: the game uses aliases ("beste_pornoseiten" in the research list,
+        "wo_finde_ich_die_besten_pornoseiten" in the unlocks of a building).
+        """
+        if game_id:
+            by_id = cls.objects.filter(game_id=game_id)
+            if kind:
+                by_id = by_id.filter(kind=kind)
+            item = by_id.order_by("pk").first()
+            if item is not None:
+                return item
+        for slug in cls.slug_candidates(name, kind):
+            item = cls.objects.filter(slug=slug).first()
+            if item is None:
+                continue
+            if kind and item.kind != kind and (not item.is_placeholder or item.game_id):
+                continue
+            return item
+        return None
+
+    @classmethod
+    def get_or_placeholder(cls, name: str, kind: str | None = None, game_id: str = "") -> "TechItem":
+        item = cls.find(name, kind, game_id)
         if item is None:
-            item = cls.objects.create(name=name[:150], slug=slug, kind=kind or cls.Kind.RESEARCH, is_placeholder=True)
-        elif item.is_placeholder and kind and item.kind != kind:
+            return cls.objects.create(
+                name=name[:150],
+                slug=cls.free_slug(name, kind),
+                kind=kind or cls.Kind.RESEARCH,
+                game_id=game_id,
+                is_placeholder=True,
+            )
+        changed = []
+        if item.is_placeholder and kind and item.kind != kind:
             item.kind = kind  # e.g. first seen as an unlock without kind, now known as a building
-            item.save(update_fields=["kind"])
+            changed.append("kind")
+        if game_id and not item.game_id:
+            item.game_id = game_id
+            changed.append("game_id")
+        if changed:
+            item.save(update_fields=changed)
         return item
 
 

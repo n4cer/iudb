@@ -25,6 +25,9 @@ A parser recognizes a specific game page in pasted text and turns it into record
 | `galaxy_system` | `ingest/parsers/galaxy.py` | Galaxie → one solar system ("Sonnensystem g-s", planet table or "✦ Sternentor") | verified with real copies from 2026-12-09 |
 | `highscore` | `ingest/parsers/highscore.py` | Rangliste, players or alliances (tab-separated table starting with "Rang") | verified with real copies from 2026-12-09 |
 | `diplomacy` | `ingest/parsers/diplomacy.py` | Allianzen → Diplomatie ("Bestehende Beziehungen") | verified with a real copy from 2026-12-09 |
+| `api_research` | `ingest/parsers/api_json.py` | JSON of the game API `/research` (object with a `research` list) | **unofficial**, verified with a real response from 2026-12-10 |
+| `api_buildings` | `ingest/parsers/api_json.py` | JSON of the game API `/buildings?planetId=…` (object with a `buildings` list) | **unofficial**, verified with a real response from 2026-12-10 |
+| `api_ranking` | `ingest/parsers/api_json.py` | JSON of the game API `/ranking/overview` (`playerRankings`, `allianceRankings`) | **unofficial**, verified with a real response from 2026-12-10 |
 
 What to copy (in-game menu names are German):
 
@@ -76,6 +79,42 @@ parsed later).
 
 Research requirements name buildings only by their internal name (e.g. `universitaet`). They are
 mapped to the building "Universität" via the slug as soon as its page is pasted.
+
+## JSON from the game API (unofficial)
+
+The game front end loads its data as JSON from `api.iceuniverse.de`. The API is undocumented,
+and whether players may use it is **not confirmed** (as of 2026-12-10). iudb therefore never
+calls it and never accepts cookies or tokens: a member copies a response from the browser's
+developer tools (F12 → Netzwerk → request → Antwort) and pastes it like any page. Supported:
+
+- **`/research`:** all research with category, EVO, FP and resource costs, effects,
+  requirements and unlocks. `status: completed` marks the research as owned for the submitter.
+  `firstResearcher` (other players) is dropped.
+- **`/buildings?planetId=…`:** all buildings with base costs (`costs`, falling back to
+  `costDetails.baseCosts` and `kosten`), build time, workers, points, build limit, production
+  and upkeep, level table (`levels`, increase per level), requirements and unlocks. Requirements
+  the tech tree cannot model (`gebaeude_gruppe`, `weitere_komplexe_voraussetzungen`) and the
+  developers' source notes are stored as notes. `effectiveCosts` and other planet values are
+  ignored; `globalCount` > 0 marks the building as owned for the submitter. The API has no
+  building categories; those from the pasted buildings page are kept.
+- **`/ranking/overview`:** player rankings for total, buildings and research, and the alliance
+  total ranking. Points are rounded to whole numbers. `isCurrentPlayer` marks the own row.
+
+Items reference each other by **game id** (`kolonie_felsige_planeten`), which often differs from
+the name. `TechItem.game_id` stores it. Ids resolved within the same response get their display
+name; others become a placeholder named after the id (`kolonie felsige planeten`), which is
+renamed or merged into the named item once the research or buildings JSON arrives. The game
+uses some ids as aliases (`beste_pornoseiten` vs. `wo_finde_ich_die_besten_pornoseiten`); a
+matching name of the same kind wins. Some names exist as research and as building
+("Biosphären"); the second item gets the kind as slug suffix (`biosphaeren-building`).
+
+Items last updated from the API carry `attributes.api_import`, and the detail page says the
+values are unofficial. A later pasted page clears the mark. Every paste result carries a German
+warning that the values are unconfirmed.
+
+Order does not matter, but research first gives nicer intermediate names. The buildings
+response is about 340 KB and fits the default `IUDB_MAX_PASTE_CHARS` (500,000); raise it if the
+catalogue grows. A paste of the research and buildings JSON takes a few seconds (about 400 items).
 
 ## When the game changes a format
 

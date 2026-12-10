@@ -12,3 +12,8 @@ To add a real copy:
    and replace your own coordinates. Then move it here with a descriptive name, e.g.
    `geo_report_2026-12-10.txt`.
 4. Add the expected values to the matching test.
+
+JSON responses of the game API (`api_*.json`) are stored compact as received. Anonymize
+`username` and alliance `name`/`tag` in rankings and `firstResearcher.username` in research the
+same way (`Spieler001` by total rank, `ALA`/`Allianz A` by alliance rank). The buildings response
+contains no player names or coordinates.

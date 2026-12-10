@@ -13,6 +13,12 @@
   {% if user.can_submit %}<div class="actions">{% include "techtree/_owned_button.html" %}</div>{% endif %}
 </header>
 
+{% if item.attributes.api_import %}
+  <article class="flash flash-warning">Zuletzt aus einem inoffiziellen API-Import übernommen. Die Werte stammen aus dem JSON des Spiels, sind nicht offiziell bestätigt und können sich jederzeit ändern.</article>
+{% endif %}
+{% if item.attributes.temporarily_disabled %}
+  <article class="flash flash-warning">Im Spiel vorübergehend gesperrt{% if item.attributes.temporarily_disabled != "ja" %}: {{ item.attributes.temporarily_disabled }}{% endif %}</article>
+{% endif %}
 {% if item.is_placeholder %}
   <article class="flash flash-warning">Nur als Voraussetzung bzw. Freischaltung einer anderen Seite bekannt. Bitte die Infoseite dazu einfügen.</article>
 {% endif %}
@@ -47,6 +53,12 @@
   </section>
   <section>
     {% if item.effects %}<h4>Wirkung</h4><ul>{% for e in item.effects %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    {% if item.attributes.colony_types or item.attributes.planet_features %}<h4>Bauort</h4><ul>
+      {% if item.attributes.colony_types %}<li>Kolonietyp: {{ item.attributes.colony_types }}</li>{% endif %}
+      {% if item.attributes.planet_features %}<li>Planeteigenschaft: {{ item.attributes.planet_features }}</li>{% endif %}
+    </ul>{% endif %}
+    {% if item.attributes.destroyable_by %}<p class="muted"><small>Zerstörbar durch: {{ item.attributes.destroyable_by|join:", " }}</small></p>{% endif %}
+    {% if item.attributes.notes %}<h4>Hinweise aus dem Spiel</h4><ul>{% for note in item.attributes.notes %}<li><small>{{ note }}</small></li>{% endfor %}</ul>{% endif %}
     {% if item.attributes.first_researched %}<p class="muted"><small>Zuerst erforscht von {{ item.attributes.first_researched }}</small></p>{% endif %}
     {% if item.attributes.levels %}
     <h4>Ausbaustufen</h4>

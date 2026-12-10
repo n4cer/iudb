@@ -1,8 +1,9 @@
+from django.db.models import Q
 from django.utils import timezone
 
 from ingest.handlers import Outcome, handles
 
-from .models import Cost, OwnedTech, Requirement, Resource, TechItem, TechItemRevision, make_slug
+from .models import Cost, OwnedTech, Requirement, Resource, TechItem, TechItemRevision
 
 
 def _sync_owned(user, item, owned: bool | None, paste) -> None:
@@ -49,13 +50,13 @@ def _replace_statements(item: TechItem, data: dict) -> None:
             dropped.update((item_id, requires_id))
         statements.delete()
     for entry in data.get("requires", []):
-        required = TechItem.get_or_placeholder(entry["name"], entry.get("kind"))
+        required = TechItem.get_or_placeholder(entry["name"], entry.get("kind"), entry.get("game_id", ""))
         if required.pk != item.pk:
             Requirement.objects.get_or_create(
                 item=item, requires=required, origin=item, defaults={"min_level": entry.get("level")}
             )
     for entry in data.get("enables", []):
-        enabled = TechItem.get_or_placeholder(entry["name"], entry.get("kind"))
+        enabled = TechItem.get_or_placeholder(entry["name"], entry.get("kind"), entry.get("game_id", ""))
         if enabled.pk != item.pk:
             Requirement.objects.get_or_create(item=enabled, requires=item, origin=item)
     _delete_orphan_placeholders(dropped - {item.pk})
@@ -77,21 +78,60 @@ def _snapshot(item: TechItem) -> dict:
         **{
             f"attr_{key}": value
             for key, value in sorted(item.attributes.items())
-            if not isinstance(value, (list, dict))
+            if not isinstance(value, (list, dict)) and key != "api_import"
         },
     }
+
+
+def _merge_placeholder(source: TechItem, target: TechItem) -> None:
+    """Move everything that refers to the placeholder ``source`` to ``target`` and delete it."""
+    for statement in Requirement.objects.filter(Q(item=source) | Q(requires=source) | Q(origin=source)):
+        ends = {
+            name: target if getattr(statement, f"{name}_id") == source.pk else getattr(statement, name)
+            for name in ("item", "requires", "origin")
+        }
+        if ends["item"].pk != ends["requires"].pk:
+            Requirement.objects.get_or_create(**ends, defaults={"min_level": statement.min_level})
+        statement.delete()
+    for mark in OwnedTech.objects.filter(item=source):
+        OwnedTech.objects.get_or_create(user=mark.user, item=target)
+        mark.delete()
+    source.delete()
+
+
+def _locate(name: str, kind: str | None, game_id: str) -> TechItem | None:
+    """Find the stored item for a page.
+
+    An API import may first create a placeholder named after the game id (only the id was
+    known) while a pasted page already created the item under its display name. Once the
+    display name is known, the placeholder is merged into the named item.
+    """
+    item = TechItem.find(name, kind, game_id)
+    if game_id and item is not None and item.game_id == game_id and item.is_placeholder:
+        named = TechItem.find(name, kind)
+        if named is not None and named.pk != item.pk and not named.game_id:
+            _merge_placeholder(item, named)
+            return named
+    return item
 
 
 @handles("tech_item")
 def save_tech_item(record, paste):
     data = record.data
     name = data["name"].strip()
-    item = TechItem.objects.filter(slug=make_slug(name)).first()
+    kind = data.get("kind") or None
+    game_id = data.get("game_id", "")
+    item = _locate(name, kind, game_id)
     created = item is None
     if created:
-        item = TechItem(name=name[:150], slug=make_slug(name))
+        item = TechItem(name=name[:150], slug=TechItem.free_slug(name, kind))
     before = {} if created or item.is_placeholder else _snapshot(item)
 
+    if item.is_placeholder and not created and item.slug not in TechItem.slug_candidates(name, kind):
+        # placeholder named after the game id or an internal name ("universitaet")
+        item.slug = TechItem.free_slug(name, kind)
+    if game_id:
+        item.game_id = game_id
     item.name = name[:150]  # display name replaces e.g. the internal placeholder name "universitaet"
     item.kind = data.get("kind") or item.kind
     item.category = data.get("category") or item.category
@@ -104,6 +144,10 @@ def save_tech_item(record, paste):
         item.duration = data.get("duration") or item.duration
     item.effects = data.get("effects") or item.effects
     item.attributes = {**item.attributes, **(data.get("attributes") or {})}
+    if data.get("source") == "api":
+        item.attributes["api_import"] = True  # unofficial interface, shown on the detail page
+    else:
+        item.attributes.pop("api_import", None)
     if data.get("costs") and not skip_costs:
         if tentative:
             item.attributes["costs_observed"] = True
@@ -143,7 +187,7 @@ def save_tech_item(record, paste):
 def save_research_overview(record, paste):
     created = categorized = done = 0
     for entry in record.data["items"]:
-        item = TechItem.objects.filter(slug=make_slug(entry["name"])).first()
+        item = TechItem.find(entry["name"], TechItem.Kind.RESEARCH)
         if item is None:
             item = TechItem.get_or_placeholder(entry["name"], TechItem.Kind.RESEARCH)
             created += 1

@@ -15,6 +15,7 @@ MODULES = [
     "ingest.parsers.galaxy",
     "ingest.parsers.highscore",
     "ingest.parsers.diplomacy",
+    "ingest.parsers.api_json",
 ]
 
 
