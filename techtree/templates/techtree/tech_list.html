@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h2>Techtree</h2>
-  <nav><a href="{% url 'tech_graph' %}">Karte</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+  <nav><a href="{% url 'tech_graph' %}{% if request.GET.evo %}?evo={{ request.GET.evo|urlencode }}{% endif %}">Karte</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
 </div>
 
 {% if known_count %}
@@ -28,6 +28,13 @@
     <select name="category" onchange="this.form.submit()">
       <option value="">alle</option>
       {% for c in categories %}<option {% if request.GET.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>EVO
+    <select name="evo" onchange="this.form.submit()">
+      <option value="">alle</option>
+      {% for e in evos %}<option value="{{ e }}" {% if request.GET.evo == e|stringformat:"s" %}selected{% endif %}>EVO {{ e }}</option>{% endfor %}
+      <option value="{{ no_evo }}" {% if request.GET.evo == no_evo %}selected{% endif %}>ohne EVO</option>
     </select>
   </label>
   <label>Status

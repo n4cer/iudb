@@ -14,6 +14,32 @@ from .models import Cost, OwnedTech, Requirement, TechItem
 KIND_ORDER = {value: index for index, value in enumerate(TechItem.Kind.values)}
 
 
+NO_EVO = "ohne"
+
+
+def evo_of(item):
+    """The item's EVO from ``attributes``, or None (buildings usually have none)."""
+    return (item.attributes or {}).get("evo")
+
+
+def evo_choices() -> list:
+    """All EVO values present in the tech tree, sorted.
+
+    Filtered in Python instead of a JSONField lookup so all three databases behave alike.
+    """
+    values = {(attributes or {}).get("evo") for attributes in TechItem.objects.values_list("attributes", flat=True)}
+    return sorted(v for v in values if isinstance(v, (int, float)))
+
+
+def filter_evo(items, evo: str):
+    """Keep items of one EVO (``evo`` as in the GET parameter); ``NO_EVO`` keeps those without one."""
+    if not evo:
+        return items
+    if evo == NO_EVO:
+        return [item for item in items if evo_of(item) is None]
+    return [item for item in items if str(evo_of(item)) == evo]
+
+
 def owned_ids(user) -> set[int]:
     return set(OwnedTech.objects.filter(user=user).values_list("item_id", flat=True))
 
@@ -68,6 +94,7 @@ def tech_list(request):
     items = items.order_by("kind", "category", "name").prefetch_related(
         Prefetch("costs", queryset=Cost.objects.select_related("resource"))
     )
+    items = filter_evo(items, request.GET.get("evo", ""))
     categories = (
         TechItem.objects.exclude(category="").order_by("category").values_list("category", flat=True).distinct()
     )
@@ -79,6 +106,8 @@ def tech_list(request):
             "groups": group_items(items, owned),
             "kinds": TechItem.Kind.choices,
             "categories": categories,
+            "evos": evo_choices(),
+            "no_evo": NO_EVO,
             "owned": owned,
             "known_count": known,
             "owned_count": len(owned),
@@ -127,7 +156,11 @@ def tech_graph(request):
     focus = None
     if request.GET.get("focus"):
         focus = get_object_or_404(TechItem, slug=request.GET["focus"])
-    return render(request, "techtree/tech_graph.html", {"focus": focus})
+    return render(
+        request,
+        "techtree/tech_graph.html",
+        {"focus": focus, "evos": evo_choices(), "no_evo": NO_EVO, "evo": request.GET.get("evo", "")},
+    )
 
 
 def tech_graph_json(request):

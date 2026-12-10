@@ -1,8 +1,8 @@
 """Small texts in the real page format (as of 2026-12-09) for tech tree tests."""
 
 
-def research_text(name, fp, category="Testgebiet", research=(), buildings=(), enables=()):
-    lines = [name, f"{category} · EVO 1", "📖 Beschreibung", "Beschreibung folgt.", "", "🔬 Forschungskosten"]
+def research_text(name, fp, category="Testgebiet", research=(), buildings=(), enables=(), evo=1):
+    lines = [name, f"{category} · EVO {evo}", "📖 Beschreibung", "Beschreibung folgt.", "", "🔬 Forschungskosten"]
     lines.append(f"forschungspunkte: {fp}")
     lines += ["", "🔒 Voraussetzungen"]
     if research:

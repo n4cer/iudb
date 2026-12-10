@@ -128,3 +128,22 @@ def test_list_groups_and_owned_marks(member_client, member, tree):
     data = member_client.get(reverse("tech_graph_json"), {"focus": porno.slug}).json()
     owned_labels = {n["label"] for n in data["nodes"] if n["owned"]}
     assert owned_labels == {PORNO}
+
+
+def test_list_and_map_filter_by_evo(member_client, member, tree):
+    submit(research_text("Raumfahrt", "20.000", research=("Internet",), evo=2), member)
+
+    def names(params):
+        groups = member_client.get(reverse("tech_list"), params).context["groups"]
+        return {i.name for g in groups for c in g["categories"] for i in c["items"]}
+
+    response = member_client.get(reverse("tech_list"))
+    assert response.context["evos"] == [1, 2]
+    assert names({"evo": "2"}) == {"Raumfahrt"}
+    evo1 = names({"evo": "1"})
+    assert {PORNO, "Internet"} <= evo1 and "Raumfahrt" not in evo1 and "Universität" not in evo1
+    assert "Universität" in names({"evo": "ohne"})
+    assert "Raumfahrt" not in names({"evo": "ohne"})
+
+    graph = member_client.get(reverse("tech_graph"), {"evo": "2"}).content.decode()
+    assert '<option value="2" selected>' in graph

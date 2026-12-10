@@ -4,12 +4,17 @@
 {% block content %}
 <div class="page-head">
   <h2>Techtree-Karte{% if focus %}: {{ focus.name }}{% endif %}</h2>
-  <nav>{% if focus %}<a href="{% url 'tech_graph' %}">Ganzer Techtree</a>{% endif %}<a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+  <nav>{% if focus %}<a href="{% url 'tech_graph' %}">Ganzer Techtree</a>{% endif %}<a href="{% url 'tech_list' %}{% if evo %}?evo={{ evo|urlencode }}{% endif %}" id="tm-list-link">Liste</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
 </div>
 
 <div class="graph-toolbar">
   <input type="search" id="tm-search" placeholder="Suchen … (Enter springt hin)" aria-label="Im Techtree suchen">
   <select id="tm-jump" aria-label="Springe zu"><option value="">Springe zu …</option></select>
+  <select id="tm-evo" aria-label="Nach EVO filtern">
+    <option value="">alle EVO</option>
+    {% for e in evos %}<option value="{{ e }}" {% if evo == e|stringformat:"s" %}selected{% endif %}>EVO {{ e }}</option>{% endfor %}
+    <option value="{{ no_evo }}" {% if evo == no_evo %}selected{% endif %}>ohne EVO</option>
+  </select>
   <label class="kind-research"><input type="checkbox" data-kind="research" checked> {{ "research"|kind_icon }} Forschung</label>
   <label class="kind-building"><input type="checkbox" data-kind="building" checked> {{ "building"|kind_icon }} Gebäude</label>
   <label class="kind-ship"><input type="checkbox" data-kind="ship" checked> {{ "ship"|kind_icon }} Schiffe</label>
@@ -93,11 +98,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   function applyFilters() {
     const hidden = new Set([...document.querySelectorAll("[data-kind]")].filter((c) => !c.checked).map((c) => c.dataset.kind));
     const hideOwned = document.getElementById("tm-hide-owned").checked;
-    map.setFilter((n) => !hidden.has(n.kind) && !(hideOwned && n.owned && !n.focus));
+    const evo = document.getElementById("tm-evo").value;
+    const evoMatches = (n) => !evo || (evo === "{{ no_evo }}" ? n.evo == null : String(n.evo) === evo);
+    map.setFilter((n) => n.focus || (!hidden.has(n.kind) && !(hideOwned && n.owned) && evoMatches(n)));
+    const listLink = document.getElementById("tm-list-link");
+    listLink.search = evo ? "?evo=" + encodeURIComponent(evo) : "";
     fillJump();
     showInfo(null);
   }
-  document.querySelectorAll("[data-kind], #tm-hide-owned").forEach((c) => c.addEventListener("change", applyFilters));
+  document.querySelectorAll("[data-kind], #tm-hide-owned, #tm-evo").forEach((c) => c.addEventListener("change", applyFilters));
+  if (document.getElementById("tm-evo").value) applyFilters();
 
   const search = document.getElementById("tm-search");
   let hits = [], hitIndex = 0;
