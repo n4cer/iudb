@@ -10,6 +10,7 @@
     <h2>{{ item.name }}</h2>
     <span class="sub">{{ item.get_kind_display }}{% if item.category %} · {{ item.category }}{% endif %}{% if item.attributes.evo is not None %} · EVO {{ item.attributes.evo }}{% endif %}{% if item.last_confirmed %} · Stand {{ item.last_confirmed|date:"d.m.Y" }}{% endif %}</span>
   </div>
+  {% if is_buildable %}<span class="buildable-mark" title="Alle bekannten Voraussetzungen vorhanden (Mindeststufen nicht geprüft)">baubar</span>{% endif %}
   {% if user.can_submit %}<div class="actions">{% include "techtree/_owned_button.html" %}</div>{% endif %}
 </header>
 
@@ -47,7 +48,7 @@
     {% if ancestor_count > requirements|length %}<p class="muted"><small>insgesamt {{ ancestor_count }} Voraussetzungen (auch indirekt)</small></p>{% endif %}
     <h4>Ermöglicht</h4>
     <ul class="chips">
-      {% for r in unlocks %}<li><a href="{{ r.item.get_absolute_url }}" class="chip kind-{{ r.item.kind }}{% if r.item_id in owned %} owned{% endif %}{% if r.item.is_placeholder %} placeholder{% endif %}">{{ r.item.name }}</a></li>
+      {% for r in unlocks %}<li><a href="{{ r.item.get_absolute_url }}" class="chip kind-{{ r.item.kind }}{% if r.item_id in owned %} owned{% elif r.item_id in buildable %} buildable{% endif %}{% if r.item.is_placeholder %} placeholder{% endif %}">{{ r.item.name }}</a></li>
       {% empty %}<li class="muted">nichts bekannt</li>{% endfor %}
     </ul>
   </section>

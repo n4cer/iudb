@@ -31,7 +31,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* --- Tech tree ------------------------------------------------------------------------------- */
 :root {
   --kind-research: #4a90d9; --kind-building: #e0913f; --kind-ship: #a66bd1;
-  --kind-defense: #d9534f; --kind-other: #8a8f98; --owned: #4cc27f;
+  --kind-defense: #d9534f; --kind-other: #8a8f98; --owned: #4cc27f; --buildable: #4ab3e0;
 }
 .kind-research { --kind: var(--kind-research); }
 .kind-building { --kind: var(--kind-building); }
@@ -66,6 +66,7 @@ a.chip:hover { border-color: var(--kind, var(--pico-primary)); text-decoration: 
 .chip.owned::before { content: "✓"; color: var(--owned); font-weight: 700; }
 .chip.missing::before { content: "○"; color: var(--pico-muted-color); }
 .chip.placeholder { border-style: dashed; }
+.chip.buildable { border-color: var(--buildable); }
 .chip .amount { font-weight: 600; font-variant-numeric: tabular-nums; }
 .chip.small { font-size: .75rem; padding: .05rem .45rem; }
 
@@ -87,6 +88,10 @@ a.chip:hover { border-color: var(--kind, var(--pico-primary)); text-decoration: 
 .tech-card .chips { margin: .4rem 0 0; }
 .tech-card.owned { background: color-mix(in srgb, var(--owned) 9%, var(--pico-card-background-color)); }
 .tech-card.owned::after { content: "✓"; position: absolute; top: .45rem; right: .6rem; color: var(--owned); font-weight: 700; }
+.tech-card.buildable .name { padding-right: 3.6rem; }
+.tech-card.buildable { background: color-mix(in srgb, var(--buildable) 9%, var(--pico-card-background-color)); }
+.tech-card.buildable::after { content: "baubar"; position: absolute; top: .45rem; right: .6rem; color: var(--buildable); font-size: .75rem; font-weight: 600; }
+.buildable-mark { display: inline-block; padding: 0 .45rem; border: 1px solid var(--buildable); border-radius: .8rem; color: var(--buildable); font-size: .8rem; font-weight: 600; }
 .tech-card.placeholder { border-style: dashed; border-left-style: solid; opacity: .65; font-style: italic; }
 
 .tech-hero { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: 1rem 1.2rem; margin-bottom: 1.2rem;
@@ -155,6 +160,8 @@ button.owned-on { background: var(--owned); border-color: var(--owned); color: #
 .tm-meta { fill: #8197b4; font-size: 10.5px; font-variant-numeric: tabular-nums; }
 .tm-node.owned .tm-box { fill: #10291f; stroke: rgba(76,194,127,.75); }
 .tm-node.owned .tm-meta { fill: #4cc27f; font-size: 13px; font-weight: 700; }
+.tm-node.buildable .tm-box { fill: #0e2433; stroke: rgba(74,179,224,.75); }
+.tm-node.buildable .tm-meta { fill: #4ab3e0; font-weight: 600; }
 .tm-node.placeholder .tm-box { stroke-dasharray: 4 3; fill: #0b1220; }
 .tm-node.placeholder .tm-label { font-style: italic; fill: #9fb0c8; }
 .tm-node.focus .tm-box { stroke: #fff; stroke-width: 2.5; }

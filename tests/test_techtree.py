@@ -2,7 +2,7 @@ import pytest
 from django.urls import reverse
 
 from ingest.services import submit
-from techtree.graph import plan_for
+from techtree.graph import buildable_ids, plan_for
 from techtree.models import OwnedTech, Requirement, TechItem
 from tests.helpers import fixture_text
 from tests.tech_texts import building_text, research_text
@@ -147,3 +147,27 @@ def test_list_and_map_filter_by_evo(member_client, member, tree):
 
     graph = member_client.get(reverse("tech_graph"), {"evo": "2"}).content.decode()
     assert '<option value="2" selected>' in graph
+
+
+def test_buildable_is_computed_from_owned_research(member_client, member, tree):
+    uni = TechItem.objects.get(name="Universität")
+    computer = TechItem.objects.get(name="Computertechnik")
+    submit(building_text("Werft", "Eisen: 1.000"), member)  # no known requirements
+    werft = TechItem.objects.get(name="Werft")
+
+    assert uni.pk not in buildable_ids(set())
+    owned = {computer.pk}
+    buildable = buildable_ids(owned)
+    assert uni.pk in buildable
+    assert werft.pk not in buildable  # requirements unknown
+    assert not TechItem.objects.filter(pk__in=buildable, kind=TechItem.Kind.RESEARCH).exists()
+    assert not TechItem.objects.filter(pk__in=buildable, is_placeholder=True).exists()
+    assert uni.pk not in buildable_ids(owned | {uni.pk})  # owned is not buildable
+
+    OwnedTech.objects.create(user=member, item=computer)
+    listed = member_client.get(reverse("tech_list"), {"status": "baubar"}).context["groups"]
+    assert [i.name for g in listed for c in g["categories"] for i in c["items"]] == ["Universität"]
+    assert member_client.get(reverse("tech_detail", args=[uni.slug])).context["is_buildable"]
+    nodes = member_client.get(reverse("tech_graph_json"), {"focus": uni.slug}).json()["nodes"]
+    assert {n["label"] for n in nodes if n["buildable"]} == {"Universität"}
+    assert not OwnedTech.objects.filter(item=uni).exists()  # nothing is stored

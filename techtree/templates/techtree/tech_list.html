@@ -42,11 +42,13 @@
       <option value="">alle</option>
       <option value="fehlt" {% if request.GET.status == "fehlt" %}selected{% endif %}>noch nicht vorhanden</option>
       <option value="vorhanden" {% if request.GET.status == "vorhanden" %}selected{% endif %}>vorhanden</option>
+      <option value="baubar" {% if request.GET.status == "baubar" %}selected{% endif %}>baubar</option>
     </select>
   </label>
   <button type="submit">Filtern</button>
 </form>
 
+<p class="muted"><small><span class="buildable-mark">baubar</span>: Gebäude, Schiffe und Verteidigung, deren bekannte Voraussetzungen du alle hast (Mindeststufen werden nicht geprüft).</small></p>
 {% if placeholder_count %}<p class="muted"><small>{{ placeholder_count }} Einträge sind nur als Voraussetzung bekannt (gestrichelt): Deren Infoseite fehlt noch.</small></p>{% endif %}
 
 {% for group in groups %}
@@ -61,7 +63,7 @@
     </div>
     <div class="tech-grid">
       {% for item in category.items %}
-      <a href="{{ item.get_absolute_url }}" class="tech-card kind-{{ item.kind }}{% if item.pk in owned %} owned{% endif %}{% if item.is_placeholder %} placeholder{% endif %}">
+      <a href="{{ item.get_absolute_url }}" class="tech-card kind-{{ item.kind }}{% if item.pk in owned %} owned{% elif item.pk in buildable %} buildable{% endif %}{% if item.is_placeholder %} placeholder{% endif %}"{% if item.pk in buildable %} title="baubar: alle bekannten Voraussetzungen vorhanden"{% endif %}>
         <span class="name">{{ item.name }}</span>
         <span class="meta">{% if item.attributes.evo is not None %}EVO {{ item.attributes.evo }}{% endif %}{% if item.attributes.evo is not None and item.fp %} · {% endif %}{% if item.fp %}{{ item.fp|de_number }} FP{% endif %}{% if item.is_placeholder %}Infoseite fehlt{% endif %}</span>
         {% with costs=item.costs.all %}{% if costs %}

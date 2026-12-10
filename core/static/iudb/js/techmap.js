@@ -245,13 +245,14 @@
       for (const n of visible) {
         const cls = ["tm-node"];
         if (n.owned) cls.push("owned");
+        else if (n.buildable) cls.push("buildable");
         if (n.placeholder) cls.push("placeholder");
         if (n.focus) cls.push("focus");
         const g = svgEl("g", {class: cls.join(" "), transform: `translate(${n.x},${n.y})`, tabindex: 0});
         g.dataset.id = n.id;
         g.appendChild(svgEl("rect", {class: "tm-box", width: M.nodeW, height: M.nodeH, rx: 7}));
         g.appendChild(svgEl("rect", {class: "tm-stripe", width: 5, height: M.nodeH, rx: 2, fill: nodeColor(n)}));
-        const meta = n.owned ? "✓" : n.fp ? fmt(n.fp) + " FP" : "";
+        const meta = n.owned ? "✓" : n.buildable ? "baubar" : n.fp ? fmt(n.fp) + " FP" : "";
         const label = svgEl("text", {class: "tm-label", x: 13, y: 19.5});
         label.textContent = truncate(n.label, meta.length > 2 ? 23 : 30);
         g.appendChild(label);
@@ -262,7 +263,7 @@
         }
         const tip = svgEl("title");
         const facts = [KIND_LABELS[n.kind] || n.kind, n.category, n.evo != null ? "EVO " + n.evo : "", n.fp ? fmt(n.fp) + " FP" : ""];
-        tip.textContent = `${n.label}\n${facts.filter(Boolean).join(" · ")}${n.owned ? "\n✓ vorhanden" : ""}${n.placeholder ? "\nInfoseite fehlt" : ""}`;
+        tip.textContent = `${n.label}\n${facts.filter(Boolean).join(" · ")}${n.owned ? "\n✓ vorhanden" : ""}${n.buildable ? "\nbaubar" : ""}${n.placeholder ? "\nInfoseite fehlt" : ""}`;
         g.appendChild(tip);
         nodeLayer.appendChild(g);
         nodeEls.set(n.id, g);

@@ -41,6 +41,7 @@
 <div class="tm-legend" id="tm-legend"></div>
 <div class="tm-legend">
   <span><i style="background:#10291f;border:1px solid #4cc27f"></i>vorhanden (✓)</span>
+  <span><i style="background:#0e2433;border:1px solid #4ab3e0"></i>baubar: alle bekannten Voraussetzungen vorhanden</span>
   <span><i style="border:1px dashed #8197b4"></i>Infoseite fehlt</span>
   <span><i style="background:#e0b44c"></i>Weg dorthin</span>
   <span><i style="background:#4cc27f"></i>was danach kommt</span>
@@ -64,6 +65,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (node.evo != null) parts.push("EVO " + node.evo);
     if (node.fp) parts.push(Number(node.fp).toLocaleString("de-DE") + " FP");
     if (node.owned) parts.push("✓ vorhanden");
+    if (node.buildable) parts.push("baubar");
     if (node.placeholder) parts.push("Infoseite fehlt");
     document.getElementById("info-meta").textContent = parts.join(" · ");
     document.getElementById("info-links").textContent = `${node.upCount} Voraussetzungen (gesamt) · ermöglicht ${node.downCount}`;

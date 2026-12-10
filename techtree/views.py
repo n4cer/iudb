@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.permissions import submit_required
 
-from .graph import ancestors, graph_json, plan_for
+from .graph import ancestors, buildable_ids, graph_json, plan_for
 from .models import Cost, OwnedTech, Requirement, TechItem
 
 KIND_ORDER = {value: index for index, value in enumerate(TechItem.Kind.values)}
@@ -91,6 +91,9 @@ def tech_list(request):
         items = items.filter(pk__in=owned)
     elif status == "fehlt":
         items = items.exclude(pk__in=owned)
+    buildable = buildable_ids(owned)
+    if status == "baubar":
+        items = items.filter(pk__in=buildable)
     items = items.order_by("kind", "category", "name").prefetch_related(
         Prefetch("costs", queryset=Cost.objects.select_related("resource"))
     )
@@ -109,6 +112,7 @@ def tech_list(request):
             "evos": evo_choices(),
             "no_evo": NO_EVO,
             "owned": owned,
+            "buildable": buildable,
             "known_count": known,
             "owned_count": len(owned),
             "owned_percent": round(100 * len(owned) / known) if known else 0,
@@ -125,6 +129,7 @@ def tech_detail(request, slug):
     requirements = list({r.requires_id: r for r in requirements}.values())
     unlocks = list({r.item_id: r for r in unlocks}.values())
     owned = owned_ids(request.user)
+    buildable = buildable_ids(owned)
     return render(
         request,
         "techtree/tech_detail.html",
@@ -136,7 +141,9 @@ def tech_detail(request, slug):
             "ancestor_count": len(ancestors(item)),
             "revisions": item.revisions.select_related("paste__submitted_by")[:20],
             "is_owned": item.pk in owned,
+            "is_buildable": item.pk in buildable,
             "owned": owned,
+            "buildable": buildable,
             "missing_count": sum(r.requires_id not in owned for r in requirements),
         },
     )

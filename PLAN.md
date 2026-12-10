@@ -8,37 +8,6 @@ Status values: `idea` (not yet evaluated), `open` (agreed, not started), `in pro
 
 ## Open
 
-### Derive "owned" buildings from owned research
-
-- **Status:** idea
-- **Source:** user feedback, 2026-12-09
-- **Area:** `techtree` (owned marks, path planner)
-
-Original message (German, verbatim):
-
-> verbesserungsvorschlag: wenn forschungen markiert sind als "vorhanden" dann die gebäude, die
-> sich daraus bauen lassen, ebenfalls gleich als "vorhanden" markieren sofern alle
-> voraussetzungen erfüllt sind dafür
-
-Summary: when a member marks research as owned ("vorhanden"), buildings whose requirements are
-then all met should be marked as owned too.
-
-Notes and questions:
-
-- "Owned" for a building currently means it is built, while all requirements met only means it
-  *can* be built. Decide whether the derived state is the same `OwnedTech` mark or a separate
-  state such as "baubar" (buildable), shown in the list, detail page and planner.
-- Requirements may have `min_level`; owned marks have no level. Decide how levelled
-  requirements count (ignore the level, or treat them as not met).
-- Requirements come per origin page (`Requirement.origin`); use the union of all statements.
-  Placeholder items (`is_placeholder`) have unknown requirements and must not be derived.
-- Should derivation cascade (building → items that need the building), or only one step from
-  research to buildings?
-- Triggers: manual toggle (`toggle_owned`) and pastes (`_sync_owned` in
-  `techtree/handlers.py`). If marks are stored, removing a research mark must also handle the
-  derived marks, and `reparse` must stay idempotent. A computed state (no stored marks) avoids
-  both problems.
-
 ### Review the geo scan rating
 
 - **Status:** in progress (first version implemented; weights still need checking in the game)
@@ -117,6 +86,45 @@ Open:
   of the matching kind, but an older database may already have mixed them into one item.
 
 ## Done
+
+### Derive "owned" buildings from owned research
+
+- **Status:** done (2026-12-10)
+- **Source:** user feedback, 2026-12-09
+- **Area:** `techtree` (owned marks, path planner)
+
+Original message (German, verbatim):
+
+> verbesserungsvorschlag: wenn forschungen markiert sind als "vorhanden" dann die gebäude, die
+> sich daraus bauen lassen, ebenfalls gleich als "vorhanden" markieren sofern alle
+> voraussetzungen erfüllt sind dafür
+
+Summary: when a member marks research as owned ("vorhanden"), buildings whose requirements are
+then all met should be marked as owned too.
+
+Notes and questions:
+
+- "Owned" for a building currently means it is built, while all requirements met only means it
+  *can* be built. Decide whether the derived state is the same `OwnedTech` mark or a separate
+  state such as "baubar" (buildable), shown in the list, detail page and planner.
+- Requirements may have `min_level`; owned marks have no level. Decide how levelled
+  requirements count (ignore the level, or treat them as not met).
+- Requirements come per origin page (`Requirement.origin`); use the union of all statements.
+  Placeholder items (`is_placeholder`) have unknown requirements and must not be derived.
+- Should derivation cascade (building → items that need the building), or only one step from
+  research to buildings?
+- Triggers: manual toggle (`toggle_owned`) and pastes (`_sync_owned` in
+  `techtree/handlers.py`). If marks are stored, removing a research mark must also handle the
+  derived marks, and `reparse` must stay idempotent. A computed state (no stored marks) avoids
+  both problems.
+
+Decision and implementation (2026-12-10): a computed state "baubar" instead of stored marks
+(`buildable_ids` in `techtree/graph.py`). An item is buildable when it is a building, ship or
+defense, not owned, not a placeholder, has at least one known requirement and all of them are
+owned (union over all origins). `min_level` is ignored, and it does not cascade. Shown in the
+list (card mark and status filter "baubar"), on the detail page (badge, "Ermöglicht" chips) and
+on the map (node style, tooltip, info panel, legend). Nothing is stored, so toggling marks and
+`reparse` need no follow-up.
 
 ### Docker test commands in AGENTS.md do not work
 
