@@ -56,7 +56,8 @@ python manage.py runserver
 
 ## Ground rules
 
-- iudb only processes text that members paste manually. Contributions that scrape the game,
+- iudb processes data that members bring in: pasted text, uploaded files, or what the game
+  itself offers or allows, such as official share links. Contributions that scrape the game,
   automate game actions or store game passwords will not be accepted.
 - Do not include game graphics or code from the old iwdb.
 - By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).

@@ -65,7 +65,8 @@ Before contributing, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Principles
 
-- **Manual pasting** by members only; no automated reading of the game.
+- **Data from members:** pasted text, uploaded files, or what the game itself offers, such as
+  official share links. No scraping, bots or automated game actions.
 - **No game passwords** are stored.
 - No handwritten SQL, so all three databases work. CI runs the tests against SQLite,
   PostgreSQL and MariaDB.

@@ -85,6 +85,160 @@ Open:
 - Text pastes of a name that exists as research and building ("Biosphären") now go to the item
   of the matching kind, but an older database may already have mixed them into one item.
 
+**Features from the old iwdb.** The topics below come from a comparison with the old iwdb (local archive r281 and the newer
+GitHub version Olias/iwdb, 2012) on 2026-12-11. Marks: *(GitHub)* only in the GitHub version,
+*(removed in GitHub)* in r281 but removed later, reason unknown. Topics that depend on game
+features IceUniverse does not have yet are `blocked` until the game offers them.
+
+### Fetch reports through official share links
+
+- **Status:** blocked (the game does not offer share links yet)
+- **Source:** user, 2026-12-11; iwdb `s_geoxml`, `s_sbxml`, `s_kbxml` *(GitHub)*
+- **Area:** `ingest`
+
+The iwdb fetched geo, ship and battle reports through XML links the game provided. Cryon plans
+shareable survey reports for IceUniverse. A link the game offers for sharing is a wanted,
+supported feature, so a member may paste such a link and iudb fetches the report once. This
+may later apply to other report types too.
+
+- Design rule 8 in `AGENTS.md` allows this since 2026-12-11 (what the game allows is not
+  blocked); still no scraping, bots or game logins.
+- Store the fetched content as a `Paste` like any other text, so `reparse` works.
+- The parser must produce the same `geo_scan` records as the text parser.
+
+### Saved filter presets for the scan list
+
+- **Status:** idea
+- **Source:** iwdb `searchdb`, `profile_editpresets`
+- **Area:** `scans` (`scans/filters.py`)
+
+Members save filter combinations under a name and load them again; one preset can be the
+default. Decide whether presets are personal only or can be shared with the alliance.
+
+### Colonizable gravity range in the profile
+
+- **Status:** idea
+- **Source:** iwdb profile ("Welche Gravitation kann ich besiedeln?")
+- **Area:** `accounts`, `scans`
+
+Members enter the gravity range they can colonize; the scan list can then filter on "für mich
+besiedelbar". Check which range applies in IceUniverse and what changes it.
+
+### Record failed scans
+
+- **Status:** idea
+- **Source:** iwdb `s_fehlscan` *(GitHub)*
+- **Area:** `ingest/parsers`, `scans`
+
+Store failed surveys so members see that a planet was tried and when. Needs a fixture of a
+failed survey in IceUniverse.
+
+### Scan highscore
+
+- **Status:** idea
+- **Source:** iwdb `showhighscore`
+- **Area:** `ingest` or `scans`
+
+Ranking of members by submitted geo scans and system views. Every `Paste` already has its
+submitter, so this is a view only.
+
+### Galaxy and alliance statistics
+
+- **Status:** idea
+- **Source:** iwdb `m_galastats`, `m_allystats`
+- **Area:** `universe`
+
+Per galaxy and alliance: number of players, planets, points, share of the known universe.
+
+### Political map
+
+- **Status:** idea
+- **Source:** iwdb `m_polkarte`
+- **Area:** `universe`
+
+The galaxy overview coloured by diplomacy status (own, Bündnis, NAP, Krieg) instead of age.
+
+### Member overview: planets and buildings
+
+- **Status:** idea
+- **Source:** iwdb `planeten`, `m_gebaeudeuebersicht` *(GitHub)*
+- **Area:** `universe`, `techtree`
+
+One list of all planets of the alliance members, and a building overview per member and
+planet. The building JSON per planet is already imported (`/buildings?planetId=…`).
+
+### Play style in the member list
+
+- **Status:** idea
+- **Source:** iwdb `members` (Solospieler, Fleeter, Buddler, …)
+- **Area:** `accounts`
+
+Members set their play style in the profile; the member list shows it. Collect the styles that
+make sense in IceUniverse first.
+
+### Research duration in the path planner
+
+- **Status:** idea
+- **Source:** iwdb `m_research2` "Prognosen" *(removed in GitHub)*
+- **Area:** `techtree` (planner)
+
+The planner sums research points. With a member's research rate (FP per hour) it could also
+show the duration. Find out where the game shows the rate and whether it can be pasted.
+
+### Military features
+
+- **Status:** blocked (depends on fleets and combat in IceUniverse)
+- **Source:** iwdb `schiffe`, `s_schiffsuebersicht`, `s_*_flotten`, `angriffe`, `kbp`,
+  `m_raidview`, `s_scan`, `s_gebaeudescan`
+- **Area:** new app
+
+- Fleet overview of the alliance from the shipyard or fleet pages (`/shipyard` JSON is still
+  open in "Import JSON from the game API").
+- Own and foreign fleet movements *(GitHub)*.
+- Coordinate attacks: list incoming attacks on members, a member takes over the defense and
+  releases it again *(GitHub)*.
+- Battle reports and raid statistics per member and planet.
+- Espionage scans: ships and buildings of foreign planets.
+
+### Economy and logistics
+
+- **Status:** blocked (depends on trade and transport in IceUniverse)
+- **Source:** iwdb `m_ress`, `s_production`, `s_resskolo`, `m_bestellung*`, `m_handel_*`,
+  `m_lieferung`, `m_kasse`, `m_transferliste`
+- **Area:** new app
+
+- Production and resources per member and colony.
+- Orders between members (resources, ships), trade ads and incoming deliveries *(GitHub)*.
+- Alliance treasury and transfer statistics.
+
+### Calculators
+
+- **Status:** idea
+- **Source:** iwdb `m_frachtkapa`, `m_effektiv`
+- **Area:** `techtree` or new app
+
+Number of transporters for an amount of resources, and ship class effectiveness. Needs the
+ship values (capacity, classes) from the tech tree pages.
+
+### Sitter orders without logins
+
+- **Status:** idea
+- **Source:** iwdb `sitterauftrag`, `sitterliste`, `dauerauftraege`
+- **Area:** new app
+
+Members post tasks for colleagues ("Forschung X starten um …"), one-off or recurring, with a
+history of who did what. No game passwords are stored (design rule 8). Only useful if
+IceUniverse allows sitting; check the game rules first.
+
+### Reset at round end
+
+- **Status:** idea
+- **Source:** iwdb `m_reset` *(removed in GitHub)*
+- **Area:** management command
+
+Clear round data (owners, scans, owned marks) while keeping members and settings. Only if
+IceUniverse gets rounds.
+
 ## Done
 
 ### Derive "owned" buildings from owned research
@@ -139,3 +293,19 @@ Fix: `compose.test.yaml` with services `test-sqlite`, `test-postgres` and `test-
 and a `test` stage in the Dockerfile with the dev extras. The runtime image is unchanged and
 still the default target. Also added `tests/fixtures/eingang` to `.dockerignore`: raw game
 copies were copied into images built from a working copy that had them.
+
+## Rejected
+
+### iwdb features not taken over
+
+- **Status:** rejected (user, 2026-12-11, comparison with the old iwdb)
+
+- Player activity derived from score history (`m_aktivitaet`, removed in the iwdb GitHub
+  version): not wanted.
+- News, shoutbox and personal notepad (`m_news`, `m_shoutbox`, `m_notice`): not wanted; the
+  alliance communicates elsewhere.
+- Free-text admin log (`m_log`): the automatic audit log is enough.
+- Sitting with stored game logins: design rule 8, no game passwords.
+- Icewars-only modules: colour table, code book, planet demolitions (`m_colors`, `m_code`,
+  `m_sprengung`).
+- Admin pages for buildings, ship types, menu and styles: items come from pastes.
