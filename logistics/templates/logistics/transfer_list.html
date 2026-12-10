@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Transfers · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Transfers</h2>
+  <nav class="subnav">
+    <a href="{% url 'economy_overview' %}">Produktion &amp; Rohstoffe</a>
+    <a href="{% url 'transfer_list' %}" aria-current="page">Transfers</a>
+  </nav>
+</div>
+<p class="muted"><small>Aus eingefügten Transportberichten (Nachrichten → Flottenberichte). Absender und Empfänger können denselben Bericht einfügen, er zählt nur einmal. Passt ein Transport zu genau einer offenen Bestellung des Empfängers am Zielplaneten, wird er dort als Lieferung gebucht.</small></p>
+<nav class="subnav">
+  {% for key, label in periods %}<a href="?period={{ key }}" {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<div class="grid">
+  <section><h4>Geliefert von</h4>{% include "logistics/_transfer_pivot.html" with heading="Absender" columns=sender_columns rows=senders %}</section>
+  <section><h4>Erhalten von</h4>{% include "logistics/_transfer_pivot.html" with heading="Empfänger" columns=receiver_columns rows=receivers %}</section>
+</div>
+<h4>Letzte Transporte</h4>
+<table class="compact striped">
+  <thead><tr><th>Zeit</th><th>Absender</th><th>Empfänger</th><th>Start → Ziel</th><th>Fracht</th><th>Bestellung</th></tr></thead>
+  <tbody>
+  {% for transfer in recent %}
+    <tr>
+      <td>{{ transfer.sent_at|date:"d.m. H:i" }}</td>
+      <td>{{ transfer.sender_name }}</td>
+      <td>{{ transfer.receiver_name }}</td>
+      <td>{{ transfer.start }} → {{ transfer.target }}</td>
+      <td>{% for item in transfer.items.all %}{{ item.delivered|de_number }} {{ item.resource }}{% if item.expired %} <small class="muted">({{ item.expired|de_number }} verfallen)</small>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+      <td>{% regroup transfer.deliveries.all by line.order_id as booked %}{% for group in booked %}<a href="{% url 'order_detail' group.grouper %}">#{{ group.grouper }}</a> {% endfor %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="muted">Noch keine Transportberichte eingefügt.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

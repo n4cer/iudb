@@ -31,6 +31,11 @@ The user interface is in German, like the game. Code, comments and documentation
 - **Orders:** members order resources or ships (from the tech tree) to one of their planets,
   with purpose and priority. Others record what they sent as partial deliveries; an order is
   done when everything has arrived, or when the requester closes or cancels it.
+- **Economy:** every pasted game page updates the stock and production per hour of the planet
+  that was active while copying (sidebar "Planetenstatus"): overview per member and colony
+  with totals and nearly full storage marked. Pasted transport reports give transfer
+  statistics (who sent what to whom) and are booked automatically on a matching open order.
+  Guests see this only if the site settings allow it.
 - **Monitoring (optional):** Prometheus metrics at `/metrics` behind a token, and logfmt lines
   for logins, failed logins and other audit events (see [docs/operations.md](docs/operations.md)).
 - **Database of your choice:** SQLite (default), PostgreSQL or MariaDB/MySQL.

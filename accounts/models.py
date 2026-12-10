@@ -85,6 +85,17 @@ class User(AbstractUser):
         return True
 
     @property
+    def can_see_economy(self):
+        """May see production, stocks and transfers: everyone except guests, unless the site allows it."""
+        if not self.is_active:
+            return False
+        if self.role != self.Role.GUEST:
+            return True
+        from core.models import SiteSettings
+
+        return SiteSettings.load().guests_see_economy
+
+    @property
     def can_submit(self):
         """May submit pastes (everyone except guests)."""
         return self.is_active and self.role in (self.Role.ADMIN, self.Role.MEMBER)

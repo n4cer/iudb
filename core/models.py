@@ -61,6 +61,11 @@ class SiteSettings(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(365)],
         help_text="Danach verfällt eine Reservierung, wenn sie nicht verlängert wird.",
     )
+    guests_see_economy = models.BooleanField(
+        "Gäste sehen Wirtschaftsdaten",
+        default=False,
+        help_text="Produktion, Rohstoffbestände und Transfers der Mitglieder auch für Gäste anzeigen.",
+    )
 
     class Meta:
         verbose_name = "Einstellungen"

@@ -202,15 +202,17 @@ show the duration. Find out where the game shows the rate and whether it can be 
 
 ### Economy and logistics
 
-- **Status:** blocked (depends on trade and transport in IceUniverse)
+- **Status:** blocked (alliance treasury: waiting for a copy of the game's treasury page)
 - **Source:** iwdb `m_ress`, `s_production`, `s_resskolo`, `m_bestellung*`, `m_handel_*`,
   `m_lieferung`, `m_kasse`, `m_transferliste`
-- **Area:** new app
+- **Area:** `economy`, `logistics`
 
-- Production and resources per member and colony.
-- Trade ads and incoming deliveries *(GitHub)*. Orders between members are done (see
-  "Orders of resources and ships" under Done).
-- Alliance treasury and transfer statistics.
+Done: orders, production and resources, transfers (see Done). Open:
+
+- **Alliance treasury:** the game has one (user, 2026-12-11). Needs a copy of the treasury page
+  (Ctrl+A, Ctrl+C) to write a parser; then show balance and deposits/withdrawals per member.
+- Trade ads and incoming deliveries *(GitHub)*: incoming deliveries could come from the fleet
+  page ("Flotte"), which has no copy yet.
 
 ### Calculators
 
@@ -241,6 +243,36 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Production, resources and transfer statistics
+
+- **Status:** done (2026-12-11)
+- **Source:** user, 2026-12-11; iwdb `m_ress`, `s_resskolo`, `m_transferliste`
+- **Area:** `economy`, `logistics`, `ingest/parsers/planet_status.py`,
+  `ingest/parsers/transport_report.py`
+
+Production and resources come from the sidebar "PLANETENSTATUS" that almost every copied page
+contains: stock, production per hour, storage and bunker of the active planet, stored per
+paste for the submitter (`PlanetStatus`, newest snapshot per planet flagged). The page
+"Wirtschaft" lists members and colonies with totals per member and for the alliance, and marks
+storage that is at least 90 % full. Transport reports become `Transfer` records (one per
+transport, even if both sides paste it); the page "Transfers" sums what each player sent and
+received per resource for 7/30/90 days or all time. A transport to the receiver's only open
+order at the target planet is booked there as a delivery (once per transport; capped at the
+open quantity).
+
+Decisions (user, 2026-12-11): automatic booking on orders; guests do not see economy data by
+default, configurable in the site settings ("Gäste sehen Wirtschaftsdaten").
+
+Open:
+
+- The sidebar shows only the active planet. Colonies stay outdated until a member copies a
+  page with that colony active. The game's page "Wirtschaft → Produktion & Verbrauch" may show
+  all planets at once; a copy of it would allow a dedicated parser.
+- The owner of a snapshot is the member who pasted it. Pasting someone else's page would file
+  it under the wrong member.
+- Only resource cargo is known. A transport report with ships has no copy yet; its rows would
+  currently be read as resources. Transfers with non-members are stored and counted.
 
 ### Orders of resources and ships
 

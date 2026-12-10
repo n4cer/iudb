@@ -10,7 +10,12 @@ A parser recognizes a specific game page in pasted text and turns it into record
 4. For each `kind`, a **handler** in the responsible app stores the record
    (`scans/handlers.py`, `techtree/handlers.py`). Result: created, updated, unchanged or
    duplicate.
-5. If nothing matches, the text is kept with status "unrecognized".
+5. In addition, the sidebar block "PLANETENSTATUS" that almost every game page contains is
+   read by `planet_status` and stored as the resources and production of the submitter's
+   active planet (`economy/handlers.py`). A page without a parser of its own is recognized as
+   `planet_status` (very low score). After a change to this parser, run `reparse --all`:
+   `--outdated` only compares the version of each paste's main parser.
+6. If nothing matches, the text is kept with status "unrecognized".
 
 ## Existing parsers
 
@@ -25,6 +30,8 @@ A parser recognizes a specific game page in pasted text and turns it into record
 | `galaxy_system` | `ingest/parsers/galaxy.py` | Galaxie → one solar system ("Sonnensystem g-s", planet table or "✦ Sternentor") | verified with real copies from 2026-12-09; ship count and "(HC)" rank cells from 2026-12-10 |
 | `highscore` | `ingest/parsers/highscore.py` | Rangliste, players or alliances (tab-separated table starting with "Rang") | verified with real copies from 2026-12-09 |
 | `diplomacy` | `ingest/parsers/diplomacy.py` | Allianzen → Diplomatie ("Bestehende Beziehungen") | verified with a real copy from 2026-12-09 |
+| `planet_status` | `ingest/parsers/planet_status.py` | sidebar "PLANETENSTATUS" of almost every page (active planet, stock and production per hour, storage, bunker) | verified with real copies from 2026-12-09 and 2026-12-10; added to every paste |
+| `transport_report` | `ingest/parsers/transport_report.py` | message "Transportbericht: 3-42-3" (opened) with sender, receiver, coordinates and cargo | verified with a real report from 2026-12-09 |
 | `api_research` | `ingest/parsers/api_json.py` | JSON of the game API `/research` (object with a `research` list) | **unofficial**, verified with a real response from 2026-12-10 |
 | `api_buildings` | `ingest/parsers/api_json.py` | JSON of the game API `/buildings?planetId=…` (object with a `buildings` list) | **unofficial**, verified with a real response from 2026-12-10 |
 | `api_ranking` | `ingest/parsers/api_json.py` | JSON of the game API `/ranking/overview` (`playerRankings`, `allianceRankings`) | **unofficial**, verified with a real response from 2026-12-10 |
@@ -53,6 +60,14 @@ are already known.
   to matching iudb accounts. Only pastes by an admin, HP or HC are applied; HP/HC can only set
   ranks below their own (an HC cannot appoint HCs). The result lists players without an iudb
   account. An older paste never overrides a newer rank (later paste or manual change).
+
+- **Transport report:** Nachrichten → Flottenberichte → open the "Transportbericht" → copy.
+  Stores the transfer once, even if sender and receiver both paste it. If the receiver has
+  exactly one open order at the target planet, the delivered resources are booked on it as a
+  delivery by the sender (up to the open quantity, once per transport).
+- **Resources and production:** nothing extra to do; every copied page carries the sidebar of
+  the planet that was active while copying. To update a colony, switch to it in the game and
+  copy any page.
 
 - **Galaxy map:** Galaxie → choose a galaxy → copy. Records every system of the galaxy, marks
   discovered systems, stargates and features such as nebulae. "Unbekannt" only means the

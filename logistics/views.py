@@ -1,17 +1,21 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import AuditEvent
-from accounts.permissions import submit_required
+from accounts.permissions import economy_required, submit_required
 from ingest.parsers.util import parse_coords
 
 from .forms import DeliveryForm, OrderFilterForm, OrderForm
-from .models import Delivery, Order, OrderLine
+from .models import Delivery, Order, OrderLine, Transfer, TransferItem
+
+TRANSFER_PERIODS = [("7", "7 Tage"), ("30", "30 Tage"), ("90", "90 Tage"), ("all", "alle")]
 
 
 def _lines_prefetch():
@@ -176,3 +180,54 @@ def order_reopen(request, pk):
         else:
             messages.info(request, f"Bestellung #{order.pk} ist schon vollständig geliefert.")
     return redirect(order)
+
+
+def _pivot(items, name_field):
+    """Rows of (name, [sum per resource column]) sorted by total, and the resource columns."""
+    columns: dict[int, tuple[int, str]] = {}
+    sums: dict[str, dict[int, int]] = {}
+    for item in items:
+        columns[item["resource"]] = (item["resource__order"], item["resource__name"])
+        sums.setdefault(item[name_field], {})[item["resource"]] = item["total"]
+    ordered = sorted(columns, key=lambda pk: columns[pk])
+    rows = [(name, [values.get(pk, 0) for pk in ordered], sum(values.values())) for name, values in sums.items()]
+    rows.sort(key=lambda row: (-row[2], row[0].lower()))
+    return [columns[pk][1] for pk in ordered], rows
+
+
+@economy_required
+def transfer_list(request):
+    period = request.GET.get("period", "30")
+    if period not in dict(TRANSFER_PERIODS):
+        period = "30"
+    transfers = Transfer.objects.all()
+    items = TransferItem.objects.filter(delivered__gt=0)
+    if period != "all":
+        since = timezone.now() - timedelta(days=int(period))
+        transfers = transfers.filter(sent_at__gte=since)
+        items = items.filter(transfer__sent_at__gte=since)
+
+    def grouped(field):
+        return _pivot(
+            items.values(field, "resource", "resource__order", "resource__name")
+            .annotate(total=Sum("delivered"))
+            .order_by(),
+            field,
+        )
+
+    sender_columns, senders = grouped("transfer__sender_name")
+    receiver_columns, receivers = grouped("transfer__receiver_name")
+    recent = transfers.prefetch_related(
+        Prefetch("items", queryset=TransferItem.objects.select_related("resource")),
+        Prefetch("deliveries", queryset=Delivery.objects.select_related("line")),
+    )[:100]
+    context = {
+        "periods": TRANSFER_PERIODS,
+        "period": period,
+        "sender_columns": sender_columns,
+        "senders": senders,
+        "receiver_columns": receiver_columns,
+        "receivers": receivers,
+        "recent": recent,
+    }
+    return render(request, "logistics/transfer_list.html", context)

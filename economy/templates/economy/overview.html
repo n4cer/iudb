@@ -1,0 +1,53 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Wirtschaft · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Wirtschaft</h2>
+  <nav class="subnav">
+    <a href="{% url 'economy_overview' %}" aria-current="page">Produktion &amp; Rohstoffe</a>
+    <a href="{% url 'transfer_list' %}">Transfers</a>
+  </nav>
+</div>
+<p class="muted"><small>Bestand und Produktion pro Stunde aus der Seitenleiste „Planetenstatus“: Jede eingefügte Spielseite aktualisiert den Planeten, der beim Kopieren aktiv war. Rot markiert: Lager zu mindestens 90&nbsp;% voll.</small></p>
+{% if not members %}
+<p class="muted">Noch keine Daten. Füge eine beliebige Spielseite ein, dann erscheint hier dein aktiver Planet.</p>
+{% else %}
+<div class="table-scroll">
+<table class="compact striped economy">
+  <thead>
+    <tr><th>Mitglied / Planet</th><th>Stand</th>{% for key, name in columns %}<th class="num">{{ name }}</th>{% endfor %}<th class="num">FP/h</th></tr>
+  </thead>
+  <tbody>
+  {% for member in members %}
+    {% for row in member.rows %}
+    <tr>
+      <td>{% if forloop.first %}<strong>{{ member.user }}</strong> {% endif %}<a href="{% url 'system_detail' row.status.galaxy row.status.system %}">{{ row.status.coords }}</a> <small>{{ row.status.planet_name }}</small></td>
+      <td class="{{ row.status.seen_at|age_class }}"><small>{{ row.status.seen_at|date:"d.m. H:i" }}</small></td>
+      {% for cell in row.cells %}
+      <td class="num{% if cell.full %} storage-full{% endif %}"{% if cell.storage or cell.unlimited %} title="Lager: {% if cell.unlimited %}unbegrenzt{% else %}{{ cell.storage|de_number }}{% endif %}{% if cell.bunker is not None %}, Bunker: {{ cell.bunker|de_number }}{% endif %}"{% endif %}>
+        {% if cell %}{{ cell.amount|de_number }}<br><small class="muted">{% if cell.per_hour > 0 %}+{% endif %}{{ cell.per_hour|de_number:1 }}/h</small>{% endif %}
+      </td>
+      {% endfor %}
+      <td class="num">{{ row.status.fp_per_hour|de_number:1 }}</td>
+    </tr>
+    {% endfor %}
+    {% if member.rows|length > 1 %}
+    <tr class="subtotal">
+      <td colspan="2"><small>Summe {{ member.user }}</small></td>
+      {% for item in member.totals %}<td class="num">{{ item.amount|de_number }}<br><small class="muted">{{ item.per_hour|de_number:1 }}/h</small></td>{% endfor %}
+      <td></td>
+    </tr>
+    {% endif %}
+  {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <th colspan="2">Allianz ({{ planet_count }} Planeten)</th>
+      {% for item in total %}<th class="num">{{ item.amount|de_number }}<br><small>{{ item.per_hour|de_number:1 }}/h · {{ item.per_day|de_number }}/Tag</small></th>{% endfor %}
+      <th class="num">{{ fp_total|de_number:1 }}</th>
+    </tr>
+  </tfoot>
+</table>
+</div>
+{% endif %}
+{% endblock %}

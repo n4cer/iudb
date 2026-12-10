@@ -9,5 +9,6 @@ urlpatterns = [
     path("techtree/", include("techtree.urls")),
     path("universum/", include("universe.urls")),
     path("bestellungen/", include("logistics.urls")),
+    path("wirtschaft/", include("economy.urls")),
     path("django-admin/", admin.site.urls),
 ]

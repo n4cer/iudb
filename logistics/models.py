@@ -149,6 +149,14 @@ class Delivery(models.Model):
     )
     quantity = models.PositiveBigIntegerField("Menge")
     created_at = models.DateTimeField("Gemeldet", auto_now_add=True)
+    transfer = models.ForeignKey(
+        "Transfer",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="deliveries",
+        help_text="Gesetzt, wenn die Lieferung aus einem eingefügten Transportbericht stammt.",
+    )
 
     class Meta:
         verbose_name = "Lieferung"
@@ -161,3 +169,57 @@ class Delivery(models.Model):
 
     def can_delete(self, user) -> bool:
         return user.can_submit and (user.pk == self.supplier_id or user.can_manage_members)
+
+
+class Transfer(models.Model):
+    """A transport between two players, from a pasted transport report.
+
+    Sender and receiver may both paste their report; the key fields keep one record.
+    """
+
+    sent_at = models.DateTimeField("Zeit", db_index=True)
+    sender_name = models.CharField("Absender", max_length=100)
+    receiver_name = models.CharField("Empfänger", max_length=100)
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="transfers_sent"
+    )
+    receiver = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="transfers_received"
+    )
+    start = models.CharField("Start", max_length=20)
+    target = models.CharField("Ziel", max_length=20)
+    status_text = models.CharField("Status", max_length=100, blank=True)
+    paste = models.ForeignKey("ingest.Paste", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    matched_at = models.DateTimeField(
+        null=True, blank=True, help_text="Wann der Transport mit offenen Bestellungen abgeglichen wurde."
+    )
+
+    class Meta:
+        verbose_name = "Transfer"
+        verbose_name_plural = "Transfers"
+        ordering = ["-sent_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["sent_at", "sender_name", "receiver_name", "start", "target"], name="transfer_unique_report"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.sender_name} → {self.receiver_name} ({self.sent_at:%d.%m.%Y %H:%M})"
+
+
+class TransferItem(models.Model):
+    transfer = models.ForeignKey(Transfer, on_delete=models.CASCADE, related_name="items")
+    resource = models.ForeignKey("techtree.Resource", on_delete=models.PROTECT, verbose_name="Ressource")
+    delivered = models.PositiveBigIntegerField("Übergeben", default=0)
+    expired = models.PositiveBigIntegerField("Verfallen", default=0)
+    returned = models.PositiveBigIntegerField("Rückfracht", default=0)
+
+    class Meta:
+        verbose_name = "Transferposten"
+        verbose_name_plural = "Transferposten"
+        ordering = ["resource__order"]
+        constraints = [models.UniqueConstraint(fields=["transfer", "resource"], name="transferitem_unique_resource")]
+
+    def __str__(self):
+        return f"{self.delivered} {self.resource}"

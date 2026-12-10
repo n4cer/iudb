@@ -35,3 +35,15 @@ def manager_required(view):
         return view(request, *args, **kwargs)
 
     return wrapper
+
+
+def economy_required(view):
+    """For production, stocks and transfers: no guests unless the site settings allow it."""
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated or not request.user.can_see_economy:
+            raise PermissionDenied("Wirtschaftsdaten sind für Gäste nicht freigegeben.")
+        return view(request, *args, **kwargs)
+
+    return wrapper

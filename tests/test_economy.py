@@ -1,0 +1,193 @@
+"""Planet status from the sidebar, production overview, transport reports and transfers."""
+
+from datetime import timedelta
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from core.models import SiteSettings
+from economy.models import PlanetStatus
+from ingest.models import Paste
+from ingest.parsers.base import detect
+from ingest.parsers.planet_status import parse_status
+from ingest.parsers.transport_report import TransportReportParser
+from ingest.services import process, submit
+from logistics.models import Delivery, Order, OrderLine, Transfer
+from techtree.models import Resource
+
+from .helpers import fixture_text
+
+pytestmark = pytest.mark.django_db
+
+OVERVIEW = "research_overview_2026-12-09.txt"
+OWN_SYSTEM = "galaxy_system_own_2026-12-10.txt"
+TRANSPORT = "transport_report_2026-12-09.txt"
+
+
+# --- planet status parser -----------------------------------------------------------------------
+
+
+def test_planet_status_parser():
+    data = parse_status(fixture_text(OVERVIEW))
+    assert (data["galaxy"], data["system"], data["position"], data["planet_name"]) == (3, 42, 3, "Homeworld")
+    assert data["resources"]["Eisen"] == {"amount": 7163, "per_hour": 330.0}
+    assert data["resources"]["Eis"] == {"amount": 176, "per_hour": -0.8, "percent": 0.7}
+    assert data["resources"]["Credits"]["amount"] == 26359
+    assert data["population"] == {"free": 100, "total": 2250, "max": 2250}
+    assert (data["satisfaction"], data["satisfaction_per_hour"], data["fp_per_hour"]) == (100.0, 0.1, 487.31)
+    assert data["storage"]["Eisen"] is None and data["storage"]["Chemie"] == 25000
+    assert data["storage"]["Eis/Wasser"] == 5000 and data["bunker"]["Stahl"] == 250
+
+
+def test_planet_status_parser_decimal_rates():
+    data = parse_status(fixture_text(OWN_SYSTEM))
+    assert data["position"] == 8
+    assert data["resources"]["Energie"]["per_hour"] == 181.7
+    assert data["resources"]["Eis"]["per_hour"] == 5.9
+    assert data["fp_per_hour"] == 508.5
+
+
+def test_text_without_sidebar_has_no_status():
+    assert parse_status(fixture_text("synthetic_geo_report_new.txt")) is None
+
+
+# --- storing ------------------------------------------------------------------------------------
+
+
+def test_every_paste_updates_the_planet_status(member):
+    result = submit(fixture_text(OVERVIEW), member)
+    assert result.paste.parser_key == "research_overview"
+    labels = [entry["label"] for entry in result.paste.result]
+    assert labels[-1] == "Planetenstatus 3:42:3"
+    status = PlanetStatus.objects.get()
+    assert (status.user, status.coords, status.is_latest) == (member, "3:42:3", True)
+    assert status.resources["eisen"]["per_hour"] == 330.0
+    assert status.resources["eis"]["storage"] == 5000 and status.resources["wasser"]["storage"] == 5000
+    assert status.resources["eisen"]["unlimited"] is True and status.resources["eisen"]["bunker"] == 500
+    process(result.paste)  # reparse is idempotent
+    assert PlanetStatus.objects.count() == 1
+
+
+def test_page_without_parser_is_kept_as_planet_status(member):
+    text = fixture_text(OVERVIEW)
+    sidebar_only = text[: text.index("Notizblock") + len("Notizblock")] + "\nProduktion & Verbrauch\n"
+    paste = submit(sidebar_only, member).paste
+    assert (paste.parser_key, paste.status) == ("planet_status", Paste.Status.OK)
+    assert PlanetStatus.objects.filter(user=member).exists()
+
+
+def test_latest_snapshot_wins(member):
+    old = submit(fixture_text(OVERVIEW), member).paste
+    new = submit(fixture_text(OVERVIEW).replace("7163", "9999"), member).paste
+    assert PlanetStatus.objects.get(is_latest=True).paste == new
+    # reprocessing the older paste does not make it the latest again
+    Paste.objects.filter(pk=old.pk).update(submitted_at=timezone.now() - timedelta(days=1))
+    old.refresh_from_db()
+    process(old)
+    assert PlanetStatus.objects.get(is_latest=True).paste == new
+
+
+# --- overview page ------------------------------------------------------------------------------
+
+
+def test_economy_overview(member_client, member):
+    submit(fixture_text(OVERVIEW), member)
+    content = member_client.get(reverse("economy_overview")).content.decode()
+    assert "3:42:3" in content and "Eisen" in content and "7.163" in content and "+330,0/h" in content
+
+
+def test_guests_need_the_site_setting(client, guest):
+    client.force_login(guest)
+    assert client.get(reverse("economy_overview")).status_code == 403
+    assert client.get(reverse("transfer_list")).status_code == 403
+    assert "Wirtschaft</a>" not in client.get(reverse("home")).content.decode()
+    site = SiteSettings.load()
+    site.guests_see_economy = True
+    site.save()
+    assert client.get(reverse("economy_overview")).status_code == 200
+    assert client.get(reverse("transfer_list")).status_code == 200
+
+
+# --- transport reports --------------------------------------------------------------------------
+
+
+def test_transport_report_parser():
+    text = fixture_text(TRANSPORT)
+    assert detect(text).key == "transport_report"
+    (record,) = TransportReportParser().parse(text).records
+    data = record.data
+    assert (data["sender"], data["receiver"], data["start"], data["target"]) == (
+        "SpielerA",
+        "SpielerB",
+        [3, 94, 3],
+        [3, 42, 3],
+    )
+    assert data["sent_at"].strftime("%d.%m.%Y %H:%M:%S") == "09.12.2026 02:06:24"
+    assert data["status"] == "Fracht vollständig übergeben" and data["mission"] == "Eingehend"
+    assert data["cargo"] == [{"resource": "Chemische Elemente", "delivered": 1000, "expired": 0, "returned": 0}]
+
+
+def test_transport_is_stored_once(make_user):
+    sender, receiver = make_user("SpielerA"), make_user("spielerb")
+    first = submit(fixture_text(TRANSPORT), receiver).paste
+    # the sender pastes the same transport from their own report
+    submit(fixture_text(TRANSPORT).replace("Eingehend", "Ausgehend"), sender)
+    transfer = Transfer.objects.get()
+    assert (transfer.sender, transfer.receiver, transfer.paste) == (sender, receiver, first)
+    (item,) = transfer.items.all()
+    assert (item.resource.key, item.delivered) == ("chemie", 1000)
+
+
+def _order(user, quantity=1500):
+    order = Order.objects.create(requester=user, galaxy=3, system=42, position=3)
+    OrderLine.objects.create(order=order, resource=Resource.for_name("Chemie"), quantity=quantity)
+    return order
+
+
+def test_transport_is_booked_on_matching_order(make_user):
+    sender, receiver = make_user("SpielerA"), make_user("SpielerB")
+    order = _order(receiver)
+    paste = submit(fixture_text(TRANSPORT), receiver).paste
+    delivery = Delivery.objects.get()
+    assert (delivery.supplier, delivery.quantity, delivery.line.order) == (sender, 1000, order)
+    assert "Bestellung #" in paste.result[0]["message"]
+    # reparse and the other side's paste book nothing more
+    process(paste)
+    submit(fixture_text(TRANSPORT).replace("Eingehend", "Ausgehend"), sender)
+    assert Delivery.objects.count() == 1
+
+
+def test_transport_booking_is_capped_and_completes_order(make_user):
+    make_user("SpielerA")
+    order = _order(make_user("SpielerB"), quantity=600)
+    submit(fixture_text(TRANSPORT), order.requester)
+    order.refresh_from_db()
+    assert Delivery.objects.get().quantity == 600
+    assert order.status == Order.Status.DONE
+
+
+def test_transport_not_booked_when_ambiguous_or_unknown_sender(make_user):
+    receiver = make_user("SpielerB")
+    _order(receiver), _order(receiver)
+    submit(fixture_text(TRANSPORT), receiver)
+    assert not Delivery.objects.exists()  # sender is no member, and two orders match
+
+
+def test_deleted_booking_is_not_recreated_by_reparse(client, make_user):
+    sender, receiver = make_user("SpielerA"), make_user("SpielerB")
+    _order(receiver)
+    paste = submit(fixture_text(TRANSPORT), receiver).paste
+    client.force_login(sender)
+    client.post(reverse("delivery_delete", args=[Delivery.objects.get().pk]))
+    process(paste)
+    assert not Delivery.objects.exists()
+
+
+def test_transfer_list(member_client, make_user):
+    make_user("SpielerA"), make_user("SpielerB")
+    submit(fixture_text(TRANSPORT), make_user("dritter"))
+    content = member_client.get(reverse("transfer_list"), {"period": "all"}).content.decode()
+    assert "SpielerA" in content and "1.000" in content and "Chemie" in content
+    recent = member_client.get(reverse("transfer_list"), {"period": "7"})
+    assert recent.status_code == 200

@@ -9,6 +9,7 @@ from django.utils import timezone
 from .handlers import STATUS_LABELS, Outcome, get_handler
 from .models import Paste, normalize_text, text_hash
 from .parsers.base import detect, get_parser
+from .parsers.planet_status import status_record
 
 log = logging.getLogger(__name__)
 
@@ -54,9 +55,17 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
         paste.save()
         return paste
 
+    records = list(parsed.records)
+    main_count = len(records)
+    if parser.key != "planet_status":
+        # The sidebar of almost every page shows the active planet's resources and production.
+        sidebar = status_record(paste.raw_text)
+        if sidebar is not None:
+            records.append(sidebar)
+
     results = []
     errors = 0
-    for record in parsed.records:
+    for record in records:
         handler = get_handler(record.kind)
         if handler is None:
             outcome = Outcome("skipped", f"Kein Handler für {record.kind}")
@@ -82,7 +91,7 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
 
     paste.result = results
     paste.record_count = len(results)
-    if not results:
+    if not main_count:
         paste.status = Paste.Status.PARTIAL
         paste.message = " ".join(parsed.warnings) or "Erkannt, aber keine Datensätze gefunden."
     elif errors:
