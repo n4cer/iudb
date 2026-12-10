@@ -39,6 +39,8 @@ Solar system ("Sonnensystem g-s")::
     Flotte versenden
 
 Each position is a number line followed by six cells; free positions show "Unbesetzt" and "—".
+Since 2026-12-10 the position cell may carry the number of own ships stationed there (an extra
+number line after the position), and the alliance cell may carry the rank as "(HC)" after the tag.
 Action links ("Flotte versenden", "Geosondierung") follow the cells and are skipped. A stargate
 system shows "✦ Sternentor" instead of the planet table.
 """
@@ -56,6 +58,8 @@ OWN_PLANETS_RE = re.compile(r"^\W*(\d+) eigene[rn]? Planet", re.IGNORECASE)
 SYSTEM_HEAD_RE = re.compile(r"^Sonnensystem (\d{1,2})-(\d{1,4})$")
 POSITIONS_RE = re.compile(r"^(\d{1,3}) Himmelskörperpositionen$", re.IGNORECASE)
 TAG_RE = re.compile(r"^\[([^\]]{1,20})\]$")
+RANK_RE = re.compile(r"^\(([A-Za-z]{1,4})\)$")
+SHIPS_RE = re.compile(r"^\d{1,6}$")
 DASHES = {"—", "–", "-", "‒", ""}
 FREE = "unbesetzt"
 LEGEND = {"eigener planet", "fremder planet", "geosondiert"}
@@ -142,7 +146,7 @@ class GalaxyMapParser(Parser):
 class SolarSystemParser(Parser):
     key = "galaxy_system"
     label = "Sonnensystem"
-    version = 1
+    version = 2
 
     def recognize(self, text: str) -> float:
         return 0.9 if re.search(r"^\s*Sonnensystem \d{1,2}-\d{1,4}\s*$", text, re.MULTILINE) else 0.0
@@ -224,17 +228,26 @@ class SolarSystemParser(Parser):
             if line != str(expected):
                 index += 1  # action links and the like
                 continue
-            cells = lines[index + 1 : index + 8]
+            # the position cell may carry the number of own ships stationed there ("8" then "1")
+            skip = 1
+            while index + skip < len(lines) and SHIPS_RE.match(lines[index + skip]):
+                skip += 1
+            cells = lines[index + skip : index + skip + 8]
             if len(cells) < 4:
                 warnings.append(f"Position {expected} unvollständig.")
                 break
             planet_type, object_type, owner = cells[0], cells[1], cells[2]
             pos = 3
             tag = ""
+            rank = None
             if pos < len(cells) and (TAG_RE.match(cells[pos]) or cells[pos] in DASHES):
                 tag_match = TAG_RE.match(cells[pos])
                 tag = tag_match.group(1) if tag_match else ""
                 pos += 1
+                rank_match = RANK_RE.match(cells[pos]) if pos < len(cells) else None
+                if rank_match:
+                    rank = rank_match.group(1).lower()
+                    pos += 1
             planet_name = _cell(cells[pos]) if pos < len(cells) else ""
             pos += 1
             points = None
@@ -249,10 +262,12 @@ class SolarSystemParser(Parser):
                     "object_type": _cell(object_type),
                     "owner": "" if is_free else owner,
                     "alliance_tag": "" if is_free else tag,
+                    # None: the page shows no rank, so the stored one stays
+                    "alliance_rank": rank if rank in {"hp", "hc"} and not is_free and tag else None,
                     "planet_name": "" if is_free else planet_name,
                     "points": None if is_free else points,
                 }
             )
-            index += 1 + pos
+            index += skip + pos
             expected += 1
         return planets

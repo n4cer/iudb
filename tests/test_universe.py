@@ -21,6 +21,7 @@ pytestmark = pytest.mark.django_db
 MAP = "galaxy_map_2026-12-09.txt"
 SYSTEM = "galaxy_system_2026-12-09.txt"
 TYPES = "galaxy_system_types_2026-12-09.txt"
+OWN = "galaxy_system_own_2026-12-10.txt"
 GATE = "galaxy_stargate_2026-12-09.txt"
 PLAYERS = "highscore_players_2026-12-09.txt"
 ALLIANCES = "highscore_alliances_2026-12-09.txt"
@@ -79,10 +80,34 @@ def test_solar_system_parser():
         "object_type": "Heimatplanet",
         "owner": "SpielerM",
         "alliance_tag": "TAG",
+        "alliance_rank": None,
         "planet_name": "Homeworld",
         "points": 1066,
     }
     assert all(not p["owner"] for p in data["planets"] if p["position"] != 3)
+    assert not record.warnings
+
+
+def test_solar_system_parser_ship_count_and_rank():
+    """Own planet with stationed ships ("8", "1") and the alliance rank "(HC)" after the tag."""
+    key, result = parse(OWN)
+    assert key == "galaxy_system"
+    (record,) = result.records
+    data = record.data
+    assert (data["galaxy"], data["system"]) == (3, 42)
+    assert len(data["planets"]) == 10
+    assert data["planets"][7] == {
+        "position": 8,
+        "planet_type": "Gesteinsplanet",
+        "object_type": "Heimatplanet",
+        "owner": "SpielerM",
+        "alliance_tag": "TAG",
+        "alliance_rank": "hc",
+        "planet_name": "Homeworld",
+        "points": 1066,
+    }
+    assert [p["planet_type"] for p in data["planets"]][8:] == ["Gesteinsplanet", "Eisplanet"]
+    assert all(not p["owner"] for p in data["planets"] if p["position"] != 8)
     assert not record.warnings
 
 
@@ -158,6 +183,14 @@ def test_system_paste_stores_owners(member):
     assert home.owner.name == "SpielerM" and home.owner.alliance.tag == "TAG" and home.points == 1066
     assert Planet.objects.get(galaxy=3, system=42, position=3).object_type == "Heimatplanet"
     assert Occupation.objects.filter(owner__isnull=True).count() == 9
+
+
+def test_system_paste_with_ship_count_stores_owner_and_rank(member):
+    submit(fixture_text(OWN), member)
+    home = Occupation.objects.get(planet__galaxy=3, planet__system=42, planet__position=8)
+    assert (home.owner.name, home.planet_name, home.points) == ("SpielerM", "Homeworld", 1066)
+    assert home.owner.alliance.tag == "TAG" and home.owner.alliance_rank == "hc"
+    assert Planet.objects.get(galaxy=3, system=42, position=8).planet_type == "Gesteinsplanet"
 
 
 def test_owner_change_creates_event_and_old_paste_does_not_override(member):

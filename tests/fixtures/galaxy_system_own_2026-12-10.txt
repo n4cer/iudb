@@ -1,0 +1,248 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+
+🚪 Logout
+KOMMANDO
+AKTIVER PLANET
+
+[3:42:8] Homeworld
+1 eigene Planeten
+
+◈
+Heimatwelt
+Homeworld
+
+▦
+Gebäude
+Planeten ausbauen
+
+▥
+Wirtschaft
+Produktion & Verbrauch
+
+⌬
+Forschung
+Technologien entwickeln
+
+♛
+Herrscherinfo
+Staatsform & Genetik
+
+△
+Werft
+Schiffe konstruieren
+
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+
+◎
+Galaxie
+Universum erkunden
+
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+
+✧
+IU News
+Ereignisse im Universum
+
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+284/h)
+6679
+🔩 Stahl(+105/h)
+2880
+🧪 Chemie(+6/h)
+6373
+🔷 VV4A(0/h)
+0
+👥 Bevölkerung(0/h)
+2750
+Frei: 386 / Gesamt: 2750 / Maximal: 2750
+😊 Zufriedenheit(+0,30/h)
+100,00 %
+🧊 Eis0,7% Eisabbau(+5,9/h)
+980
+💧 Wasser(+3,5/h)
+1233
+⚡ Energie(+181,7/h)
+9818
+💰 Credits(+226,4/h)
+28621
+🔬 Forschungspunkte
+508,5 FP/h
+🧪 exterrestrisches Siedeln
+10.272,2 / 25.000 FP
+LAGER
+⛓️ Eisen ∞
+🔩 Stahl ∞
+🔷 VV4A ∞
+🧪 Chemie 10.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 10.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+UNIVERSUM
+Galaxiekarte
+Erkunde die Weiten des IceUniverse.
+
+← Zurück zu den Sonnensystemen
+
+‹
+Zurück
+Sonnensystem 3-42
+
+Weiter
+›
+Zentralstern
+STELLARES SYSTEM
+System 3-42
+10 Himmelskörperpositionen
+
+Planet
+Planetentyp
+Objekttyp
+Name
+Allianztag
+Planetenname
+Punkte
+Aktionen
+1
+
+
+Gesteinsplanet
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+2
+
+
+Gesteinsplanet
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+3
+
+Asteroidenfeld
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+4
+
+
+Asteroidenfeld
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+5
+
+
+Gesteinsplanet
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+6
+
+
+Gesteinsplanet
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+7
+
+
+Gesteinsplanet
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+8
+1
+
+Gesteinsplanet
+Heimatplanet
+SpielerM
+[TAG]
+(HC)
+Homeworld
+1.066
+Flotte versenden
+9
+
+
+Gesteinsplanet
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+10
+
+
+Eisplanet
+—
+Unbesetzt
+—
+—
+—
+Flotte versenden
+Geosondierung
+Eigener Planet
+Fremder Planet
+Unbesetzt
+Geosondiert
