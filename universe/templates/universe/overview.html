@@ -15,7 +15,7 @@
 {% for galaxy in galaxies %}
 <section class="galaxy" id="galaxie-{{ galaxy.number }}">
   <h3>Galaxie {{ galaxy.number }}
-    <small class="muted">{{ galaxy.size }} Systeme · {{ galaxy.counts.scanned|default:0 }} mit Systemansicht · {{ galaxy.counts.discovered|default:0 }} nur entdeckt</small>
+    <small class="muted">{% if galaxy.info.kind and galaxy.info.kind != "normal" %}{{ galaxy.info.kind|capfirst }}-Galaxie · {% endif %}{% if galaxy.info.unlocked is False %}gesperrt · {% endif %}{{ galaxy.size }} Systeme ·{% if galaxy.info.stargate_count is not None %} {{ galaxy.info.stargate_count }} Sternentore ·{% endif %} {{ galaxy.counts.scanned|default:0 }} mit Systemansicht · {{ galaxy.counts.discovered|default:0 }} nur entdeckt</small>
   </h3>
   <div class="sysgrid">
     {% for cell in galaxy.cells %}
@@ -38,6 +38,9 @@
   mit Strg+A und Strg+C kopieren und <a href="{% url 'paste_new' %}">hier einfügen</a>.
 </article>
 {% endfor %}
+{% if locked_galaxies %}
+<p class="muted"><small>Noch gesperrt: {% for g in locked_galaxies %}Galaxie {{ g.number }}{% if g.kind and g.kind != "normal" %} ({{ g.kind|capfirst }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</small></p>
+{% endif %}
 
 <div class="tm-legend sys-legend">
   <span><i class="sys-sample age-fresh"></i>Systemansicht frisch</span>

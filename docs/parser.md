@@ -28,6 +28,9 @@ A parser recognizes a specific game page in pasted text and turns it into record
 | `api_research` | `ingest/parsers/api_json.py` | JSON of the game API `/research` (object with a `research` list) | **unofficial**, verified with a real response from 2026-12-10 |
 | `api_buildings` | `ingest/parsers/api_json.py` | JSON of the game API `/buildings?planetId=…` (object with a `buildings` list) | **unofficial**, verified with a real response from 2026-12-10 |
 | `api_ranking` | `ingest/parsers/api_json.py` | JSON of the game API `/ranking/overview` (`playerRankings`, `allianceRankings`) | **unofficial**, verified with a real response from 2026-12-10 |
+| `api_galaxies` | `ingest/parsers/api_json.py` | JSON of the game API galaxy list (`galaxies` with `galaxy_number`) | **unofficial**, verified with a real response from 2026-12-10 |
+| `api_systems` | `ingest/parsers/api_json.py` | JSON of the game API systems of one galaxy (`galaxy`, `systems`) | **unofficial**, verified with a real response from 2026-12-10 |
+| `api_system` | `ingest/parsers/api_json.py` | JSON of the game API solar system (`galaxy_number`, `system_number`, `positions`) | **unofficial**, verified with a real response from 2026-12-10 |
 
 What to copy (in-game menu names are German):
 
@@ -85,7 +88,10 @@ mapped to the building "Universität" via the slug as soon as its page is pasted
 The game front end loads its data as JSON from `api.iceuniverse.de`. The API is undocumented,
 and whether players may use it is **not confirmed** (as of 2026-12-10). iudb therefore never
 calls it and never accepts cookies or tokens: a member copies a response from the browser's
-developer tools (F12 → Netzwerk → request → Antwort) and pastes it like any page. Supported:
+developer tools (F12 → Netzwerk → request → Antwort) and pastes it like any page, or saves it
+as a file and uploads it on the same page ("Oder JSON-Dateien hochladen", up to 10 files at
+once, each a UTF-8 JSON object within `IUDB_MAX_PASTE_CHARS`). Every file becomes its own
+`Paste`, exactly as if it had been pasted. Supported:
 
 - **`/research`:** all research with category, EVO, FP and resource costs, effects,
   requirements and unlocks. `status: completed` marks the research as owned for the submitter.
@@ -99,6 +105,21 @@ developer tools (F12 → Netzwerk → request → Antwort) and pastes it like an
   building categories; those from the pasted buildings page are kept.
 - **`/ranking/overview`:** player rankings for total, buildings and research, and the alliance
   total ranking. Points are rounded to whole numbers. `isCurrentPlayer` marks the own row.
+- **Galaxy list (`galaxies`):** type (`normal`, `chaos`), unlocked, number of systems and
+  stargates per galaxy, stored as `universe.Galaxy`. The universe overview uses the number of
+  systems as grid size and lists locked galaxies below the grids.
+- **Systems of a galaxy (`galaxy`, `systems`):** like the galaxy map page (`galaxy_map`
+  records). Visible systems count as discovered, `stargate` as stargate, `nebula_type` becomes
+  the feature ("Gelber Nebel"). Invisible systems only mean the submitter has not discovered
+  them.
+- **Solar system (`positions`):** like the solar system page (`galaxy_system` records) with
+  planet type, owner, alliance tag and HP/HC, planet name and building points. Body types are
+  named from the scans in the same response (`bodyName`), otherwise `rocky` → Gesteinsplanet,
+  `ice` → Eisplanet; others are left empty with a warning. Occupied positions are "Heimatplanet"
+  or "Kolonie". The response also contains the submitter's **geo scan results**
+  (`geology_scan_findings`); each becomes a `geo_scan` record with the values of the text
+  report. The scan time is cut to seconds, so a scan pasted before as a text report counts as
+  duplicate. The API names no central object; a known one is kept.
 
 Items reference each other by **game id** (`kolonie_felsige_planeten`), which often differs from
 the name. `TechItem.game_id` stores it. Ids resolved within the same response get their display

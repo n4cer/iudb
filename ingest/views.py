@@ -15,16 +15,20 @@ from .services import process, submit
 
 @submit_required
 def paste_new(request):
-    form = PasteForm(request.POST or None)
+    form = PasteForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
-        result = submit(form.cleaned_data["text"], request.user)
-        if not result.already_known:
-            AuditEvent.log(
-                request,
-                "paste.submitted",
-                f"Text #{result.paste.pk} eingefügt ({result.paste.parser_key or 'nicht erkannt'})",
-            )
-        return render(request, "ingest/result.html", {"result": result, "paste": result.paste})
+        results = []
+        for source, text in form.texts():
+            result = submit(text, request.user, source=source)
+            results.append(result)
+            if not result.already_known:
+                how = "eingefügt" if source == "Eingefügter Text" else f"hochgeladen ({source})"
+                AuditEvent.log(
+                    request,
+                    "paste.submitted",
+                    f"Text #{result.paste.pk} {how}: {result.paste.parser_key or 'nicht erkannt'}"[:250],
+                )
+        return render(request, "ingest/result.html", {"results": results})
     return render(request, "ingest/paste_form.html", {"form": form, "parsers": all_parsers()})
 
 

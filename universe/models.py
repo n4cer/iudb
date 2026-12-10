@@ -115,6 +115,25 @@ class PlayerScore(models.Model):
         return f"{self.player} {self.category} {self.recorded_at:%d.%m.%Y}"
 
 
+class Galaxy(models.Model):
+    """A galaxy as listed by the game (only from the API so far)."""
+
+    number = models.PositiveSmallIntegerField("Galaxie", unique=True)
+    kind = models.CharField("Typ", max_length=20, blank=True, help_text="z. B. normal oder chaos")
+    unlocked = models.BooleanField("Freigeschaltet", null=True, blank=True)
+    system_count = models.PositiveSmallIntegerField("Systeme", null=True, blank=True)
+    stargate_count = models.PositiveSmallIntegerField("Sternentore", null=True, blank=True)
+    seen_at = models.DateTimeField("Stand", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Galaxie"
+        verbose_name_plural = "Galaxien"
+        ordering = ["number"]
+
+    def __str__(self):
+        return f"Galaxie {self.number}"
+
+
 class SolarSystem(models.Model):
     galaxy = models.PositiveSmallIntegerField("Galaxie")
     system = models.PositiveSmallIntegerField("System")

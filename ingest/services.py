@@ -18,17 +18,18 @@ class SubmitResult:
     paste: Paste
     already_known: bool = False
     counts: dict[str, int] = field(default_factory=dict)
+    source: str = ""  # e.g. the uploaded file name, for the result page
 
 
-def submit(text: str, user) -> SubmitResult:
+def submit(text: str, user, source: str = "") -> SubmitResult:
     """Store and parse a new text. An identical text is not stored twice."""
     normalized = normalize_text(text)
     existing = Paste.objects.filter(sha256=text_hash(normalized)).order_by("pk").first()
     if existing is not None:
-        return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result))
+        return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result), source=source)
     paste = Paste.objects.create(raw_text=normalized, submitted_by=user)
     process(paste)
-    return SubmitResult(paste=paste, counts=_count(paste.result))
+    return SubmitResult(paste=paste, counts=_count(paste.result), source=source)
 
 
 def process(paste: Paste, parser_key: str | None = None) -> Paste:

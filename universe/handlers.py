@@ -11,7 +11,7 @@ from accounts.models import AuditEvent
 from ingest.handlers import Outcome, handles
 from scans.models import Planet
 
-from .models import Alliance, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
+from .models import Alliance, Galaxy, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
 
 
 def _newer(stored, when) -> bool:
@@ -50,6 +50,30 @@ def save_galaxy_map(record, paste):
     return Outcome(status, message, reverse("universe_overview") + f"#galaxie-{galaxy}")
 
 
+@handles("galaxy_list")
+def save_galaxy_list(record, paste):
+    when = paste.submitted_at
+    created = changed = 0
+    for entry in record.data["galaxies"]:
+        galaxy, is_new = Galaxy.objects.get_or_create(number=entry["number"])
+        if _newer(galaxy.seen_at, when):
+            continue
+        before = (galaxy.kind, galaxy.unlocked, galaxy.system_count, galaxy.stargate_count)
+        galaxy.kind = entry.get("kind") or galaxy.kind
+        for name in ("unlocked", "system_count", "stargate_count"):
+            if entry.get(name) is not None:
+                setattr(galaxy, name, entry[name])
+        galaxy.seen_at = when
+        galaxy.save()
+        created += is_new
+        changed += not is_new and before != (galaxy.kind, galaxy.unlocked, galaxy.system_count, galaxy.stargate_count)
+    unlocked = sum(1 for entry in record.data["galaxies"] if entry.get("unlocked"))
+    status = "created" if created else "updated" if changed else "unchanged"
+    return Outcome(
+        status, f"{len(record.data['galaxies'])} Galaxien, {unlocked} freigeschaltet", reverse("universe_overview")
+    )
+
+
 @handles("galaxy_system")
 def save_solar_system(record, paste):
     data = record.data
@@ -61,7 +85,9 @@ def save_solar_system(record, paste):
 
     system.discovered = True
     system.kind = data.get("kind") or ""
-    system.center = (data.get("center") or "")[:50]
+    system.center = (data.get("center") or system.center)[:50]  # the API names no central object
+    if data.get("features"):
+        system.feature = ", ".join(data["features"])[:100]
     if data.get("position_count"):
         system.position_count = data["position_count"]
     first_scan = system.scanned_at is None
@@ -110,7 +136,7 @@ def _owner(entry, when):
         return None
     player = Player.by_name(entry["owner"])
     alliance = Alliance.by_tag(entry["alliance_tag"]) if entry["alliance_tag"] else None
-    player.set_alliance(alliance, None, when)
+    player.set_alliance(alliance, entry.get("alliance_rank"), when)  # the page shows no rank: None keeps it
     if not _newer(player.last_seen_at, when):
         player.last_seen_at = when
     player.save()

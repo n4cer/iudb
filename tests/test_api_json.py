@@ -1,21 +1,47 @@
 """JSON responses of the game API (unofficial), copied from the browser on 2026-12-10."""
 
-import pytest
+from datetime import datetime
 
-from ingest.parsers.api_json import ApiBuildingsParser, ApiRankingParser, ApiResearchParser
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+
+from accounts.models import AuditEvent
+from ingest.models import Paste
+from ingest.parsers.api_json import (
+    ApiBuildingsParser,
+    ApiGalaxiesParser,
+    ApiRankingParser,
+    ApiResearchParser,
+    ApiSystemParser,
+    ApiSystemsParser,
+)
 from ingest.parsers.base import detect
+from ingest.parsers.geo_report import GeoReportParser
 from ingest.services import process, submit
+from scans.models import GeoScan, Planet
 from techtree.models import OwnedTech, Requirement, TechItem
 from tests.helpers import fixture_text
-from universe.models import Alliance, Player, PlayerScore
+from universe.models import Alliance, Galaxy, Occupation, Player, PlayerScore, SolarSystem
 
 RESEARCH = "api_research_2026-12-10.json"
 BUILDINGS = "api_buildings_2026-12-10.json"
 RANKING = "api_ranking_2026-12-10.json"
+GALAXIES = "api_galaxies_2026-12-10.json"
+SYSTEMS = "api_systems_2026-12-10.json"
+SYSTEM = "api_system_2026-12-10.json"
 
 
 @pytest.mark.parametrize(
-    ("name", "key"), [(RESEARCH, "api_research"), (BUILDINGS, "api_buildings"), (RANKING, "api_ranking")]
+    ("name", "key"),
+    [
+        (RESEARCH, "api_research"),
+        (BUILDINGS, "api_buildings"),
+        (RANKING, "api_ranking"),
+        (GALAXIES, "api_galaxies"),
+        (SYSTEMS, "api_systems"),
+        (SYSTEM, "api_system"),
+    ],
 )
 def test_detects_api_json(name, key):
     assert detect(fixture_text(name)).key == key
@@ -23,7 +49,9 @@ def test_detects_api_json(name, key):
 
 @pytest.mark.parametrize("text", ["{kein json", '{"foo": 1}', "[1, 2]", "Rangliste\nRang\tSpieler"])
 def test_api_parsers_ignore_other_texts(text):
-    for parser in (ApiResearchParser(), ApiBuildingsParser(), ApiRankingParser()):
+    parsers = (ApiResearchParser(), ApiBuildingsParser(), ApiRankingParser())
+    parsers += (ApiGalaxiesParser(), ApiSystemsParser(), ApiSystemParser())
+    for parser in parsers:
         assert parser.recognize(text) == 0.0
 
 
@@ -182,3 +210,120 @@ def test_api_ranking_updates_players_and_alliances(member):
     assert player.alliance.tag == "ALD"
     assert PlayerScore.objects.filter(player=player).count() == 3
     assert Alliance.objects.get(tag="ALA").member_count == 45
+
+
+def test_galaxies_json_parse():
+    galaxies = ApiGalaxiesParser().parse(fixture_text(GALAXIES)).records[0].data["galaxies"]
+    assert len(galaxies) == 10
+    assert galaxies[3] == {"number": 4, "kind": "chaos", "unlocked": False, "system_count": 120, "stargate_count": 0}
+
+
+def test_systems_json_parse():
+    data = ApiSystemsParser().parse(fixture_text(SYSTEMS)).records[0].data
+    assert data["galaxy"] == 3
+    by_number = {s["system"]: s for s in data["systems"]}
+    assert len(by_number) == 120
+    assert by_number[42]["status"] == "discovered"
+    assert by_number[42]["own_planets"] == 1
+    assert by_number[84]["features"] == ["Gelber Nebel"]
+    assert by_number[102]["status"] == "stargate"
+    assert by_number[1]["status"] == "unknown"
+    assert sum(s["status"] != "unknown" for s in data["systems"]) == 39
+
+
+def test_system_json_parse_matches_text_pages():
+    records = ApiSystemParser().parse(fixture_text(SYSTEM)).records
+    system = records[0].data
+    assert (system["galaxy"], system["system"], system["position_count"]) == (3, 42, 10)
+    home = system["planets"][2]
+    assert home == {
+        "position": 3,
+        "planet_type": "Gesteinsplanet",
+        "object_type": "Heimatplanet",
+        "owner": "SpielerM",
+        "alliance_tag": "TAG",
+        "alliance_rank": "",
+        "planet_name": "Homeworld",
+        "points": 1130,
+    }
+    assert system["planets"][1]["planet_type"] == "Eisplanet"
+    assert system["planets"][0]["owner"] == ""
+    scans = {r.data["position"]: r.data for r in records if r.kind == "geo_scan"}
+    assert sorted(scans) == [1, 2, 4, 5, 6, 7, 8, 9, 10]
+    # the same scans as the text reports
+    gold = GeoReportParser().parse(fixture_text("geo_report_gold_2026-12-08.txt")).records[0].data
+    spring = GeoReportParser().parse(fixture_text("geo_report_spring_2026-12-08.txt")).records[0].data
+    for text_scan in (gold, spring):
+        api_scan = scans[text_scan["position"]]
+        for name in ("planet_type", "life_conditions", "ice_amount", "iron_density", "chem_density", "ice_density"):
+            assert api_scan[name] == text_scan[name], name
+        assert (api_scan["gravity"], api_scan["has_moon"], api_scan["specials"]) == (
+            text_scan["gravity"],
+            text_scan["has_moon"],
+            text_scan["specials"],
+        )
+        assert datetime.fromisoformat(api_scan["reported_at"]) == datetime.fromisoformat(text_scan["reported_at"])
+    assert scans[2]["life_conditions"] is None  # ice planet: no properties
+
+
+@pytest.mark.django_db
+def test_api_galaxy_import(member):
+    for name in (GALAXIES, SYSTEMS, SYSTEM):
+        assert submit(fixture_text(name), member).paste.status == "ok"
+    assert Galaxy.objects.get(number=8).kind == "chaos"
+    assert SolarSystem.objects.filter(galaxy=3, discovered=True).count() == 39
+    assert SolarSystem.objects.get(galaxy=3, system=84).feature == "Gelber Nebel"
+    solar = SolarSystem.objects.get(galaxy=3, system=42)
+    assert solar.scanned_at is not None and solar.position_count == 10
+    occupation = Occupation.objects.get(planet__galaxy=3, planet__system=42, planet__position=3)
+    assert occupation.owner.name == "SpielerM"
+    assert occupation.owner.alliance.tag == "TAG"
+    assert GeoScan.objects.count() == 9
+    assert Planet.objects.get(galaxy=3, system=42, position=5).latest_geoscan.specials == "Gold"
+
+
+@pytest.mark.django_db
+def test_api_geo_scan_is_duplicate_of_text_report(member, admin_user):
+    submit(fixture_text("geo_report_gold_2026-12-08.txt"), admin_user)
+    paste = submit(fixture_text(SYSTEM), member).paste
+    entry = next(e for e in paste.result if e["label"] == "Geoscan 3:42:5")
+    assert entry["status"] == "duplicate"
+    assert GeoScan.objects.filter(planet__position=5).count() == 1
+
+
+@pytest.mark.django_db
+def test_universe_overview_uses_galaxy_list(member_client, member):
+    submit(fixture_text(GALAXIES), member)
+    response = member_client.get(reverse("universe_overview"))
+    html = response.content.decode()
+    assert "Galaxie 1" in html and "120 Systeme" in html
+    assert "Noch gesperrt: Galaxie 4 (Chaos)" in html
+
+
+def _upload(name):
+    return SimpleUploadedFile(name, fixture_text(name).encode("utf-8"), content_type="application/json")
+
+
+@pytest.mark.django_db
+def test_upload_several_json_files(member_client, member):
+    response = member_client.post(reverse("paste_new"), {"text": "", "files": [_upload(GALAXIES), _upload(SYSTEM)]})
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert GALAXIES in html and SYSTEM in html
+    assert sorted(Paste.objects.values_list("parser_key", flat=True)) == ["api_galaxies", "api_system"]
+    assert Paste.objects.get(parser_key="api_system").raw_text == fixture_text(SYSTEM).strip("\n")
+    assert AuditEvent.objects.filter(action="paste.submitted").count() == 2
+
+
+@pytest.mark.django_db
+def test_upload_rejects_non_json(member_client):
+    bad = SimpleUploadedFile("kaputt.json", b"kein json", content_type="application/json")
+    response = member_client.post(reverse("paste_new"), {"text": "", "files": [bad]})
+    assert "kein gültiges JSON" in response.content.decode()
+    assert not Paste.objects.exists()
+
+
+@pytest.mark.django_db
+def test_paste_needs_text_or_file(member_client):
+    response = member_client.post(reverse("paste_new"), {"text": "  "})
+    assert "Bitte Text einfügen oder eine JSON-Datei auswählen." in response.content.decode()

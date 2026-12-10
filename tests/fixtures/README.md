@@ -16,4 +16,6 @@ To add a real copy:
 JSON responses of the game API (`api_*.json`) are stored compact as received. Anonymize
 `username` and alliance `name`/`tag` in rankings and `firstResearcher.username` in research the
 same way (`Spieler001` by total rank, `ALA`/`Allianz A` by alliance rank). The buildings response
-contains no player names or coordinates.
+contains no player names or coordinates. In galaxy and system responses, replace the own
+coordinates like the text pages do (galaxy 2 → 3, system 99 ↔ 42) and the owner's name, alliance
+tag and ids (`SpielerM`, `TAG`).

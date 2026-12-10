@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Alliance, Occupation, PlanetEvent, Player, Reservation, SolarSystem
+from .models import Alliance, Galaxy, Occupation, PlanetEvent, Player, Reservation, SolarSystem
 
 
 @admin.register(Alliance)
@@ -15,6 +15,11 @@ class PlayerAdmin(admin.ModelAdmin):
     list_display = ["name", "alliance", "alliance_rank", "points", "rank", "last_seen_at"]
     list_filter = ["alliance"]
     search_fields = ["name"]
+
+
+@admin.register(Galaxy)
+class GalaxyAdmin(admin.ModelAdmin):
+    list_display = ["number", "kind", "unlocked", "system_count", "stargate_count", "seen_at"]
 
 
 @admin.register(SolarSystem)

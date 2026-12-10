@@ -91,12 +91,14 @@ divisor.
 
 ### Import JSON from the game API
 
-- **Status:** in progress (parsers for research, buildings and ranking done, 2026-12-10)
+- **Status:** in progress (research, buildings, ranking, galaxy list, systems, solar system with
+  geo scans and file upload done, 2026-12-10)
 - **Source:** user, 2026-12-10, based on observations of the game front end
 - **Area:** `ingest/parsers/api_json.py`, `techtree` (`TechItem.game_id`)
 
-Members paste JSON responses of `api.iceuniverse.de` (`/research`, `/buildings?planetId=…`,
-`/ranking/overview`) copied from the browser's developer tools. iudb never calls the API and
+Members paste or upload JSON responses of `api.iceuniverse.de` (`/research`,
+`/buildings?planetId=…`, `/ranking/overview`, galaxy list, systems of a galaxy, solar system)
+copied from the browser's developer tools. iudb never calls the API and
 accepts no cookies. See `docs/parser.md`.
 
 Open:
@@ -106,7 +108,9 @@ Open:
   `reparse`).
 - The level of detail may change at any time (alpha); the parsers are tolerant, but expect to
   bump their versions.
-- Not yet: file upload instead of pasting, `/planet`, `/planets`, `/shipyard`, `/galaxies`.
+- Not yet: `/planet`, `/planets`, `/shipyard`.
+- Solar system JSON: the text label for colonies other than the home world is assumed to be
+  "Kolonie"; check against a system view with a colony.
 - A per-entry diff against the previous import is covered by `TechItemRevision`; a summary view
   "what changed in the last import" could help with alpha balancing.
 - Text pastes of a name that exists as research and building ("Biosphären") now go to the item

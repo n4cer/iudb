@@ -1,8 +1,9 @@
 """JSON responses of the game's web API (``api.iceuniverse.de``), copied by a member.
 
 The game front end loads its data as JSON. A member can copy a response from the browser's
-developer tools (tab "Netzwerk", request ``/research``, ``/buildings?planetId=…`` or
-``/ranking/overview``) and paste it like any other page. iudb never contacts the API and
+developer tools (tab "Netzwerk", e.g. ``/research``, ``/buildings?planetId=…``,
+``/ranking/overview``, ``/galaxies`` or the galaxy and system views) and paste or upload it
+like any other page. iudb never contacts the API and
 never handles session cookies.
 
 The API is **unofficial and undocumented** (as of 2026-12-10); whether its use is allowed is
@@ -19,6 +20,7 @@ and a provisional name made from the id, which the tech tree resolves by game id
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from functools import lru_cache
 
 from .base import ParsedRecord, Parser, ParseResult, register
@@ -583,4 +585,234 @@ class ApiRankingParser(Parser):
             result.records.append(record)
         if not result.records:
             result.warnings.append("Keine Rangliste im JSON gefunden.")
+        return result
+
+
+# --------------------------------------------------------------------------- galaxies and systems
+
+# body types without a scan in the same response; others come from the scans' "bodyName"
+BODY_TYPES = {"rocky": "Gesteinsplanet", "ice": "Eisplanet"}
+NEBULAE = {"yellow": "Gelber Nebel", "green": "Grüner Nebel", "red": "Roter Nebel", "blue": "Blauer Nebel"}
+
+
+def _nebula(value) -> list[str]:
+    if not isinstance(value, str) or value in ("", "none"):
+        return []
+    return [NEBULAE.get(value, f"Nebel ({value})")]
+
+
+@register
+class ApiGalaxiesParser(Parser):
+    key = "api_galaxies"
+    label = "Galaxienliste (JSON aus der Spiel-API, inoffiziell)"
+    version = 1
+
+    def recognize(self, text: str) -> float:
+        data = load(text)
+        if data is None or not _dicts(data.get("galaxies")):
+            return 0.0
+        return 0.99 if "galaxy_number" in _dicts(data["galaxies"])[0] else 0.0
+
+    def parse(self, text: str) -> ParseResult:
+        result = ParseResult(warnings=[UNOFFICIAL])
+        galaxies = []
+        for entry in _dicts((load(text) or {}).get("galaxies")):
+            number = _number(entry.get("galaxy_number"))
+            if not isinstance(number, int):
+                continue
+            galaxies.append(
+                {
+                    "number": number,
+                    "kind": str(entry.get("galaxy_type") or ""),
+                    "unlocked": entry["is_unlocked"] if isinstance(entry.get("is_unlocked"), bool) else None,
+                    "system_count": _number(entry.get("system_count")),
+                    "stargate_count": _number(entry.get("stargate_count")),
+                }
+            )
+        if galaxies:
+            result.records.append(
+                ParsedRecord(kind="galaxy_list", label=f"Galaxienliste ({len(galaxies)})", data={"galaxies": galaxies})
+            )
+        else:
+            result.warnings.append("Keine Galaxie im JSON gefunden.")
+        return result
+
+
+@register
+class ApiSystemsParser(Parser):
+    """All systems of one galaxy (``galaxy`` and ``systems``), like the galaxy map page."""
+
+    key = "api_systems"
+    label = "Galaxiekarte (JSON aus der Spiel-API, inoffiziell)"
+    version = 1
+
+    def recognize(self, text: str) -> float:
+        data = load(text)
+        if data is None or not isinstance(data.get("galaxy"), dict) or not _dicts(data.get("systems")):
+            return 0.0
+        return 0.99 if "system_number" in _dicts(data["systems"])[0] else 0.0
+
+    def parse(self, text: str) -> ParseResult:
+        result = ParseResult(warnings=[UNOFFICIAL])
+        data = load(text) or {}
+        galaxy = _number(data["galaxy"].get("galaxy_number")) if isinstance(data.get("galaxy"), dict) else None
+        if not isinstance(galaxy, int):
+            result.warnings.append("Keine Galaxienummer gefunden.")
+            return result
+        systems = []
+        for entry in _dicts(data.get("systems")):
+            number = _number(entry.get("system_number"))
+            if not isinstance(number, int):
+                continue
+            # "unknown"/invisible only means the submitter has not discovered the system
+            if entry.get("system_type") == "stargate":
+                status, label = "stargate", "Sternentor"
+            elif entry.get("is_visible") is True or entry.get("system_type") not in (None, "unknown"):
+                status, label = "discovered", "Entdeckt"
+            else:
+                status, label = "unknown", "Unbekannt"
+            systems.append(
+                {
+                    "system": number,
+                    "status": status,
+                    "label": label,
+                    "features": _nebula(entry.get("nebula_type")),
+                    "own_planets": _number(entry.get("own_planet_count")) or 0,
+                }
+            )
+        if systems:
+            result.records.append(
+                ParsedRecord(
+                    kind="galaxy_map",
+                    label=f"Galaxiekarte {galaxy} ({len(systems)} Systeme)",
+                    data={"galaxy": galaxy, "systems": systems},
+                )
+            )
+        return result
+
+
+def _round(value, digits=2):
+    number = _number(value)
+    return None if number is None else round(float(number), digits)
+
+
+def _geo_scan(galaxy: int, system: int, position: dict) -> ParsedRecord | None:
+    """Geo scan results the game shows in the system view (same values as the report)."""
+    findings = position.get("geology_scan_findings")
+    completed = position.get("geology_scan_completed_at")
+    if not isinstance(findings, dict) or not isinstance(completed, str):
+        return None
+    try:
+        reported_at = datetime.fromisoformat(completed.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    # the report shows seconds: the same scan pasted as text must be recognized as duplicate
+    reported_at = reported_at.replace(microsecond=0)
+    props = findings.get("properties") if isinstance(findings.get("properties"), dict) else {}
+    specials, extra = [], {}
+    for feature in _dicts(props.get("features")):
+        label = str(feature.get("label") or feature.get("id") or "")
+        if feature.get("id") == "natural_spring" and _number(props.get("naturalSpringWaterPerHour")) is not None:
+            label += f" ({_de(_number(props['naturalSpringWaterPerHour']))} / h)"
+        if label:
+            specials.append(label)
+    if props.get("naturalSpringExhausted"):
+        extra["Quelle erschöpft"] = "ja"
+    if _number(props.get("indigenousWaterPerHour")) is not None:
+        extra["Einheimisches Wasser pro Stunde"] = _number(props["indigenousWaterPerHour"])
+    ice = _number(findings.get("iceDeposit"))
+    coords = f"{galaxy}:{system}:{position['position']}"
+    data = {
+        "galaxy": galaxy,
+        "system": system,
+        "position": position["position"],
+        "reported_at": reported_at.isoformat(),
+        "extra": extra,
+        "planet_type": str(findings.get("bodyName") or ""),
+        "life_conditions": _round(findings.get("habitability")),
+        "ice_amount": None if ice is None else int(ice),
+        "iron_density": _round(props.get("ironDensity")),
+        "chem_density": _round(props.get("chemicalDensity")),
+        "ice_density": _round(props.get("iceDensity")),
+        "gravity": _round(props.get("gravity")),
+        "has_moon": props["hasMoon"] if isinstance(props.get("hasMoon"), bool) else None,
+        "specials": ", ".join(specials),
+    }
+    return ParsedRecord(kind="geo_scan", label=f"Geoscan {coords}", data=data)
+
+
+@register
+class ApiSystemParser(Parser):
+    """One solar system (``positions``) with occupation and the geo scans known to the submitter."""
+
+    key = "api_system"
+    label = "Sonnensystem mit Geoscans (JSON aus der Spiel-API, inoffiziell)"
+    version = 1
+
+    def recognize(self, text: str) -> float:
+        data = load(text)
+        if data is None or not _dicts(data.get("positions")):
+            return 0.0
+        return 0.99 if "galaxy_number" in data and "system_number" in data else 0.0
+
+    def parse(self, text: str) -> ParseResult:
+        result = ParseResult(warnings=[UNOFFICIAL])
+        data = load(text) or {}
+        galaxy, system = _number(data.get("galaxy_number")), _number(data.get("system_number"))
+        if not isinstance(galaxy, int) or not isinstance(system, int):
+            result.warnings.append("Keine Systemkoordinaten gefunden.")
+            return result
+        positions = sorted(
+            (p for p in _dicts(data.get("positions")) if isinstance(_number(p.get("position")), int)),
+            key=lambda p: p["position"],
+        )
+        body_names = dict(BODY_TYPES)
+        for position in positions:
+            findings = position.get("geology_scan_findings")
+            if isinstance(findings, dict) and findings.get("bodyType") and findings.get("bodyName"):
+                body_names[findings["bodyType"]] = findings["bodyName"]
+
+        warnings: list[str] = []
+        planets = []
+        for position in positions:
+            body = position.get("body_type")
+            planet_type = body_names.get(body, "") if isinstance(body, str) else ""
+            if body and not planet_type:
+                warnings.append(f"Unbekannter Himmelskörpertyp „{body}“ auf Position {position['position']}.")
+            owner = position.get("owner_name") if position.get("occupied") and position.get("owner_name") else ""
+            role = str(position.get("owner_alliance_role") or "").lower()
+            if position.get("is_homeworld"):
+                object_type = "Heimatplanet"
+            elif owner:
+                object_type = "Kolonie"
+            else:
+                object_type = ""
+            planets.append(
+                {
+                    "position": position["position"],
+                    "planet_type": planet_type,
+                    "object_type": object_type,
+                    "owner": owner,
+                    "alliance_tag": str(position.get("owner_alliance_tag") or "") if owner else "",
+                    "alliance_rank": (role if role in {"hp", "hc"} else "") if owner else None,
+                    "planet_name": str(position.get("planet_name") or "") if owner else "",
+                    "points": _number(position.get("building_points")) if owner else None,
+                }
+            )
+        record = {
+            "galaxy": galaxy,
+            "system": system,
+            "center": "",
+            "kind": "stargate" if data.get("system_type") == "stargate" else "",
+            "position_count": len(positions) or None,
+            "features": _nebula(data.get("nebula_type")),
+            "planets": planets,
+        }
+        result.records.append(
+            ParsedRecord(kind="galaxy_system", label=f"System {galaxy}:{system}", data=record, warnings=warnings)
+        )
+        for position in positions:
+            scan = _geo_scan(galaxy, system, position)
+            if scan:
+                result.records.append(scan)
         return result

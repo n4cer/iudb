@@ -2,10 +2,15 @@
 {% block title %}Einfügen · {% endblock %}
 {% block content %}
 <h2>Bericht einfügen</h2>
-<form method="post">{% csrf_token %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  {{ form.non_field_errors }}
   {{ form.text.errors }}
   {{ form.text }}
   <small class="muted">{{ form.text.help_text }}</small>
+  <label for="{{ form.files.id_for_label }}">{{ form.files.label }}</label>
+  {{ form.files.errors }}
+  {{ form.files }}
+  <small class="muted">{{ form.files.help_text }}</small>
   <button type="submit">Auswerten</button>
 </form>
 <details>
@@ -13,7 +18,7 @@
   <ul>
     {% for parser in parsers %}<li>{{ parser.label }}</li>{% endfor %}
   </ul>
-  <p class="muted"><small>JSON aus der Spiel-API (inoffiziell, Nutzung nicht bestätigt): Im Spiel die Entwicklertools öffnen (F12), Reiter „Netzwerk“, die Anfrage <code>research</code>, <code>buildings?planetId=…</code> oder <code>overview</code> (Rangliste) wählen, unter „Antwort“ den Inhalt kopieren und hier einfügen. iudb ruft die API nie selbst auf; bitte keine Cookies oder Zugangsdaten einfügen.</small></p>
+  <p class="muted"><small>JSON aus der Spiel-API (inoffiziell, Nutzung nicht bestätigt): Im Spiel die Entwicklertools öffnen (F12), Reiter „Netzwerk“, die Anfrage <code>research</code>, <code>buildings?planetId=…</code> oder <code>overview</code> (Rangliste) wählen, unter „Antwort“ den Inhalt kopieren und hier einfügen oder als Datei speichern und hochladen. Ebenso die Galaxienliste, die Systeme einer Galaxie und ein einzelnes Sonnensystem (mit den eigenen Geoscans). iudb ruft die API nie selbst auf; bitte keine Cookies oder Zugangsdaten einfügen.</small></p>
   <p class="muted"><small>Nicht erkannte Texte werden trotzdem gespeichert. Ein Admin kann sie auswerten, sobald der Parser angepasst ist.</small></p>
 </details>
 {% endblock %}

@@ -19,7 +19,7 @@ from scans.models import Planet
 from scans.rating import rate
 
 from .forms import PLAYER_SORTS, AllianceStatusForm, PlayerFilterForm, ReservationForm
-from .models import Alliance, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
+from .models import Alliance, Galaxy, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
 
 
 def age_bucket(dt, site) -> str:
@@ -52,10 +52,16 @@ def universe_overview(request):
     geoscanned = set(Planet.objects.filter(latest_geoscan__isnull=False).values_list("galaxy", "system"))
 
     planet_max = dict(Planet.objects.values_list("galaxy").annotate(top=Max("system")))
-    galaxy_numbers = sorted({g for g, _ in systems} | set(planet_max))
+    known = {g.number: g for g in Galaxy.objects.all()}
+    # galaxies from the API list: only unlocked ones get a grid, locked ones are listed below
+    galaxy_numbers = sorted({g for g, _ in systems} | set(planet_max) | {n for n, g in known.items() if g.unlocked})
     galaxies = []
     for galaxy in galaxy_numbers:
-        top = max([s for g, s in systems if g == galaxy] + [planet_max.get(galaxy, 0)])
+        info = known.get(galaxy)
+        top = max(
+            [s for g, s in systems if g == galaxy]
+            + [planet_max.get(galaxy, 0), (info.system_count or 0) if info else 0]
+        )
         cells, counts = [], defaultdict(int)
         for number in range(1, top + 1):
             key = (galaxy, number)
@@ -79,10 +85,11 @@ def universe_overview(request):
                     "geo": key in geoscanned,
                 }
             )
-        galaxies.append({"number": galaxy, "cells": cells, "counts": counts, "size": top})
+        galaxies.append({"number": galaxy, "cells": cells, "counts": counts, "size": top, "info": info})
 
     context = {
         "galaxies": galaxies,
+        "locked_galaxies": [g for n, g in sorted(known.items()) if n not in galaxy_numbers],
         "stats": {
             "players": Player.objects.count(),
             "alliances": Alliance.objects.count(),
