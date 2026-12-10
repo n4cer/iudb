@@ -1,0 +1,11 @@
+{% load iudb %}<table class="compact">
+  <tbody>
+  {% for line in lines %}
+    <tr>
+      <td>{% if line.ship %}<a href="{{ line.ship.get_absolute_url }}">{{ line.ship }}</a>{% else %}{{ line.resource }}{% endif %}</td>
+      <td class="num">{{ line.delivered|de_number }} / {{ line.quantity|de_number }}</td>
+      <td style="width: 30%"><div class="progress" title="{{ line.percent }} %"><span style="width: {{ line.percent }}%"></span></div></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

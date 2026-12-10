@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "scans",
     "techtree",
     "universe",
+    "logistics",
 ]
 
 MIDDLEWARE = [

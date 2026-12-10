@@ -239,3 +239,9 @@ details.reserve form { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .
 details.reserve input, details.reserve select, details.reserve button { width: auto; margin: 0; padding: .2rem .5rem; height: auto; font-size: .85rem; }
 .spark { width: 100%; max-width: 30rem; height: 3rem; display: block; margin-bottom: .5rem; }
 .spark polyline { fill: none; stroke: var(--pico-primary); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+/* orders */
+.qty-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0 1rem; }
+.badge.priority-0 { background: var(--pico-muted-border-color); }
+.badge.priority-1 { background: color-mix(in srgb, var(--pico-primary-background) 35%, transparent); }
+.badge.priority-2 { background: var(--dip-war); color: #fff; }

@@ -28,6 +28,9 @@ The user interface is in German, like the game. Code, comments and documentation
   (own, Bündnis, NAP, Krieg). Ownership changes are recorded. Members can **reserve free
   planets** ("bitte nicht besiedeln"); a reservation ends when it expires, is released or the
   planet shows up colonised. The geo scan list shows owners and filters on free planets.
+- **Orders:** members order resources or ships (from the tech tree) to one of their planets,
+  with purpose and priority. Others record what they sent as partial deliveries; an order is
+  done when everything has arrived, or when the requester closes or cancels it.
 - **Monitoring (optional):** Prometheus metrics at `/metrics` behind a token, and logfmt lines
   for logins, failed logins and other audit events (see [docs/operations.md](docs/operations.md)).
 - **Database of your choice:** SQLite (default), PostgreSQL or MariaDB/MySQL.

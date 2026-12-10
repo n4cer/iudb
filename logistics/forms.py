@@ -1,0 +1,103 @@
+from django import forms
+
+from ingest.parsers.util import parse_coords
+from techtree.models import Resource, TechItem
+
+from .models import NOT_TRANSPORTABLE, Order
+
+
+def orderable_resources():
+    return Resource.objects.exclude(key__in=NOT_TRANSPORTABLE)
+
+
+def orderable_ships():
+    return TechItem.objects.filter(kind=TechItem.Kind.SHIP).order_by("name")
+
+
+class OrderForm(forms.Form):
+    """Order header plus one quantity field per transportable resource and per known ship."""
+
+    target = forms.CharField(label="Zielplanet", max_length=20, help_text="Koordinaten, z. B. 3:42:3")
+    priority = forms.TypedChoiceField(
+        label="Priorität", choices=Order.Priority.choices, coerce=int, initial=Order.Priority.NORMAL
+    )
+    purpose = forms.CharField(label="Zweck", max_length=100, required=False, help_text="z. B. Ausbau Werft")
+    note = forms.CharField(label="Notiz", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.resource_fields = []
+        self.ship_fields = []
+        for resource in orderable_resources():
+            name = f"res_{resource.pk}"
+            self.fields[name] = forms.IntegerField(label=resource.name, min_value=0, required=False)
+            self.resource_fields.append((name, resource))
+        for ship in orderable_ships():
+            name = f"ship_{ship.pk}"
+            self.fields[name] = forms.IntegerField(label=ship.name, min_value=0, required=False)
+            self.ship_fields.append((name, ship))
+
+    def clean_target(self):
+        coords = parse_coords(self.cleaned_data["target"])
+        if coords is None:
+            raise forms.ValidationError("Bitte Koordinaten wie 3:42:3 angeben.")
+        return coords
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.items():
+            raise forms.ValidationError("Bitte mindestens eine Menge angeben.")
+        return cleaned
+
+    def items(self):
+        """(resource, ship, quantity) for every field with a quantity above zero."""
+        result = []
+        for name, resource in self.resource_fields:
+            if self.cleaned_data.get(name):
+                result.append((resource, None, self.cleaned_data[name]))
+        for name, ship in self.ship_fields:
+            if self.cleaned_data.get(name):
+                result.append((None, ship, self.cleaned_data[name]))
+        return result
+
+    def bound_resource_fields(self):
+        return [self[name] for name, _ in self.resource_fields]
+
+    def bound_ship_fields(self):
+        return [self[name] for name, _ in self.ship_fields]
+
+
+class DeliveryForm(forms.Form):
+    """One quantity field per order line that still has something open."""
+
+    def __init__(self, *args, lines=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.lines = [line for line in lines if line.remaining > 0]
+        for line in self.lines:
+            self.fields[f"line_{line.pk}"] = forms.IntegerField(
+                label=str(line.item), min_value=0, max_value=line.remaining, required=False
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.errors and not self.items():
+            raise forms.ValidationError("Bitte mindestens eine Menge angeben.")
+        return cleaned
+
+    def items(self):
+        return [
+            (line, self.cleaned_data[f"line_{line.pk}"])
+            for line in self.lines
+            if self.cleaned_data.get(f"line_{line.pk}")
+        ]
+
+    def rows(self):
+        return [(line, self[f"line_{line.pk}"]) for line in self.lines]
+
+
+STATUS_FILTER = [("open", "offen"), ("done", "erledigt"), ("cancelled", "storniert"), ("all", "alle")]
+
+
+class OrderFilterForm(forms.Form):
+    status = forms.ChoiceField(label="Status", choices=STATUS_FILTER, required=False)
+    mine = forms.BooleanField(label="nur meine", required=False)

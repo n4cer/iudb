@@ -1,0 +1,178 @@
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Prefetch
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from accounts.models import AuditEvent
+from accounts.permissions import submit_required
+from ingest.parsers.util import parse_coords
+
+from .forms import DeliveryForm, OrderFilterForm, OrderForm
+from .models import Delivery, Order, OrderLine
+
+
+def _lines_prefetch():
+    return Prefetch("lines", queryset=OrderLine.objects.with_delivered().select_related("resource", "ship"))
+
+
+def order_list(request):
+    form = OrderFilterForm(request.GET or None)
+    status, mine = "open", False
+    if form.is_valid():
+        status = form.cleaned_data["status"] or "open"
+        mine = form.cleaned_data["mine"]
+    orders = Order.objects.select_related("requester").prefetch_related(_lines_prefetch())
+    if status != "all":
+        orders = orders.filter(status=status)
+    if status != "open":
+        orders = orders.order_by("-created_at")
+    if mine:
+        orders = orders.filter(requester=request.user)
+    page = Paginator(orders, 50).get_page(request.GET.get("page"))
+    context = {"form": form, "page": page, "status": status, "mine": mine}
+    return render(request, "logistics/order_list.html", context)
+
+
+@submit_required
+def order_create(request):
+    initial = {}
+    home = parse_coords(request.user.home_planet)
+    if home:
+        initial["target"] = "{}:{}:{}".format(*home)
+    form = OrderForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        galaxy, system, position = form.cleaned_data["target"]
+        with transaction.atomic():
+            order = Order.objects.create(
+                requester=request.user,
+                galaxy=galaxy,
+                system=system,
+                position=position,
+                priority=form.cleaned_data["priority"],
+                purpose=form.cleaned_data["purpose"],
+                note=form.cleaned_data["note"],
+            )
+            OrderLine.objects.bulk_create(
+                OrderLine(order=order, resource=resource, ship=ship, quantity=quantity)
+                for resource, ship, quantity in form.items()
+            )
+        AuditEvent.log(request, "order.created", f"Bestellung #{order.pk} an {order.coords}")
+        messages.success(request, f"Bestellung #{order.pk} angelegt.")
+        return redirect(order)
+    return render(request, "logistics/order_form.html", {"form": form})
+
+
+def order_detail(request, pk):
+    order = get_object_or_404(
+        Order.objects.select_related("requester", "closed_by").prefetch_related(_lines_prefetch()), pk=pk
+    )
+    lines = list(order.lines.all())
+    deliveries = Delivery.objects.filter(line__order=order).select_related("supplier", "line__resource", "line__ship")
+    context = {
+        "order": order,
+        "lines": lines,
+        "deliveries": deliveries,
+        "delivery_form": DeliveryForm(lines=lines) if order.is_open and request.user.can_submit else None,
+        "can_close": order.can_close(request.user),
+    }
+    return render(request, "logistics/order_detail.html", context)
+
+
+@require_POST
+@submit_required
+def delivery_create(request, pk):
+    with transaction.atomic():
+        # lock the order so two deliveries cannot exceed the open quantity together
+        order = get_object_or_404(Order.objects.select_for_update(), pk=pk)
+        if not order.is_open:
+            messages.error(request, "Die Bestellung ist nicht mehr offen.")
+            return redirect(order)
+        lines = list(OrderLine.objects.with_delivered().filter(order=order).select_related("resource", "ship"))
+        form = DeliveryForm(request.POST, lines=lines)
+        if not form.is_valid():
+            for error in form.non_field_errors():
+                messages.error(request, error)
+            for name, errors in form.errors.items():
+                if name != "__all__":
+                    messages.error(request, f"{form.fields[name].label}: {' '.join(errors)}")
+            return redirect(order)
+        items = form.items()
+        Delivery.objects.bulk_create(
+            Delivery(line=line, supplier=request.user, quantity=quantity) for line, quantity in items
+        )
+        order.refresh_status()
+    summary = ", ".join(f"{quantity} {line.item}" for line, quantity in items)
+    AuditEvent.log(request, "order.delivery", f"Lieferung zu Bestellung #{order.pk}: {summary}")
+    messages.success(request, f"Lieferung eingetragen: {summary}.")
+    if order.status == Order.Status.DONE:
+        messages.success(request, f"Bestellung #{order.pk} ist vollständig geliefert.")
+    return redirect(order)
+
+
+@require_POST
+@submit_required
+def delivery_delete(request, pk):
+    delivery = get_object_or_404(Delivery.objects.select_related("line__order", "line__resource", "line__ship"), pk=pk)
+    order = delivery.line.order
+    if not delivery.can_delete(request.user):
+        messages.error(request, "Nur eigene Lieferungen oder als Admin, HP oder HC.")
+        return redirect(order)
+    if order.status == Order.Status.CANCELLED:
+        messages.error(request, "Die Bestellung ist storniert.")
+        return redirect(order)
+    text = str(delivery)
+    with transaction.atomic():
+        delivery.delete()
+        order.refresh_status()
+    AuditEvent.log(request, "order.delivery_deleted", f"Lieferung zu Bestellung #{order.pk} gelöscht: {text}")
+    messages.success(request, "Lieferung gelöscht.")
+    return redirect(order)
+
+
+def _close(request, pk, status, verb):
+    order = get_object_or_404(Order.objects.select_related("requester"), pk=pk)
+    if not order.can_close(request.user):
+        messages.error(request, "Nur die eigene Bestellung oder als Admin, HP oder HC.")
+    elif not order.is_open:
+        messages.error(request, "Die Bestellung ist nicht mehr offen.")
+    else:
+        order.status, order.closed_at, order.closed_by = status, timezone.now(), request.user
+        order.save(update_fields=["status", "closed_at", "closed_by"])
+        AuditEvent.log(request, f"order.{status}", f"Bestellung #{order.pk} von {order.requester} {verb}")
+        messages.success(request, f"Bestellung #{order.pk} {verb}.")
+    return redirect(order)
+
+
+@require_POST
+@submit_required
+def order_close(request, pk):
+    return _close(request, pk, Order.Status.DONE, "als erledigt markiert")
+
+
+@require_POST
+@submit_required
+def order_cancel(request, pk):
+    return _close(request, pk, Order.Status.CANCELLED, "storniert")
+
+
+@require_POST
+@submit_required
+def order_reopen(request, pk):
+    order = get_object_or_404(Order.objects.select_related("requester"), pk=pk)
+    if not order.can_close(request.user):
+        messages.error(request, "Nur die eigene Bestellung oder als Admin, HP oder HC.")
+    elif order.is_open:
+        messages.error(request, "Die Bestellung ist schon offen.")
+    else:
+        order.status, order.closed_at, order.closed_by = Order.Status.OPEN, None, None
+        order.save(update_fields=["status", "closed_at", "closed_by"])
+        order.refresh_status()
+        if order.is_open:
+            AuditEvent.log(request, "order.reopened", f"Bestellung #{order.pk} von {order.requester} wieder geöffnet")
+            messages.success(request, f"Bestellung #{order.pk} ist wieder offen.")
+        else:
+            messages.info(request, f"Bestellung #{order.pk} ist schon vollständig geliefert.")
+    return redirect(order)

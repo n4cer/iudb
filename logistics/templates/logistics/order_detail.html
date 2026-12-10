@@ -1,0 +1,70 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Bestellung #{{ order.pk }} · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Bestellung #{{ order.pk }}</h2>
+  <nav><a href="{% url 'order_list' %}">zurück zur Liste</a></nav>
+</div>
+<p>
+  <strong>{{ order.requester }}</strong> an <a href="{% url 'system_detail' order.galaxy order.system %}">{{ order.coords }}</a>
+  · <span class="badge priority-{{ order.priority }}">{{ order.get_priority_display }}</span>
+  · {{ order.get_status_display }}{% if order.closed_at %} am {{ order.closed_at|date:"d.m.Y H:i" }}{% if order.closed_by %} von {{ order.closed_by }}{% endif %}{% endif %}
+  <br><small class="muted">erstellt {{ order.created_at|date:"d.m.Y H:i" }}</small>
+</p>
+{% if order.purpose %}<p><strong>Zweck:</strong> {{ order.purpose }}</p>{% endif %}
+{% if order.note %}<p>{{ order.note|linebreaksbr }}</p>{% endif %}
+
+<table class="compact striped">
+  <thead><tr><th>Posten</th><th class="num">bestellt</th><th class="num">geliefert</th><th class="num">offen</th><th></th></tr></thead>
+  <tbody>
+  {% for line in lines %}
+    <tr>
+      <td>{% if line.ship %}<a href="{{ line.ship.get_absolute_url }}">{{ line.ship }}</a>{% else %}{{ line.resource }}{% endif %}</td>
+      <td class="num">{{ line.quantity|de_number }}</td>
+      <td class="num">{{ line.delivered|de_number }}</td>
+      <td class="num">{{ line.remaining|de_number }}</td>
+      <td style="width: 25%"><div class="progress" title="{{ line.percent }} %"><span style="width: {{ line.percent }}%"></span></div></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if delivery_form %}
+<article>
+  <h4>Lieferung eintragen</h4>
+  <p class="muted"><small>Trage ein, was du im Spiel an {{ order.coords }} geschickt hast.</small></p>
+  <form method="post" action="{% url 'delivery_create' order.pk %}">{% csrf_token %}
+    <div class="qty-grid">{% for line, field in delivery_form.rows %}<div>{{ field.as_field_group }}<small class="muted">offen: {{ line.remaining|de_number }}</small></div>{% endfor %}</div>
+    <button type="submit">Lieferung eintragen</button>
+  </form>
+</article>
+{% endif %}
+
+{% if can_close %}
+<p>
+  {% if order.is_open %}
+  <form method="post" action="{% url 'order_close' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">als erledigt markieren</button></form>
+  <form method="post" action="{% url 'order_cancel' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">stornieren</button></form>
+  {% else %}
+  <form method="post" action="{% url 'order_reopen' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">wieder öffnen</button></form>
+  {% endif %}
+</p>
+{% endif %}
+
+<h4>Lieferungen</h4>
+<table class="compact">
+  <tbody>
+  {% for delivery in deliveries %}
+    <tr>
+      <td>{{ delivery.created_at|date:"d.m. H:i" }}</td>
+      <td>{{ delivery.supplier }}</td>
+      <td class="num">{{ delivery.quantity|de_number }}</td>
+      <td>{{ delivery.line.item }}</td>
+      <td>{% if order.status != "cancelled" and user.can_submit %}{% if delivery.supplier_id == user.pk or user.can_manage_members %}
+        <form method="post" action="{% url 'delivery_delete' delivery.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">löschen</button></form>
+      {% endif %}{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td class="muted">Noch keine Lieferungen.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

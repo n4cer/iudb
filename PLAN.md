@@ -208,7 +208,8 @@ show the duration. Find out where the game shows the rate and whether it can be 
 - **Area:** new app
 
 - Production and resources per member and colony.
-- Orders between members (resources, ships), trade ads and incoming deliveries *(GitHub)*.
+- Trade ads and incoming deliveries *(GitHub)*. Orders between members are done (see
+  "Orders of resources and ships" under Done).
 - Alliance treasury and transfer statistics.
 
 ### Calculators
@@ -240,6 +241,32 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Orders of resources and ships
+
+- **Status:** done (2026-12-11)
+- **Source:** user, 2026-12-11; iwdb `m_bestellung`, `m_bestellung_schiffe` *(GitHub)*
+- **Area:** new app `logistics`
+
+A member orders resources and ships to a planet (coordinates, default: home planet), with
+purpose ("Zweck") and priority (niedrig / normal / dringend). Ships can only be chosen from the
+tech tree (kind "Schiff"). Other members record partial deliveries; a delivery cannot exceed
+the open quantity. When every line is delivered, the order is done automatically; deleting a
+delivery opens it again. The requester, admins, HP and HC can mark an order as done, cancel
+it or open it again; suppliers (or managers) can delete their deliveries. Guests can read.
+
+Decisions (user, 2026-12-11): partial deliveries as in the iwdb; ships can be handed over to
+other players in the game; ships only from the tech tree; extra fields are purpose and
+priority (no deadline, no payment).
+
+Open:
+
+- Energy and population are assumed not to be transportable and are not offered
+  (`NOT_TRANSPORTABLE` in `logistics/models.py`). Check in the game, also for credits.
+- Orders cannot be edited yet; cancel and create a new one.
+- Match deliveries automatically against fleet pastes once the game's fleet pages are known
+  (iwdb `m_lieferung`).
+- No notifications; members have to look at the list.
 
 ### Derive "owned" buildings from owned research
 

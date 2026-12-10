@@ -1,0 +1,163 @@
+"""Orders of resources and ships between alliance members, with partial deliveries."""
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q, Sum
+from django.urls import reverse
+from django.utils import timezone
+
+# Resources that cannot be sent to another planet.
+NOT_TRANSPORTABLE = {"energie", "bevoelkerung"}
+
+
+class Order(models.Model):
+    """A member asks for resources and/or ships at one of their planets."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "offen"
+        DONE = "done", "erledigt"
+        CANCELLED = "cancelled", "storniert"
+
+    class Priority(models.IntegerChoices):
+        LOW = 0, "niedrig"
+        NORMAL = 1, "normal"
+        URGENT = 2, "dringend"
+
+    requester = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="orders", verbose_name="Besteller"
+    )
+    galaxy = models.PositiveSmallIntegerField("Galaxie")
+    system = models.PositiveSmallIntegerField("System")
+    position = models.PositiveSmallIntegerField("Position")
+    purpose = models.CharField("Zweck", max_length=100, blank=True, help_text="z. B. Ausbau Werft")
+    note = models.TextField("Notiz", blank=True)
+    priority = models.PositiveSmallIntegerField("Priorität", choices=Priority.choices, default=Priority.NORMAL)
+    status = models.CharField("Status", max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True)
+    created_at = models.DateTimeField("Erstellt", auto_now_add=True)
+    closed_at = models.DateTimeField("Abgeschlossen", null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Leer, wenn die Bestellung durch die letzte Lieferung erledigt wurde.",
+    )
+
+    class Meta:
+        verbose_name = "Bestellung"
+        verbose_name_plural = "Bestellungen"
+        ordering = ["-priority", "created_at"]
+
+    def __str__(self):
+        return f"#{self.pk} {self.coords} für {self.requester}"
+
+    def get_absolute_url(self):
+        return reverse("order_detail", args=[self.pk])
+
+    @property
+    def coords(self):
+        return f"{self.galaxy}:{self.system}:{self.position}"
+
+    @property
+    def is_open(self):
+        return self.status == self.Status.OPEN
+
+    def can_close(self, user) -> bool:
+        """The requester, admins, HP and HC may close or cancel an order."""
+        return user.can_submit and (user.pk == self.requester_id or user.can_manage_members)
+
+    def refresh_status(self) -> None:
+        """Mark the order done when every line is delivered, and open again when a delivery is
+        removed from an order the last delivery had completed. Manual closes stay closed."""
+        if self.status == self.Status.CANCELLED:
+            return
+        complete = all(line.remaining == 0 for line in self.lines.all())
+        if self.status == self.Status.OPEN and complete:
+            self.status, self.closed_at, self.closed_by = self.Status.DONE, timezone.now(), None
+        elif self.status == self.Status.DONE and not complete and self.closed_by_id is None:
+            self.status, self.closed_at = self.Status.OPEN, None
+        else:
+            return
+        self.save(update_fields=["status", "closed_at", "closed_by"])
+
+
+class OrderLineQuerySet(models.QuerySet):
+    def with_delivered(self):
+        return self.annotate(delivered_sum=Sum("deliveries__quantity"))
+
+
+class OrderLine(models.Model):
+    """One resource or ship type with the ordered quantity."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
+    resource = models.ForeignKey(
+        "techtree.Resource", on_delete=models.PROTECT, null=True, blank=True, verbose_name="Ressource"
+    )
+    ship = models.ForeignKey(
+        "techtree.TechItem",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        limit_choices_to={"kind": "ship"},
+        verbose_name="Schiff",
+    )
+    quantity = models.PositiveBigIntegerField("Menge")
+
+    objects = OrderLineQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "Bestellposten"
+        verbose_name_plural = "Bestellposten"
+        ordering = ["ship", "resource__order", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(resource__isnull=False, ship__isnull=True) | Q(resource__isnull=True, ship__isnull=False),
+                name="orderline_resource_xor_ship",
+            ),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="orderline_quantity_positive"),
+        ]
+
+    def __str__(self):
+        return f"{self.quantity} {self.item}"
+
+    @property
+    def item(self):
+        return self.ship or self.resource
+
+    @property
+    def delivered(self) -> int:
+        if hasattr(self, "delivered_sum"):
+            return self.delivered_sum or 0
+        return self.deliveries.aggregate(total=Sum("quantity"))["total"] or 0
+
+    @property
+    def remaining(self) -> int:
+        return max(self.quantity - self.delivered, 0)
+
+    @property
+    def percent(self) -> int:
+        return min(100, round(100 * self.delivered / self.quantity)) if self.quantity else 100
+
+
+class Delivery(models.Model):
+    """A member reports that they sent part of an order line."""
+
+    line = models.ForeignKey(OrderLine, on_delete=models.CASCADE, related_name="deliveries")
+    supplier = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="deliveries", verbose_name="Lieferant"
+    )
+    quantity = models.PositiveBigIntegerField("Menge")
+    created_at = models.DateTimeField("Gemeldet", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Lieferung"
+        verbose_name_plural = "Lieferungen"
+        ordering = ["-created_at", "-pk"]
+        constraints = [models.CheckConstraint(condition=Q(quantity__gt=0), name="delivery_quantity_positive")]
+
+    def __str__(self):
+        return f"{self.quantity} {self.line.item} von {self.supplier}"
+
+    def can_delete(self, user) -> bool:
+        return user.can_submit and (user.pk == self.supplier_id or user.can_manage_members)

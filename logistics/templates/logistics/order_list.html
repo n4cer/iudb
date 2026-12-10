@@ -1,0 +1,33 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Bestellungen · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Bestellungen</h2>
+  <nav class="subnav">
+    {% for key, label in form.fields.status.choices %}
+      <a href="?status={{ key }}{% if mine %}&amp;mine=on{% endif %}" {% if status == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <a href="?status={{ status }}{% if not mine %}&amp;mine=on{% endif %}" {% if mine %}aria-current="page"{% endif %}>nur meine</a>
+  </nav>
+</div>
+<p class="muted"><small>Mitglieder bestellen Ressourcen oder Schiffe an einen ihrer Planeten. Wer etwas schickt, trägt die Menge als Lieferung ein; sind alle Posten geliefert, ist die Bestellung erledigt.</small></p>
+{% if user.can_submit %}<p><a href="{% url 'order_create' %}" role="button">Neue Bestellung</a></p>{% endif %}
+<table class="striped">
+  <thead><tr><th>#</th><th>Besteller</th><th>Ziel</th><th>Zweck</th><th>Priorität</th><th>Posten</th><th>Erstellt</th>{% if status != "open" %}<th>Status</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for order in page %}
+    <tr>
+      <td><a href="{{ order.get_absolute_url }}">#{{ order.pk }}</a></td>
+      <td>{{ order.requester }}</td>
+      <td><a href="{% url 'system_detail' order.galaxy order.system %}">{{ order.coords }}</a></td>
+      <td>{{ order.purpose }}</td>
+      <td><span class="badge priority-{{ order.priority }}">{{ order.get_priority_display }}</span></td>
+      <td>{% include "logistics/_lines.html" with lines=order.lines.all %}</td>
+      <td>{{ order.created_at|date:"d.m. H:i" }}</td>
+      {% if status != "open" %}<td>{{ order.get_status_display }}</td>{% endif %}
+    </tr>
+  {% empty %}<tr><td colspan="8" class="muted">Keine Bestellungen.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% include "core/_pagination.html" %}
+{% endblock %}
