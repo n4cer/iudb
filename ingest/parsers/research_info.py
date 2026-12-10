@@ -32,7 +32,7 @@ from __future__ import annotations
 import re
 
 from .base import ParsedRecord, Parser, ParseResult, register
-from .tech_common import parse_grouped_names, split_sections, strip_symbols
+from .tech_common import is_none_text, parse_grouped_names, split_sections, strip_symbols
 from .util import clean_lines, parse_int
 
 EVO_RE = re.compile(r"^(?P<category>.+?)\s*·\s*EVO\s*(?P<evo>\d+)\s*$", re.IGNORECASE)
@@ -45,7 +45,8 @@ LABELS = {
 }
 # from here on only the dialog's status/footer follows
 END_RE = re.compile(
-    r"^(?:(?:Andere )?Forschung läuft|Erforschen|Erforscht|Nicht erforschbar|Zuerst erforscht von|Schließen)\b",
+    r"^(?:(?:Andere )?Forschung (?:läuft|abgeschlossen)|Abgeschlossen|Erforschbar|Erforschen|Erforscht|"
+    r"Nicht erforschbar|Zuerst erforscht von|Schließen)\b",
     re.IGNORECASE,
 )
 
@@ -100,11 +101,7 @@ def _parse_dialog(name: str, category: str, evo: int, lines: list[str]) -> Parse
         "duration": "",
         "requires": parse_grouped_names(sections.get("requires", [])),
         "enables": parse_grouped_names(sections.get("enables", [])),
-        "effects": [
-            strip_symbols(line)
-            for line in sections.get("effects", [])
-            if not re.match(r"^Keine Angaben", strip_symbols(line), re.IGNORECASE)
-        ],
+        "effects": [strip_symbols(line) for line in sections.get("effects", []) if not is_none_text(line)],
         "attributes": attributes,
     }
     warnings = [] if fp is not None or costs else ["Keine Forschungskosten gefunden."]
@@ -115,7 +112,7 @@ def _parse_dialog(name: str, category: str, evo: int, lines: list[str]) -> Parse
 class ResearchInfoParser(Parser):
     key = "research_info"
     label = "Forschung (Detailfenster)"
-    version = 1
+    version = 2
 
     def recognize(self, text: str) -> float:
         has_evo = re.search(r"·\s*EVO\s*\d+", text)

@@ -20,6 +20,47 @@ def _sync_owned(user, item, owned: bool | None, paste) -> None:
         mark.delete()
 
 
+def _delete_orphan_placeholders(ids: set[int]) -> None:
+    """Delete placeholders nothing refers to any more.
+
+    Placeholders only exist because a page named them; when a corrected parse no longer
+    names them (e.g. "Forschung abgeschlossen" misread as an unlock), they would linger.
+    """
+    for candidate in TechItem.objects.filter(pk__in=ids, is_placeholder=True):
+        if (
+            Requirement.objects.filter(item=candidate).exists()
+            or Requirement.objects.filter(requires=candidate).exists()
+            or OwnedTech.objects.filter(item=candidate).exists()
+            or candidate.costs.exists()
+        ):
+            continue
+        candidate.delete()
+
+
+def _replace_statements(item: TechItem, data: dict) -> None:
+    """Replace this page's statements (requirements and unlocks).
+
+    The building list contains no requirements: then the known ones are kept.
+    """
+    dropped: set[int] = set()
+    if data.get("requires_known", True):
+        statements = Requirement.objects.filter(origin=item)
+        for item_id, requires_id in statements.values_list("item_id", "requires_id"):
+            dropped.update((item_id, requires_id))
+        statements.delete()
+    for entry in data.get("requires", []):
+        required = TechItem.get_or_placeholder(entry["name"], entry.get("kind"))
+        if required.pk != item.pk:
+            Requirement.objects.get_or_create(
+                item=item, requires=required, origin=item, defaults={"min_level": entry.get("level")}
+            )
+    for entry in data.get("enables", []):
+        enabled = TechItem.get_or_placeholder(entry["name"], entry.get("kind"))
+        if enabled.pk != item.pk:
+            Requirement.objects.get_or_create(item=enabled, requires=item, origin=item)
+    _delete_orphan_placeholders(dropped - {item.pk})
+
+
 def _snapshot(item: TechItem) -> dict:
     return {
         "kind": item.kind,
@@ -81,20 +122,7 @@ def save_tech_item(record, paste):
 
     _sync_owned(paste.submitted_by, item, data.get("owned"), paste)
 
-    # Replace this page's statements (requirements and unlocks). The building list
-    # contains no requirements: then the known ones are kept.
-    if data.get("requires_known", True):
-        Requirement.objects.filter(origin=item).delete()
-    for entry in data.get("requires", []):
-        required = TechItem.get_or_placeholder(entry["name"], entry.get("kind"))
-        if required.pk != item.pk:
-            Requirement.objects.get_or_create(
-                item=item, requires=required, origin=item, defaults={"min_level": entry.get("level")}
-            )
-    for entry in data.get("enables", []):
-        enabled = TechItem.get_or_placeholder(entry["name"], entry.get("kind"))
-        if enabled.pk != item.pk:
-            Requirement.objects.get_or_create(item=enabled, requires=item, origin=item)
+    _replace_statements(item, data)
 
     after = _snapshot(item)
     changes = {

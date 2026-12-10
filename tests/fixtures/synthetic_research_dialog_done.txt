@@ -1,0 +1,26 @@
+Raumschiffchassis
+Prototypen · EVO 1
+
+📖 Beschreibung
+Beschreibung folgt.
+
+🔬 Forschungskosten
+forschungspunkte: 20.000
+
+stahl: 1.000
+
+🔒 Voraussetzungen
+Keine Angaben hinterlegt.
+
+⚡ Auswirkungen
+Keine Angaben hinterlegt.
+
+🚀 Freischaltungen
+Keine Angaben hinterlegt.
+
+✓ Forschung abgeschlossen
+Zuerst erforscht von: SpielerA
+Am: 01.12.2026
+Um: 18:05 Uhr
+
+Schließen

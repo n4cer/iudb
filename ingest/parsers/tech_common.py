@@ -11,6 +11,8 @@ LEADING_SYMBOLS_RE = re.compile(r"^[^\w(+\-–−]+")  # −: real minus sign (u
 LEVEL_RE = re.compile(r"\s*\((?:Stufe|Level|Lvl\.?)\s*(\d+)\)|\s+(?:Stufe|Level)\s*(\d+)$", re.IGNORECASE)
 COST_RE = re.compile(r"([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß0-9 .\-]*?)\s*:\s*(\d[\d.]*(?:,\d+)?)")
 NONE_WORDS = {"keine", "-", "–", "nichts"}
+# placeholder texts for an empty section ("Keine Angaben hinterlegt.", "Keine Voraussetzungen")
+NONE_TEXT_RE = re.compile(r"^(?:keine|nichts)\b", re.IGNORECASE)
 
 # groups in "Voraussetzungen"/"Freischaltungen" -> item kind
 GROUP_KINDS = {
@@ -26,6 +28,11 @@ GROUP_KINDS = {
 
 def strip_symbols(line: str) -> str:
     return LEADING_SYMBOLS_RE.sub("", line).strip()
+
+
+def is_none_text(text: str) -> bool:
+    """True for texts that stand for an empty section, e.g. "Keine Angaben hinterlegt."."""
+    return bool(NONE_TEXT_RE.match(strip_symbols(text)))
 
 
 def parse_cost_line(text: str) -> dict[str, int]:
@@ -44,7 +51,7 @@ def parse_names(text: str, kind: str | None = None) -> list[dict]:
     items = []
     for part in re.split(r"[,;]", text):  # no split at "und": it is often part of a name
         name = strip_symbols(part)
-        if not name or name.lower() in NONE_WORDS:
+        if not name or name.lower() in NONE_WORDS or is_none_text(name):
             continue
         level = None
         match = LEVEL_RE.search(name)

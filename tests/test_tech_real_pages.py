@@ -6,7 +6,7 @@ from ingest.parsers.building_info import BuildingInfoParser
 from ingest.parsers.research_info import ResearchInfoParser
 from ingest.parsers.research_overview import ResearchOverviewParser
 from ingest.services import submit
-from techtree.models import OwnedTech, TechItem
+from techtree.models import OwnedTech, Requirement, TechItem
 from tests.helpers import fixture_text
 
 BUILDINGS = "buildings_all_2026-12-09.txt"
@@ -106,3 +106,30 @@ def test_old_overview_does_not_undo_newer_mark(member):
 
     process(paste)
     assert OwnedTech.objects.filter(user=member, item=atom).exists()
+
+
+def test_research_dialog_done_without_phantom_items():
+    """Status "Forschung abgeschlossen" and "Keine Angaben hinterlegt." are not tech items."""
+    data = ResearchInfoParser().parse(fixture_text("synthetic_research_dialog_done.txt")).records[0].data
+    assert data["name"] == "Raumschiffchassis"
+    assert data["requires"] == []
+    assert data["enables"] == []
+    assert data["effects"] == []
+    assert data["attributes"]["first_researched"] == "SpielerA, 01.12.2026 18:05"
+
+
+@pytest.mark.django_db
+def test_reparse_removes_phantom_placeholders(member):
+    # state left behind by the old parser version
+    item = TechItem.objects.create(name="Raumschiffchassis", slug="raumschiffchassis")
+    for phantom in ("Keine Angaben hinterlegt.", "Forschung abgeschlossen"):
+        Requirement.objects.create(item=TechItem.get_or_placeholder(phantom), requires=item, origin=item)
+    kept = TechItem.get_or_placeholder("Slayer (Zerstörer)")
+    Requirement.objects.create(item=kept, requires=item, origin=TechItem.get_or_placeholder("Andere Quelle"))
+
+    submit(fixture_text("synthetic_research_dialog_done.txt"), member)
+
+    names = set(TechItem.objects.values_list("name", flat=True))
+    assert "Keine Angaben hinterlegt." not in names
+    assert "Forschung abgeschlossen" not in names
+    assert "Slayer (Zerstörer)" in names  # still referenced by another page
