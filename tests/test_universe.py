@@ -12,7 +12,7 @@ from ingest.parsers.base import detect
 from ingest.parsers.highscore import HighscoreParser
 from ingest.services import process, submit
 from scans.models import Planet
-from universe.models import Alliance, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
+from universe.models import Alliance, Galaxy, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
 
 from .helpers import fixture_text
 
@@ -382,7 +382,19 @@ def test_overview_and_system_pages(member_client, universe):
     body = response.content.decode()
     assert "SpielerM" in body and "dip-own" in body and "reservieren" in body
     assert member_client.get(reverse("system_detail", args=[3, 102])).status_code == 200
-    assert member_client.get(reverse("system_detail", args=[9, 9])).status_code == 404
+    assert member_client.get(reverse("system_detail", args=[9, 9])).status_code == 200
+
+
+def test_system_page_without_data(member_client):
+    """Stepping to a neighbouring system without data shows an empty page, not a 404."""
+    body = member_client.get(reverse("system_detail", args=[3, 43])).content.decode()
+    assert "noch keine Daten" in body
+    assert reverse("system_detail", args=[3, 42]) in body and reverse("system_detail", args=[3, 44]) in body
+    Galaxy.objects.create(number=3, system_count=43)
+    body = member_client.get(reverse("system_detail", args=[3, 43])).content.decode()
+    assert reverse("system_detail", args=[3, 44]) not in body  # last system: no "next" link
+    assert member_client.get(reverse("system_detail", args=[3, 44])).status_code == 404
+    assert member_client.get(reverse("system_detail", args=[3, 0])).status_code == 404
 
 
 def test_player_list_filters(member_client, universe):
