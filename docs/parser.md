@@ -4,7 +4,8 @@ A parser recognizes a specific game page in pasted text and turns it into record
 
 ## What happens on paste
 
-1. The text is stored as a `Paste` (raw, with a hash). An identical text is not stored twice.
+1. The text is stored as a `Paste` (raw, with a hash; texts of 8 KB or more compressed, read them
+   through `Paste.raw_text`). An identical text is not stored twice.
 2. Every parser scores the text with `recognize()` (0 to 1). The highest score wins.
 3. `parse()` returns `ParsedRecord` objects with a `kind`, e.g. `geo_scan` or `tech_item`.
 4. For each `kind`, a **handler** in the responsible app stores the record

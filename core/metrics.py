@@ -12,8 +12,10 @@ from __future__ import annotations
 
 from datetime import timedelta
 from importlib import metadata
+from pathlib import Path
 
 from django.conf import settings
+from django.db import connection
 from django.db.models import Count, Max
 from django.utils import timezone
 
@@ -140,7 +142,28 @@ def render_metrics() -> str:
         [({}, _active_lockouts(now))],
     )
 
+    _storage(out)
     return out.text()
+
+
+def _storage(out: _Writer):
+    """SQLite only: file size (with WAL) and time of the newest backup from manage.py backup."""
+    if connection.vendor != "sqlite":
+        return
+    db = Path(settings.DATABASES["default"]["NAME"])
+    if db.is_file():
+        files = [db, db.with_name(db.name + "-wal")]
+        size = sum(f.stat().st_size for f in files if f.is_file())
+        out.family("iudb_database_bytes", "gauge", "Size of the SQLite database file including its WAL.", [({}, size)])
+    backups = list(Path(settings.IUDB_BACKUP_DIR).glob("iudb-*.sqlite3"))
+    if backups:
+        newest = max(f.stat().st_mtime for f in backups)
+        out.family(
+            "iudb_last_backup_timestamp_seconds",
+            "gauge",
+            "Time of the newest SQLite backup made by manage.py backup.",
+            [({}, int(newest))],
+        )
 
 
 def _active_lockouts(now) -> int:

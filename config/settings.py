@@ -127,6 +127,16 @@ elif _engine.endswith("mysql"):
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# --- Data retention (manage.py cleanup, manage.py backup) ----------------------------------------
+# Days to keep; 0 keeps forever. Pasted texts are never deleted (they are compressed instead).
+IUDB_KEEP_AUDIT_DAYS = int(env("IUDB_KEEP_AUDIT_DAYS", "365"))
+IUDB_KEEP_LOGIN_LOG_DAYS = int(env("IUDB_KEEP_LOGIN_LOG_DAYS", "90"))
+# Player scores older than this are thinned to the last value per player, category and day.
+IUDB_SCORE_FULL_DAYS = int(env("IUDB_SCORE_FULL_DAYS", "30"))
+# SQLite backups made by manage.py backup: directory and number of files to keep.
+IUDB_BACKUP_DIR = Path(env("IUDB_BACKUP_DIR", DATA_DIR / "backups"))
+IUDB_BACKUP_KEEP = int(env("IUDB_BACKUP_KEEP", "14"))
+
 # --- Users and security -------------------------------------------------------------------------
 
 AUTH_USER_MODEL = "accounts.User"

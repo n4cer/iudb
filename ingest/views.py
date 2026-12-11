@@ -33,7 +33,7 @@ def paste_new(request):
 
 
 def paste_list(request):
-    pastes = Paste.objects.select_related("submitted_by").defer("raw_text")
+    pastes = Paste.objects.select_related("submitted_by").defer("text_plain", "text_zlib")
     if not request.user.is_alliance_admin:
         pastes = pastes.filter(submitted_by=request.user)
     status = request.GET.get("status")

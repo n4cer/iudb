@@ -8,6 +8,38 @@ Status values: `idea` (not yet evaluated), `open` (agreed, not started), `in pro
 
 ## Open
 
+### Data growth and retention
+
+- **Status:** in progress (implemented 2026-12-11; deployment and cron job on the server open)
+- **Source:** maintainer, 2026-12-11, after checking the production database
+- **Area:** `ingest` (`Paste`), `core/cleanup.py`, `manage.py cleanup` / `backup`, `docs/operations.md`
+
+Production check on 2026-12-11 (three days of use): SQLite file 4.4 MB, of which 2.5 MB are raw
+texts in `ingest_paste`. Four API exports alone were 1.2 MB (`api_buildings` 330 KB,
+`api_research` 200 KB, `api_ranking` 90 KB each); ordinary page copies are 1–3 KB. About
+250 KB a day without API exports, up to about 3.6 MB a day if all members paste API exports
+daily. History tables grow by a few hundred rows a day (`universe_playerscore` about 475).
+There was no retention rule and no backup job for iudb on the server.
+
+Done (2026-12-11):
+
+- Texts of 8 KB or more are stored zlib-compressed (`Paste.text_zlib`, read and written through
+  `Paste.raw_text`); migration `ingest.0002` converts existing ones. On a copy of the production
+  database: 13 texts compressed to 166 KB, all 281 texts are still recognized by the same
+  parser, file 4.4 → 3.0 MB after `VACUUM`. Raw texts are still never deleted.
+- `manage.py cleanup` with tasks registered per app (`@cleanup_task` in `<app>/cleanup.py`):
+  audit log after 365 days, login logs after 90 days, expired sessions, player scores thinned to
+  the day's last value after 30 days. Periods are settings (`IUDB_KEEP_*`, `0` = keep forever).
+- `manage.py backup` for SQLite: daily file in `/data/backups`, keeps 14.
+- Metrics `iudb_database_bytes` and `iudb_last_backup_timestamp_seconds`.
+
+Still open:
+
+- Deploy, then add the daily cron job on the server (`backup && cleanup`, see
+  `docs/operations.md`), copy backups off the server, and run `VACUUM` once.
+- Check later whether the retention periods fit, and whether `economy_planetstatus` (one row per
+  paste with a status sidebar) or tech item revisions need thinning too.
+
 ### Review the geo scan rating
 
 - **Status:** in progress (first version implemented; weights still need checking in the game)

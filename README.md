@@ -55,7 +55,7 @@ Then log in at http://127.0.0.1:8000 and create links for the other members unde
 [docs/Caddyfile.example](docs/Caddyfile.example)).
 
 Details: [docs/installation.md](docs/installation.md) (with and without Docker, all three
-databases) and [docs/operations.md](docs/operations.md) (backup, updates, switching databases).
+databases) and [docs/operations.md](docs/operations.md) (backup, retention, updates, switching databases).
 
 ## Development
 

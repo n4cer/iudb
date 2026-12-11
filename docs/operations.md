@@ -62,12 +62,20 @@ deletes the scans created from it.
 
 ## Backup
 
-**SQLite (Docker):**
+**SQLite (Docker):** `manage.py backup` makes a consistent copy while iudb is running (SQLite
+online backup, also in WAL mode). It writes one file per day,
+`/data/backups/iudb-YYYY-MM-DD.sqlite3`, and keeps the newest 14 (`IUDB_BACKUP_DIR`,
+`IUDB_BACKUP_KEEP`, or `--dir` / `--keep`). The backups lie in the same volume as the database,
+so they protect against mistakes and failed updates, not against losing the disk: copy them to
+another machine as well.
 
 ```bash
-docker compose exec web python -c "import sqlite3; s=sqlite3.connect('/data/iudb.sqlite3'); d=sqlite3.connect('/data/backup.sqlite3'); s.backup(d)"
-docker compose cp web:/data/backup.sqlite3 ./iudb-$(date +%F).sqlite3
+docker compose exec -T web python manage.py backup
+docker compose cp web:/data/backups/iudb-$(date +%F).sqlite3 ./     # copy off the volume
 ```
+
+A backup file is a normal SQLite database. To restore, stop iudb, copy the file over
+`/data/iudb.sqlite3` (delete `iudb.sqlite3-wal` and `-shm` if present) and start again.
 
 **PostgreSQL:**
 
@@ -87,6 +95,48 @@ docker compose -f compose.yaml -f compose.mariadb.yaml exec db sh -c 'mariadb-du
 docker compose exec web python manage.py dumpdata --natural-foreign --exclude contenttypes \
   --exclude auth.permission --exclude axes --exclude sessions --indent 1 > iudb-$(date +%F).json
 ```
+
+## Data growth and retention
+
+Growth comes mostly from the stored raw texts, above all the API JSON exports (80–330 KB each).
+For one alliance, expect roughly 100 MB a year with page copies and up to about 1 GB a year if
+every member pastes API exports daily. All three databases cope with that easily.
+
+- **Pasted texts are never deleted** (they are needed for `reparse`). Texts of 8 KB or more
+  are stored zlib-compressed (about 10× smaller); this is transparent for parsers and pages.
+  Admins can still delete single texts by hand.
+- **`manage.py cleanup`** deletes data past its retention period. Run it daily:
+
+  | Task | Default | Setting (days, `0` = keep forever) |
+  |---|---|---|
+  | `audit`: audit log entries (**Protokoll**) | older than 365 days | `IUDB_KEEP_AUDIT_DAYS` |
+  | `login_log`: login logs and old failed attempts (django-axes) | older than 90 days | `IUDB_KEEP_LOGIN_LOG_DAYS` |
+  | `scores`: player score history | thinned to the day's last value after 30 days | `IUDB_SCORE_FULL_DAYS` |
+  | `sessions`: expired sessions | always | – |
+
+  `--dry-run` only counts, `--only audit scores` limits the tasks, `--list` shows them. Other
+  apps add tasks in `<app>/cleanup.py` with `@cleanup_task` (see `core/cleanup.py`).
+- Everything else (scans, tech tree, planet status, orders, reservations) is current data or
+  small and stays until it is deleted in the app.
+- SQLite reuses freed space but does not shrink the file. To shrink it once (for example after
+  the first `cleanup` on a large database), make a backup, then:
+
+  ```bash
+  docker compose stop web
+  docker compose run --rm --entrypoint python web -c "import sqlite3; sqlite3.connect('/data/iudb.sqlite3').execute('VACUUM')"
+  docker compose up -d
+  ```
+
+Daily cron job on the Docker host (backup first, then clean up; use the container name from
+`docker ps` or `docker compose -f /path/to/compose.yaml exec -T web`):
+
+```cron
+30 3 * * * docker exec iudb-web-1 python manage.py backup && docker exec iudb-web-1 python manage.py cleanup
+```
+
+With PostgreSQL or MariaDB, replace `backup` by the dump commands above. The metrics
+`iudb_database_bytes` and `iudb_last_backup_timestamp_seconds` (SQLite only) show growth and the
+age of the newest backup.
 
 ## Switching databases (e.g. SQLite → PostgreSQL)
 
@@ -141,6 +191,8 @@ gunicorn workers and survive restarts:
 | `iudb_reservations_active`, `iudb_invites_open` | active reservations, open invite links |
 | `iudb_audit_events_total{action}` | audit log entries by action, e.g. `account.login`, `paste.submitted` |
 | `iudb_login_lockouts_active` | name/IP pairs currently locked out |
+| `iudb_database_bytes` | SQLite only: size of the database file including the WAL |
+| `iudb_last_backup_timestamp_seconds` | SQLite only: time of the newest file from `manage.py backup` |
 
 A rising `iudb_pastes{status="error"}` usually means the game changed a page and a parser needs
 an update (see [parser.md](parser.md)).

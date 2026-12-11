@@ -32,7 +32,7 @@ When a docstring quotes game text, keep the quote in German, e.g.
 | Path | Contents |
 |---|---|
 | `config/` | settings (environment-based), URLs, WSGI; `settings_test.py` for pytest |
-| `core/` | site settings singleton, base layout, template tags, CSS, vendored JS |
+| `core/` | site settings singleton, base layout, template tags, CSS, vendored JS, `cleanup` and `backup` |
 | `accounts/` | user model with roles admin/member/guest, invites, audit log, permissions |
 | `ingest/` | `Paste` model (raw text), parser registry, handler registry, paste views, `reparse` |
 | `ingest/parsers/` | one module per game page; shared helpers in `util.py` and `tech_common.py` |
@@ -46,7 +46,8 @@ When a docstring quotes game text, keep the quote in German, e.g.
 ## Core design rules
 
 1. **Store raw text first.** Every paste is saved as `Paste` before parsing. Parsers may fail or
-   change; `manage.py reparse` re-processes stored pastes. Never drop the raw text.
+   change; `manage.py reparse` re-processes stored pastes. Never drop the raw text. Large texts are
+   stored compressed: always read and write `Paste.raw_text`, never the columns behind it.
 2. **Parsers are pure.** `recognize(text) -> float` and `parse(text) -> ParseResult` do not touch
    the database. Domain apps store records through handlers registered with
    `@handles(kind)` in `<app>/handlers.py`. `ingest` must not import domain models.
