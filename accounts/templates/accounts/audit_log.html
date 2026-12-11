@@ -2,6 +2,7 @@
 {% block title %}Protokoll · {% endblock %}
 {% block content %}
 <h2>Protokoll</h2>
+<div class="overflow-auto">
 <table class="compact">
   <thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Was</th><th>IP</th></tr></thead>
   <tbody>
@@ -10,4 +11,5 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}

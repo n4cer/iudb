@@ -5,6 +5,9 @@
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
   {{ form.non_field_errors }}
   {{ form.text.errors }}
+  <div class="paste-actions">
+    <button type="button" class="secondary" data-paste-into="{{ form.text.id_for_label }}" hidden>Aus Zwischenablage einfügen</button>
+  </div>
   {{ form.text }}
   <small class="muted">{{ form.text.help_text }}</small>
   <label for="{{ form.files.id_for_label }}">{{ form.files.label }}</label>

@@ -12,6 +12,7 @@
 <div class="grid">
   <section>
     <h4>Neueste Geoscans</h4>
+    <div class="overflow-auto">
     <table class="compact">
       <tbody>
       {% for scan in recent_scans %}
@@ -24,9 +25,11 @@
       {% empty %}<tr><td class="muted">Noch keine Scans.</td></tr>{% endfor %}
       </tbody>
     </table>
+    </div>
   </section>
   <section>
     <h4>Zuletzt eingefügt</h4>
+    <div class="overflow-auto">
     <table class="compact">
       <tbody>
       {% for paste in recent_pastes %}
@@ -39,6 +42,7 @@
       {% empty %}<tr><td class="muted">Noch nichts eingefügt.</td></tr>{% endfor %}
       </tbody>
     </table>
+    </div>
   </section>
 </div>
 {% endblock %}

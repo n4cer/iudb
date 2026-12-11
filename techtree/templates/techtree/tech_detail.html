@@ -85,12 +85,14 @@
 {% if revisions %}
 <details>
   <summary>Änderungsverlauf</summary>
+  <div class="overflow-auto">
   <table class="compact">
   {% for rev in revisions %}
     <tr><td>{{ rev.created_at|date:"d.m.Y H:i" }}</td><td>{{ rev.paste.submitted_by|default:"?" }}</td>
     <td><small>{% if rev.changes.neu %}neu angelegt{% else %}{% for key, change in rev.changes.items %}{{ key }}: {{ change.vorher }} → {{ change.nachher }}<br>{% endfor %}{% endif %}</small></td></tr>
   {% endfor %}
   </table>
+  </div>
 </details>
 {% endif %}
 {% endblock %}

@@ -87,24 +87,31 @@ Open:
 
 ### Better use on mobile devices
 
-- **Status:** open
+- **Status:** in progress (implemented 2026-12-11; test on real Android and iOS devices open)
 - **Source:** user, 2026-12-11
-- **Area:** `core` (base layout, `app.css`), templates of all apps
+- **Area:** `core` (base layout, `app.css`, `app.js`), templates of all apps
 
-Members should be able to use iudb comfortably on a phone. The app CSS has no media queries
-yet; Pico CSS only makes the basics responsive.
+Members should be able to use iudb comfortably on a phone. Described in
+[docs/mobile.md](docs/mobile.md) with a test checklist.
 
-To check and improve:
+Done (2026-12-11):
 
-- Top navigation: eight links plus the user menu do not fit a phone; collapse them into a menu.
-- Wide tables (scan list, economy overview, player list, transfers, system view) overflow;
-  scroll them horizontally with a fixed first column, or show cards on small screens.
-- Filter forms (scan list, players, tech tree) take a lot of space; fold them away.
-- Tech tree map and path planner: touch gestures (pan, zoom) and readable nodes.
-- Pasting on a phone: copying a game page (select all, copy) and pasting must work; check the
-  paste page and the file upload on Android and iOS.
-- Touch targets: small inline buttons (verlängern, freigeben, löschen) are hard to hit.
-- Test on real devices or browser device emulation; add a short checklist to `docs/`.
+- Top navigation collapses into a "☰ Menü" button below 768 px; the user menu opens inline.
+- All tables scroll horizontally with a sticky first column on small screens.
+- Filter forms (scan list, players, tech tree) fold into a "Filter" panel on phones, open when a
+  filter is active.
+- Tech tree map: pinch zoom with two fingers, smaller minimap, full-width info box; the small map
+  on a tech page lets vertical swipes scroll the page.
+- Paste page: button "Aus Zwischenablage einfügen", phone instructions in the help text,
+  auto-correction and capitalisation turned off.
+- Larger touch targets on touch screens (inline buttons such as verlängern, freigeben, löschen;
+  chips, subnav, zoom buttons).
+
+Still open:
+
+- Test on real devices (paste on Android and iOS, file upload, pinch zoom) with the checklist.
+- Cards instead of tables for the widest lists, if horizontal scrolling turns out to be
+  unpleasant in practice.
 
 **Features from the old iwdb.** The topics below come from a comparison with the old iwdb (local archive r281 and the newer
 GitHub version Olias/iwdb, 2012) on 2026-12-11. Marks: *(GitHub)* only in the GitHub version,

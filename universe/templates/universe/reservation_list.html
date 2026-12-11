@@ -6,6 +6,7 @@
   {% include "universe/_subnav.html" with active="reservations" %}
 </div>
 <p class="muted"><small>Freie Planeten lassen sich in der Systemansicht reservieren („bitte nicht besiedeln“). Eine Reservierung endet, wenn sie abläuft, freigegeben wird oder eine Systemansicht den Planeten besiedelt zeigt.</small></p>
+<div class="overflow-auto">
 <table class="compact striped">
   <thead><tr><th>Planet</th><th>Typ</th><th>Geoscan</th><th>Für</th><th>Notiz</th><th>bis</th><th></th></tr></thead>
   <tbody>
@@ -25,10 +26,13 @@
   {% empty %}<tr><td colspan="7" class="muted">Keine aktiven Reservierungen.</td></tr>{% endfor %}
   </tbody>
 </table>
+</div>
 {% if ended %}
 <h4>Beendet (letzte 14 Tage)</h4>
+<div class="overflow-auto">
 <table class="compact">
   <tbody>{% for r in ended %}<tr><td>{{ r.planet.coords }}</td><td>{{ r.user }}</td><td>{% if r.released_at %}{{ r.release_reason }} ({{ r.released_at|date:"d.m." }}){% else %}abgelaufen ({{ r.expires_at|date:"d.m." }}){% endif %}</td></tr>{% endfor %}</tbody>
 </table>
+</div>
 {% endif %}
 {% endblock %}

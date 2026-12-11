@@ -38,6 +38,8 @@ The user interface is in German, like the game. Code, comments and documentation
   Guests see this only if the site settings allow it.
 - **Monitoring (optional):** Prometheus metrics at `/metrics` behind a token, and logfmt lines
   for logins, failed logins and other audit events (see [docs/operations.md](docs/operations.md)).
+- **Phone friendly:** collapsible menu, sideways scrolling tables, foldable filters, pinch zoom
+  on the tech tree map and pasting from the clipboard (see [docs/mobile.md](docs/mobile.md)).
 - **Database of your choice:** SQLite (default), PostgreSQL or MariaDB/MySQL.
 
 ## Quick start with Docker

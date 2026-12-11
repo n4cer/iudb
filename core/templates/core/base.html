@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>document.documentElement.classList.add("js");</script>
   <title>{% block title %}{% endblock %}{{ alliance.alliance_tag|default:alliance.alliance_name }} · iudb</title>
   <link rel="stylesheet" href="{% static 'iudb/vendor/pico.min.css' %}">
   <link rel="stylesheet" href="{% static 'iudb/css/app.css' %}">
@@ -16,7 +17,8 @@
         <li><a href="{% url 'home' %}" class="brand"><strong>{{ alliance.alliance_tag|default:"iudb" }}</strong> <small>{{ alliance.alliance_name }}</small></a></li>
       </ul>
       {% if user.is_authenticated %}
-      <ul>
+      <button type="button" class="nav-toggle" aria-controls="mainnav" aria-expanded="false">☰ Menü</button>
+      <ul id="mainnav" class="mainnav">
         {% if user.can_submit %}<li><a href="{% url 'paste_new' %}" class="paste-link">+ Einfügen</a></li>{% endif %}
         <li><a href="{% url 'scan_list' %}">Sondierungen</a></li>
         <li><a href="{% url 'tech_list' %}">Techtree</a></li>
@@ -53,6 +55,7 @@
     {% block content %}{% endblock %}
   </main>
   <footer class="container muted"><small>iudb · Allianz-Datenbank für IceUniverse · <a href="https://github.com/n4cer/iudb" rel="noopener" target="_blank">Quellcode auf GitHub</a></small></footer>
+  <script src="{% static 'iudb/js/app.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

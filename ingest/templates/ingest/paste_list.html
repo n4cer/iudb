@@ -6,6 +6,7 @@
   <a href="?" {% if not request.GET.status %}class="sort-active"{% endif %}>alle</a>
   {% for value, label in statuses %} · <a href="?status={{ value }}" {% if request.GET.status == value %}class="sort-active"{% endif %}>{{ label }}</a>{% endfor %}
 </p>
+<div class="overflow-auto">
 <table class="compact">
   <thead><tr><th>#</th><th>Zeit</th><th>Von</th><th>Parser</th><th>Status</th><th class="num">Datensätze</th></tr></thead>
   <tbody>
@@ -21,5 +22,6 @@
   {% empty %}<tr><td colspan="6" class="muted">Keine Einträge.</td></tr>{% endfor %}
   </tbody>
 </table>
+</div>
 {% include "core/_pagination.html" %}
 {% endblock %}

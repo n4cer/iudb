@@ -21,6 +21,8 @@
   {% endfor %}
 </ul>
 
+<details class="filter-panel"{% if request.GET %} open{% endif %}>
+  <summary>Filter{% if request.GET %} (aktiv){% endif %}</summary>
 <form method="get" class="filters">
   {% if request.GET.kind %}<input type="hidden" name="kind" value="{{ request.GET.kind }}">{% endif %}
   <label>Suche <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Name oder Beschreibung"></label>
@@ -47,6 +49,7 @@
   </label>
   <button type="submit">Filtern</button>
 </form>
+</details>
 
 <p class="muted"><small><span class="buildable-mark">baubar</span>: Gebäude, Schiffe und Verteidigung, deren bekannte Voraussetzungen du alle hast (Mindeststufen werden nicht geprüft).</small></p>
 {% if placeholder_count %}<p class="muted"><small>{{ placeholder_count }} Einträge sind nur als Voraussetzung bekannt (gestrichelt): Deren Infoseite fehlt noch.</small></p>{% endif %}

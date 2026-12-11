@@ -62,6 +62,7 @@
 
 {% if events %}
 <h4>Änderungen</h4>
+<div class="overflow-auto">
 <table class="compact">
   <tbody>
   {% for event in events %}
@@ -74,5 +75,6 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endif %}
 {% endblock %}

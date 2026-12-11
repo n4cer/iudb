@@ -15,6 +15,7 @@
     <button type="submit">Link erzeugen</button>
   </form>
 </details>
+<div class="overflow-auto">
 <table class="compact">
   <thead><tr><th>Notiz</th><th>Rolle</th><th>Erstellt</th><th>Gültig bis</th><th>Status</th><th></th></tr></thead>
   <tbody>
@@ -32,4 +33,5 @@
   {% empty %}<tr><td colspan="6" class="muted">Noch keine Einladungen.</td></tr>{% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}

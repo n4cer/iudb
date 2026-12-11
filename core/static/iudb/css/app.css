@@ -251,3 +251,64 @@ details.reserve input, details.reserve select, details.reserve button { width: a
 table.economy td, table.economy th { white-space: nowrap; }
 table.economy tr.subtotal td { border-top: 1px solid var(--pico-muted-border-color); }
 td.storage-full { color: var(--dip-war); font-weight: 600; }
+
+/* --- Navigation, filter panels, paste page --------------------------------------------------------- */
+.nav-toggle { display: none; }
+details.filter-panel { margin-bottom: 1rem; }
+details.filter-panel > summary { font-size: .9rem; color: var(--pico-primary); }
+details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
+.js details.filter-panel > summary { display: none; }
+.paste-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+.paste-actions button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
+
+/* --- Small screens (phones) ------------------------------------------------------------------------ */
+@media (max-width: 768px) {
+  :root { --pico-font-size: 100%; }
+  main.container, footer.container { padding-left: .75rem; padding-right: .75rem; }
+  .topbar .brand small { display: none; }
+  .js .topbar nav { flex-wrap: wrap; }
+  .js .topbar .nav-toggle { display: inline-block; width: auto; margin: 0; padding: .3rem .8rem; font-size: .95rem; }
+  .js .topbar .mainnav { display: none; }
+  .js .topbar.nav-open .mainnav { display: flex; flex-direction: column; align-items: stretch; flex-basis: 100%; margin: 0 0 .5rem; }
+  .js .topbar.nav-open .mainnav li { padding: 0; }
+  .js .topbar.nav-open .mainnav li > a, .js .topbar.nav-open .mainnav summary { display: block; margin: 0; padding: .65rem .4rem;
+    border-top: 1px solid var(--pico-muted-border-color); }
+  .js .topbar.nav-open .mainnav details.dropdown { margin: 0; }
+  .js .topbar.nav-open .mainnav details.dropdown > summary { height: auto; border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0;
+    background: none; color: var(--pico-primary); }
+  .js .topbar.nav-open .mainnav details.dropdown > summary + ul { position: static; direction: ltr; min-width: 0; margin: 0;
+    padding-left: 1rem; border: 0; box-shadow: none; background: none; }
+  .js details.filter-panel > summary { display: list-item; }
+
+  /* Wide tables scroll sideways; the first column stays visible. */
+  .overflow-auto > table, .table-scroll > table { margin-bottom: .5rem; }
+  .overflow-auto > table :is(th, td):first-child, .table-scroll > table :is(th, td):first-child {
+    position: sticky; left: 0; z-index: 1; background-color: var(--pico-background-color) !important; }
+  /* Pico's stripe colour is translucent; paint it over the opaque background of the sticky cell. */
+  :is(.overflow-auto, .table-scroll) > table.striped tbody tr:nth-child(odd) > :is(th, td):first-child {
+    background-image: linear-gradient(var(--pico-table-row-stripped-background-color), var(--pico-table-row-stripped-background-color)); }
+
+  .page-head nav a { margin-left: 0; margin-right: .8rem; }
+  .tech-hero .actions { margin-left: 0; }
+  .graph-toolbar input[type=search] { width: 100%; }
+  .tm-wrap { height: 70vh; height: 70dvh; }
+  .tm-minimap { width: 130px; height: 90px; }
+  #graph-info { left: .5rem; right: .5rem; width: auto; max-width: none; max-height: 55%; overflow: auto; }
+  pre.raw { max-height: 20rem; }
+}
+
+/* --- Touch screens: larger targets ----------------------------------------------------------------- */
+@media (pointer: coarse) {
+  .inline-form button, details.reserve button { min-height: 2.5rem; padding: .4rem .9rem; }
+  details.reserve input, details.reserve select { min-height: 2.5rem; }
+  details.reserve summary { padding: .4rem 0; }
+  .subnav a { padding: .45rem .9rem; }
+  .chip { padding: .35rem .8rem; }
+  .chip.small { padding: .15rem .5rem; }
+  .graph-toolbar button { padding: .45rem .9rem; }
+  .tm-zoom button { width: 2.75rem; height: 2.75rem; }
+  .filters input, .filters select { padding: .55rem .6rem; }
+  table.compact .inline-form button { min-height: 2.25rem; }
+  /* The small map on a tech page must not trap the finger: vertical swipes scroll the page. */
+  .tm-wrap.compact .tm-svg { touch-action: pan-y; }
+}

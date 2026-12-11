@@ -30,8 +30,22 @@ class PasteForm(forms.Form):
     text = forms.CharField(
         label="Text aus dem Spiel",
         required=False,
-        widget=forms.Textarea(attrs={"rows": 18, "autofocus": True, "spellcheck": "false"}),
-        help_text="Im Spiel die Seite öffnen, Strg+A und Strg+C drücken, hier mit Strg+V einfügen.",
+        widget=forms.Textarea(
+            attrs={
+                "rows": 18,
+                "autofocus": True,
+                "spellcheck": "false",
+                # phones must not change the game text
+                "autocomplete": "off",
+                "autocorrect": "off",
+                "autocapitalize": "off",
+            }
+        ),
+        help_text=(
+            "Im Spiel die Seite öffnen, Strg+A und Strg+C drücken, hier mit Strg+V einfügen. "
+            "Am Handy: lange auf die Seite tippen, „Alles auswählen“ und „Kopieren“ wählen, "
+            "dann hier lange tippen und „Einfügen“ wählen."
+        ),
     )
     files = MultipleFileField(
         label="Oder JSON-Dateien hochladen",

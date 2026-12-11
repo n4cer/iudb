@@ -1,4 +1,5 @@
-{% load iudb %}<table class="compact striped">
+{% load iudb %}<div class="overflow-auto">
+<table class="compact striped">
   <thead><tr><th>{{ heading }}</th>{% for name in columns %}<th class="num">{{ name }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for name, values, total in rows %}
@@ -6,3 +7,4 @@
   {% empty %}<tr><td class="muted">Keine Transfers im Zeitraum.</td></tr>{% endfor %}
   </tbody>
 </table>
+</div>

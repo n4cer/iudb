@@ -376,19 +376,50 @@
       applyTransform();
     }
 
+    // One pointer pans (mouse or finger), two fingers pinch to zoom.
     let drag = null;
+    let pinch = null;
+    const touches = new Map();
+    const pinchInfo = () => {
+      const [a, b] = [...touches.values()];
+      const r = svg.getBoundingClientRect();
+      return {dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top};
+    };
     svg.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
+      if (e.pointerType === "touch") {
+        touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
+        if (touches.size === 2) {
+          for (const id of touches.keys()) { try { svg.setPointerCapture(id); } catch (err) { /* already released */ } }
+          drag = null;
+          pinch = {...pinchInfo(), k: state.k, x: state.x, y: state.y};
+          return;
+        }
+        if (touches.size > 2) return;
+      }
       drag = {x: e.clientX, y: e.clientY, sx: state.x, sy: state.y, moved: false, id: e.pointerId};
     });
     svg.addEventListener("pointermove", (e) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (pinch) {
+        if (touches.size < 2) return;
+        const now = pinchInfo();
+        const k = Math.min(2.5, Math.max(0.08, pinch.k * now.dist / Math.max(1, pinch.dist)));
+        // keep the map point under the starting midpoint under the current midpoint
+        state.x = now.cx - (pinch.cx - pinch.x) * (k / pinch.k);
+        state.y = now.cy - (pinch.cy - pinch.y) * (k / pinch.k);
+        state.k = k;
+        applyTransform();
+        return;
+      }
       if (!drag) {
+        if (e.pointerType === "touch") return;
         const g = e.target.closest(".tm-node");
         hover(g ? Number(g.dataset.id) : null);
         return;
       }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (!drag.moved && Math.hypot(dx, dy) > 4) {
+      if (!drag.moved && Math.hypot(dx, dy) > (e.pointerType === "touch" ? 8 : 4)) {
         drag.moved = true;
         svg.setPointerCapture(drag.id);
         svg.classList.add("tm-dragging");
@@ -400,6 +431,11 @@
       }
     });
     const endDrag = (e) => {
+      if (touches.delete(e.pointerId) && pinch) {
+        // the gesture ends when the last finger lifts; never treat it as a tap
+        if (touches.size === 0) pinch = null;
+        return;
+      }
       if (!drag) return;
       const wasDrag = drag.moved;
       drag = null;

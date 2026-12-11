@@ -14,6 +14,7 @@
 {% if order.purpose %}<p><strong>Zweck:</strong> {{ order.purpose }}</p>{% endif %}
 {% if order.note %}<p>{{ order.note|linebreaksbr }}</p>{% endif %}
 
+<div class="overflow-auto">
 <table class="compact striped">
   <thead><tr><th>Posten</th><th class="num">bestellt</th><th class="num">geliefert</th><th class="num">offen</th><th></th></tr></thead>
   <tbody>
@@ -28,6 +29,7 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 
 {% if delivery_form %}
 <article>
@@ -52,6 +54,7 @@
 {% endif %}
 
 <h4>Lieferungen</h4>
+<div class="overflow-auto">
 <table class="compact">
   <tbody>
   {% for delivery in deliveries %}
@@ -67,4 +70,5 @@
   {% empty %}<tr><td class="muted">Noch keine Lieferungen.</td></tr>{% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}

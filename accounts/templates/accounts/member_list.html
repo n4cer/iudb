@@ -5,6 +5,7 @@
   <h2>Mitglieder</h2>
   {% if user.can_manage_members %}<nav><a href="{% url 'invite_list' %}" role="button" class="secondary">Mitglied einladen</a></nav>{% endif %}
 </div>
+<div class="overflow-auto">
 <table class="compact">
   <thead><tr><th>Spielname</th><th>Rang</th><th>Zugang</th><th>Heimatplanet</th><th>Zuletzt da</th><th></th></tr></thead>
   <tbody>
@@ -20,5 +21,6 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 <p class="muted"><small>Den Rang übernimmt iudb, wenn Admin, HP oder HC die Mitgliederseite der Allianz einfügen (Allianzen → Übersicht). HP und HC dürfen Mitglieder einladen und verwalten; HP auch HC.</small></p>
 {% endblock %}
