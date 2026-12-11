@@ -63,12 +63,12 @@ def test_metrics_content(client, metrics_on, member, admin_user, guest):
     assert 'iudb_users{role="guest",active="false"} 1' in body
     assert 'iudb_pastes{parser="geo_report",status="ok"} 1' in body
     assert 'iudb_pastes{parser="none",status="unrecognized"} 1' in body
-    assert 'iudb_audit_events_total{action="account.login"} 2' in body
+    assert 'iudb_audit_events{action="account.login"} 2' in body
     assert "iudb_last_paste_timestamp_seconds " in body
     assert 'iudb_objects{type="planet"} 0' in body
     assert "iudb_reservations_active 0" in body
     assert "iudb_login_lockouts_active 0" in body
-    assert "# TYPE iudb_audit_events_total counter" in body
+    assert "# TYPE iudb_audit_events gauge" in body
     assert 'iudb_info{version="' in body
 
 

@@ -128,10 +128,12 @@ def render_metrics() -> str:
     )
 
     actions = AuditEvent.objects.values("action").annotate(n=Count("id")).order_by("action")
+    # A gauge, not a counter: manage.py cleanup deletes entries past IUDB_KEEP_AUDIT_DAYS, so the
+    # count can drop. A falling "_total" counter would look like a restart to Prometheus.
     out.family(
-        "iudb_audit_events_total",
-        "counter",
-        "Audit log entries by action (logins, invites, pastes, ...).",
+        "iudb_audit_events",
+        "gauge",
+        "Audit log entries by action (logins, invites, pastes, ...) within the retention period.",
         [({"action": a["action"]}, a["n"]) for a in actions],
     )
 

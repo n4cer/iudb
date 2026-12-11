@@ -189,7 +189,7 @@ gunicorn workers and survive restarts:
 | `iudb_last_paste_timestamp_seconds` | time of the latest paste |
 | `iudb_objects{type}` | planets, geo scans, tech items, solar systems, players, alliances |
 | `iudb_reservations_active`, `iudb_invites_open` | active reservations, open invite links |
-| `iudb_audit_events_total{action}` | audit log entries by action, e.g. `account.login`, `paste.submitted` |
+| `iudb_audit_events{action}` | audit log entries by action, e.g. `account.login`, `paste.submitted`; a gauge, because `cleanup` deletes old entries |
 | `iudb_login_lockouts_active` | name/IP pairs currently locked out |
 | `iudb_database_bytes` | SQLite only: size of the database file including the WAL |
 | `iudb_last_backup_timestamp_seconds` | SQLite only: time of the newest file from `manage.py backup` |
