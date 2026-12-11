@@ -204,6 +204,10 @@ def test_cleanup_list_and_unknown_task():
 @pytest.fixture
 def sqlite_file(tmp_path, settings, monkeypatch):
     """Point the backup command at a small SQLite file (the test database lives in memory)."""
+    from django.db import connection
+
+    if connection.vendor != "sqlite":
+        pytest.skip("manage.py backup gibt es nur für SQLite")
     db = tmp_path / "iudb.sqlite3"
     con = sqlite3.connect(db)
     con.execute("create table t (x)")
