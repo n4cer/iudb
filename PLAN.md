@@ -85,6 +85,27 @@ Open:
 - Text pastes of a name that exists as research and building ("Biosphären") now go to the item
   of the matching kind, but an older database may already have mixed them into one item.
 
+### Better use on mobile devices
+
+- **Status:** open
+- **Source:** user, 2026-12-11
+- **Area:** `core` (base layout, `app.css`), templates of all apps
+
+Members should be able to use iudb comfortably on a phone. The app CSS has no media queries
+yet; Pico CSS only makes the basics responsive.
+
+To check and improve:
+
+- Top navigation: eight links plus the user menu do not fit a phone; collapse them into a menu.
+- Wide tables (scan list, economy overview, player list, transfers, system view) overflow;
+  scroll them horizontally with a fixed first column, or show cards on small screens.
+- Filter forms (scan list, players, tech tree) take a lot of space; fold them away.
+- Tech tree map and path planner: touch gestures (pan, zoom) and readable nodes.
+- Pasting on a phone: copying a game page (select all, copy) and pasting must work; check the
+  paste page and the file upload on Android and iOS.
+- Touch targets: small inline buttons (verlängern, freigeben, löschen) are hard to hit.
+- Test on real devices or browser device emulation; add a short checklist to `docs/`.
+
 **Features from the old iwdb.** The topics below come from a comparison with the old iwdb (local archive r281 and the newer
 GitHub version Olias/iwdb, 2012) on 2026-12-11. Marks: *(GitHub)* only in the GitHub version,
 *(removed in GitHub)* in r281 but removed later, reason unknown. Topics that depend on game
