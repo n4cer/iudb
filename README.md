@@ -26,7 +26,8 @@ The user interface is in German, like the game. Code, comments and documentation
 - **Tech tree:** paste research and building pages. They build up the tech tree with costs,
   requirements and unlocks, as a list and as a graph. The **path planner** shows the way to a
   goal in the right order, with the total research points and resources, and the research
-  duration from the member's FP per hour. Changes after game updates are kept as history and
+  duration from the member's FP per hour. It compares the costs with the stock of one of the
+  member's planets (from the last pasted page) and offers a pre-filled order for what is missing. Changes after game updates are kept as history and
   listed per pasted text on a "Techtree-Änderungen" page.
 - **Sitting:** members who cannot be online post sitter orders (building, ships, research or
   free text, with "earliest" and "due" times); others mark them done. Member managers set up

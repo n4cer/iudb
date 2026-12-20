@@ -97,6 +97,20 @@ def order_list(request):
     return render(request, "logistics/order_list.html", context)
 
 
+def _order_prefill(request):
+    """Initial values from the query string, e.g. from the path planner's "Fehlendes bestellen" link."""
+    initial = {"target": _home_coords(request.user)}
+    target = parse_coords(request.GET.get("ziel", ""))
+    if target:
+        initial["target"] = "{}:{}:{}".format(*target)
+    if request.GET.get("zweck"):
+        initial["purpose"] = request.GET["zweck"][:100]
+    for name, value in request.GET.items():
+        if name.startswith(("res_", "ship_")) and name.split("_", 1)[1].isdigit() and value.isdigit():
+            initial[name] = int(value)
+    return initial
+
+
 @orders_required
 def order_create(request):
     limit = SiteSettings.load().max_orders_per_user
@@ -105,7 +119,7 @@ def order_create(request):
         messages.error(request, f"Du hast bereits die maximale Anzahl von {limit} offenen Bestellungen erreicht.")
         return redirect("order_list")
 
-    form = OrderForm(request.POST or None, initial={"target": _home_coords(request.user)})
+    form = OrderForm(request.POST or None, initial=_order_prefill(request))
     if request.method == "POST" and form.is_valid():
         galaxy, system, position = form.cleaned_data["target"]
         is_recurring = bool(form.cleaned_data.get("is_recurring"))

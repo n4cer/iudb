@@ -5,10 +5,12 @@ from techtree.models import Resource, TechItem
 
 from .models import Order
 
+ORDERABLE_KEYS = frozenset({"eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "credits", "energie"})
+
 
 def orderable_resources():
     Resource.for_name("Energie")
-    return Resource.objects.filter(key__in={"eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "credits", "energie"})
+    return Resource.objects.filter(key__in=ORDERABLE_KEYS)
 
 
 def orderable_ships():

@@ -1,12 +1,14 @@
 from datetime import timedelta
 from itertools import groupby
 from operator import attrgetter
+from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db.models import Max, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -201,6 +203,41 @@ def research_duration(total_fp, rate):
     return {"hours": hours, "finish": timezone.now() + timedelta(hours=hours)}
 
 
+def _supply(user, plan, coords: str):
+    """Compare the plan's resource costs with the stock of one of the member's planets.
+
+    Stock comes from the newest pasted status block per planet (``economy.PlanetStatus``).
+    Returns None when nothing is known. The order link pre-fills an order with what is missing.
+    """
+    from economy.models import PlanetStatus  # optional source; only read here
+    from ingest.parsers.util import parse_coords
+    from logistics.forms import ORDERABLE_KEYS
+
+    if not plan.resource_totals:
+        return None
+    planets = list(PlanetStatus.objects.filter(user=user, is_latest=True).order_by("galaxy", "system", "position"))
+    if not planets:
+        return None
+    by_coords = {planet.coords: planet for planet in planets}
+    home = parse_coords(user.home_planet)
+    home = "{}:{}:{}".format(*home) if home else ""
+    planet = by_coords.get(coords) or by_coords.get(home) or planets[0]
+    rows, missing = [], {}
+    for resource, need in plan.resource_totals.items():
+        entry = (planet.resources or {}).get(resource.key)
+        have = entry.get("amount") if isinstance(entry, dict) else None
+        lack = max(need - have, 0) if isinstance(have, (int, float)) else None
+        orderable = resource.key in ORDERABLE_KEYS
+        rows.append({"resource": resource, "need": need, "have": have, "missing": lack, "orderable": orderable})
+        if lack and orderable:
+            missing[f"res_{resource.pk}"] = int(lack)
+    order_url = None
+    if missing:
+        query = {**missing, "ziel": planet.coords, "zweck": f"Pfadplaner: {plan.target.name}"[:100]}
+        order_url = f"{reverse('order_create')}?{urlencode(query)}"
+    return {"planet": planet, "planets": planets, "rows": rows, "order_url": order_url}
+
+
 def planner(request):
     targets = TechItem.objects.filter(is_placeholder=False).order_by("kind", "category", "name")
     target = None
@@ -225,6 +262,7 @@ def planner(request):
         "rate": rate,
         "rate_known": rate_known,
         "duration": research_duration(plan.total_fp, rate) if plan else None,
+        "supply": _supply(request.user, plan, request.GET.get("planet", "")) if plan else None,
     }
     return render(request, "techtree/planner.html", context)
 

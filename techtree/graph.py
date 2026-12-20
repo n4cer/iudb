@@ -98,6 +98,7 @@ class Plan:
     steps: list[TechItem] = field(default_factory=list)
     total_fp: int = 0
     totals: dict[str, int] = field(default_factory=dict)  # resource name -> total
+    resource_totals: dict = field(default_factory=dict)  # Resource -> total, same sums as ``totals``
     unknown_cost: list[TechItem] = field(default_factory=list)
     cycle: bool = False
 
@@ -120,6 +121,7 @@ def plan_for(target: TechItem, owned_ids: set[int]) -> Plan:
         plan.total_fp += step.fp or 0
         for cost in step.plan_costs:
             totals[cost.resource.name] = totals.get(cost.resource.name, 0) + cost.amount
+            plan.resource_totals[cost.resource] = plan.resource_totals.get(cost.resource, 0) + cost.amount
         if step.is_placeholder or (step.fp is None and not step.plan_costs):
             plan.unknown_cost.append(step)
     plan.totals = totals

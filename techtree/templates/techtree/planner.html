@@ -45,6 +45,44 @@
   {% if duration %}<p class="muted"><small>Dauer = Forschungspunkte ÷ {{ rate|de_number:1 }} FP/h, ohne Bauzeiten von Gebäuden und ohne Wartezeiten.</small></p>{% endif %}
   {% if plan.unknown_cost %}<p class="muted"><small>Ohne bekannte Kosten (Infoseite fehlt): {% for s in plan.unknown_cost %}<a href="{{ s.get_absolute_url }}">{{ s.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</small></p>{% endif %}
 
+  {% if supply %}
+  <section class="planner-supply">
+    <h3>Reichen deine Ressourcen?</h3>
+    <form method="get" class="inline-form">
+      <input type="hidden" name="ziel" value="{{ plan.target.slug }}">
+      {% if request.GET.alles %}<input type="hidden" name="alles" value="1">{% endif %}
+      {% if request.GET.fph %}<input type="hidden" name="fph" value="{{ request.GET.fph }}">{% endif %}
+      <select name="planet" aria-label="Planet">
+        {% for p in supply.planets %}<option value="{{ p.coords }}" {% if p.pk == supply.planet.pk %}selected{% endif %}>{{ p.coords }}{% if p.planet_name %} {{ p.planet_name }}{% endif %}</option>{% endfor %}
+      </select>
+      <button type="submit" class="secondary">Vergleichen</button>
+    </form>
+    <div class="overflow-auto">
+    <table class="striped">
+      <thead><tr><th>Ressource</th><th>Bedarf</th><th>Vorhanden</th><th>Fehlt</th></tr></thead>
+      <tbody>
+      {% for row in supply.rows %}
+        <tr>
+          <td>{{ row.resource.name }}</td>
+          <td>{{ row.need|de_number }}</td>
+          <td>{{ row.have|de_number }}</td>
+          <td>{% if row.missing is None %}<span class="muted">?</span>{% elif row.missing %}<strong>{{ row.missing|de_number }}</strong>{% if not row.orderable %} <small class="muted">(nicht bestellbar)</small>{% endif %}{% else %}✓{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <small class="muted">Vorrat auf {{ supply.planet.coords }} laut deiner zuletzt eingefügten Spielseite vom {{ supply.planet.seen_at|date:"d.m. H:i" }}. Bedarf = alle Schritte zusammen, ohne Produktion bis dahin.</small>
+    {% if supply.order_url and user.can_see_orders %}
+    <p><a href="{{ supply.order_url }}" role="button">Fehlendes bestellen</a> <small class="muted">Öffnet eine vorausgefüllte Bestellung an {{ supply.planet.coords }}; du prüfst sie vor dem Absenden.</small></p>
+    {% elif supply.order_url %}
+    <p class="muted"><small>Für Bestellungen fehlt dir die Berechtigung.</small></p>
+    {% elif supply.rows %}
+    <p class="muted"><small>Es fehlt nichts, das sich bestellen lässt.</small></p>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <ol class="timeline">
     {% for step in plan.steps %}
     <li class="kind-{{ step.kind }}{% if step.is_placeholder %} placeholder{% endif %}{% if forloop.last and step.pk == plan.target.pk %} goal{% endif %}">

@@ -243,6 +243,20 @@ IceUniverse gets rounds.
 
 ## Done
 
+### Order missing resources from the path planner
+
+- **Status:** done (branch `feature/planner-orders`)
+- **Source:** maintainer, 2026-12-20 ("wenn für eine Forschung nach Baum nicht genügend Ressourcen
+  zur Verfügung sind, könnten diese über Bestellungen bestellt werden")
+- **Area:** `techtree` (planner), `economy.PlanetStatus` (stock), `logistics` (order form)
+
+The planner compares the summed costs of all steps with the stock of one planet (newest pasted
+status block; home planet by default, selectable). "Fehlendes bestellen" opens the order form
+pre-filled with the missing orderable resources, the planet and "Pfadplaner: <Ziel>" as purpose.
+The member reviews and submits it: orders reach the whole alliance, so nothing is created
+automatically. Not counted: production until the research starts, resources on other planets,
+non-orderable costs (e.g. population).
+
 ### Sitting (prepared for a future game feature)
 
 - **Status:** done (branch `feature/sitting`); waiting for IceUniverse to offer a sitter access
