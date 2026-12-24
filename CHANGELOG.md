@@ -21,6 +21,9 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 
 ### Fixed
 
+- **Ship transfer reports:** a failed hand-over ("Schiffsübergabe nicht möglich – Rückflug",
+  e.g. to a foreign planet) was stored as "teilweise erkannt: Empfänger fehlt". It is now
+  recognised as failed with its reason and books nothing (parser version 2).
 - **Solar systems:** a copy that starts below the heading "Sonnensystem 2-86" (at "Zentralstern"
   or only at "System 2-86") was not recognised. It is now read from the "System" line; without
   the central object in the copy, the stored one stays (parser version 5).
