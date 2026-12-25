@@ -312,6 +312,10 @@ class Offer(models.Model):
     def can_claim(self, user) -> bool:
         return self.is_open and user.can_submit and user.pk != self.provider_id
 
+    def can_assign(self, user) -> bool:
+        """Who manages the offer may name a recipient for what is left, also after closing it by hand."""
+        return self.can_manage(user) and self.status != self.Status.CANCELLED
+
     def refresh_status(self) -> None:
         """Mark the offer as given away when every line is claimed, and open again when a claim
         is removed from an offer the last claim had completed. Manual closes stay closed."""

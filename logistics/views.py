@@ -16,9 +16,9 @@ from economy.models import TreasuryTransaction, member_totals
 from ingest.parsers.util import parse_coords
 from techtree.models import Resource, TechItem
 
-from .booking import BookingError, book_claim, book_delivery, form_messages
+from .booking import BookingError, book_assignment, book_claim, book_delivery, form_messages
 from .calculator import CARGO_CLASSES, LOADABLE, SPACE, plan, transporters
-from .forms import ClaimForm, DeliveryForm, OfferFilterForm, OfferForm, OrderFilterForm, OrderForm
+from .forms import AssignForm, ClaimForm, DeliveryForm, OfferFilterForm, OfferForm, OrderFilterForm, OrderForm
 from .handlers import book_on_order, is_own, line_key, open_orders_for, unassigned
 from .models import (
     Delivery,
@@ -378,11 +378,15 @@ def offer_detail(request, pk):
     claim_form = None
     if offer.can_claim(request.user):
         claim_form = ClaimForm(lines=lines, initial={"target": _home(request.user)})
+    assign_form = None
+    if offer.can_assign(request.user) and any(line.remaining for line in lines):
+        assign_form = AssignForm(lines=lines, offer=offer, auto_id="assign_%s")  # may share the page with claim_form
     context = {
         "offer": offer,
         "lines": lines,
         "claims": claims,
         "claim_form": claim_form,
+        "assign_form": assign_form,
         "can_manage": offer.can_manage(request.user),
     }
     return render(request, "logistics/offer_detail.html", context)
@@ -401,6 +405,32 @@ def offer_claim(request, pk):
     summary = ", ".join(f"{qty} {line.item}" for line, qty in items)
     AuditEvent.log(request, "offer.claimed", f"Angebot #{offer.pk}: {summary} an {target}")
     messages.success(request, f"Angenommen: {summary} an {target}. {offer.provider} sieht das am Angebot.")
+    return redirect(offer)
+
+
+@require_POST
+@submit_required
+def offer_assign(request, pk):
+    """Book items for a member who did not claim them, so the hand-over counts in the rankings."""
+    offer = get_object_or_404(Offer, pk=pk)
+    try:
+        offer, claims = book_assignment(offer.pk, request.user, request.POST)
+    except BookingError as error:
+        for message in error.messages:
+            messages.error(request, message)
+        return redirect(offer)
+    summary = ", ".join(f"{claim.quantity} {claim.line.item}" for claim in claims)
+    booked = f"{summary} für {claims[0].claimer} an {claims[0].coords}"
+    AuditEvent.log(request, "offer.assigned", f"Angebot #{offer.pk}: {booked}"[:250])
+    messages.success(request, f"Zugewiesen: {booked}.")
+    if all(claim.transfer_id for claim in claims):
+        messages.success(request, "Der Bericht dazu liegt schon vor, die Annahme ist als verschickt markiert.")
+    else:
+        messages.info(
+            request,
+            "Noch kein passender Bericht: Sobald der Transport- oder Schiffsübergabebericht zu diesem Zielplaneten "
+            "eingefügt ist, wird er verknüpft. Erst dann zählen Schiffe im Ranking.",
+        )
     return redirect(offer)
 
 

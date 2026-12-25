@@ -537,7 +537,7 @@ the paste (`api_fleet_reports`), which gives the format once a survey fails.
 - **Area:** `economy`, `logistics`
 
 Done: orders (also recurring), offers ("Angebote", the trade ads; transport reports mark
-claims as sent), production and resources, transfers with a weighted ranking, alliance
+claims as sent; the provider can name the recipient, also after the report), production and resources, transfers with a weighted ranking, alliance
 treasury, ship transfers (see below and Done). Open:
 
 - Incoming deliveries *(GitHub)*: they could come from the fleet page ("Flotte"); its parser

@@ -189,3 +189,29 @@ def test_edit_cannot_go_below_claimed(member_client, taker, offer, items):
 def test_offer_line_needs_resource_or_ship(offer, items):
     with pytest.raises(IntegrityError):
         OfferLine.objects.create(offer=offer, resource=items["eisen"], ship=items["ship"], quantity=1)
+
+
+def test_only_provider_or_manager_assigns_a_recipient(member_client, member, taker, guest, make_user, offer):
+    other = make_user("dritter")
+
+    def assign(client, recipient, quantity=100):
+        data = {"recipient": recipient.pk, "target": "3:50:1", f"line_{lines(offer)['Eisen'].pk}": quantity}
+        return client.post(reverse("offer_assign", args=[offer.pk]), data)
+
+    assign(taker, other)  # not their offer
+    assign(member_client, member)  # not to oneself
+    assign(member_client, guest)
+    assign(member_client, other, quantity=1001)  # more than offered
+    assert not OfferClaim.objects.exists()
+    assign(member_client, other)
+    assert OfferClaim.objects.get().claimer == other
+    assert AuditEvent.objects.filter(action="offer.assigned").count() == 1
+    manager = Client()
+    manager.force_login(make_user("chefin", "admin"))
+    assign(manager, taker.user)
+    assert OfferClaim.objects.count() == 2
+    page = manager.get(offer.get_absolute_url()).content.decode()
+    assert 'id="annehmen"' in page and 'id="zuweisen"' in page
+    member_client.post(reverse("offer_cancel", args=[offer.pk]))
+    assign(member_client, other)
+    assert OfferClaim.objects.count() == 2

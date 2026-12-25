@@ -1,6 +1,7 @@
 import re
 
 from django import forms
+from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils.html import format_html
 
@@ -248,6 +249,28 @@ class ClaimForm(LineQuantitiesForm):
 
     def clean_target(self):
         return clean_coords(self.cleaned_data["target"])
+
+
+class RecipientField(forms.ModelChoiceField):
+    def label_from_instance(self, user):
+        home = parse_coords(user.home_planet)
+        return f"{user} (Heimat {user.home_planet})" if home else str(user)
+
+
+class AssignForm(ClaimForm):
+    """What the provider gives to a member who did not claim it themselves."""
+
+    recipient = RecipientField(label="Empfänger", queryset=None, empty_label="Mitglied wählen …")
+
+    def __init__(self, *args, offer, **kwargs):
+        super().__init__(*args, **kwargs)
+        User = get_user_model()
+        self.fields["recipient"].queryset = (
+            User.objects.filter(is_active=True, role__in=(User.Role.ADMIN, User.Role.MEMBER))
+            .exclude(pk=offer.provider_id)
+            .order_by("username")
+        )
+        self.order_fields(["recipient", "target"])
 
 
 STATUS_FILTER = [("open", "offen"), ("done", "erledigt"), ("cancelled", "storniert"), ("all", "alle")]

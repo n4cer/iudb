@@ -131,6 +131,27 @@ def match_claims(transfer: Transfer, available: dict[tuple[str, int], int]) -> s
     return message + ";".join(parts) + "."
 
 
+def link_claims(offer: Offer, claims: list[OfferClaim]) -> None:
+    """Give new claims on ``offer`` the report of a transport that was pasted before them.
+
+    Reports are matched only once, when they are pasted (``match_transfer``), so a claim made
+    afterwards would stay unsent and a ship in it would never count in the rankings. Only reports
+    since the offer was made count, with the full quantity not booked elsewhere, oldest first."""
+    for claim in claims:
+        reports = (
+            Transfer.objects.select_for_update()
+            .filter(
+                sender=offer.provider_id, receiver=claim.claimer_id, target=claim.coords, sent_at__gte=offer.created_at
+            )
+            .order_by("sent_at", "pk")
+        )
+        for transfer in reports:
+            if not is_own(transfer) and unassigned(transfer).get(line_key(claim.line), 0) >= claim.quantity:
+                claim.sent_at, claim.transfer = transfer.sent_at, transfer
+                claim.save(update_fields=["sent_at", "transfer"])
+                break
+
+
 def link_deliveries(transfer: Transfer, available: dict[tuple[str, int], int]) -> str:
     """Give this report to deliveries the sender booked by hand on the receiver's orders at the
     target planet before it was pasted, oldest first, if it carried their full quantity.

@@ -818,6 +818,65 @@ def test_ship_transfer_links_claim_marked_sent_by_hand(member_client, make_user)
     assert senders[0][0] == "SpielerB" and senders[0][2] == 1200 + 85
 
 
+def _closed_ship_offer(sender, ship, created="2026-12-19T12:00:00+00:00"):
+    offer = Offer.objects.create(
+        provider=sender, galaxy=3, system=42, position=3, status=Offer.Status.DONE, closed_by=sender
+    )
+    Offer.objects.filter(pk=offer.pk).update(created_at=created)
+    return offer, OfferLine.objects.create(offer=offer, ship=ship, quantity=1)
+
+
+def _assign_recipient(client, offer, line, recipient, target="3:94:3", quantity=1):
+    data = {"recipient": recipient.pk, "target": target, f"line_{line.pk}": quantity}
+    return client.post(reverse("offer_assign", args=[offer.pk]), data, follow=True).content.decode()
+
+
+def test_assigned_recipient_after_the_report_counts_in_ranking(client, make_user):
+    """The member never claimed the ship: the provider names them, even on a closed offer."""
+    sender, receiver = make_user("SpielerB"), make_user("SpielerA")
+    offer, line = _closed_ship_offer(sender, _kis(Stahl=1200))
+    submit(fixture_text(SHIP_TRANSFER), sender)
+    client.force_login(sender)
+    assert "Empfänger zuweisen" in client.get(offer.get_absolute_url()).content.decode()
+    body = _assign_recipient(client, offer, line, receiver)
+    claim, transfer = OfferClaim.objects.get(), Transfer.objects.get()
+    assert (claim.claimer, claim.transfer, claim.sent_at) == (receiver, transfer, transfer.sent_at)
+    assert "liegt schon vor" in body and "Empfänger zuweisen" not in body  # nothing left
+    senders = client.get(reverse("transfer_list"), {"period": "all"}).context["senders"]
+    assert senders[0][0] == "SpielerB" and senders[0][4] == [(1, KIS)]
+
+
+def test_assigned_recipient_before_the_report(client, make_user):
+    sender, receiver = make_user("SpielerB"), make_user("SpielerA")
+    offer, line = _closed_ship_offer(sender, _kis())
+    client.force_login(sender)
+    assert "Noch kein passender Bericht" in _assign_recipient(client, offer, line, receiver)
+    assert OfferClaim.objects.get().sent_at is None
+    submit(fixture_text(SHIP_TRANSFER), sender)
+    assert OfferClaim.objects.get().transfer == Transfer.objects.get()
+
+
+@pytest.mark.parametrize(("target", "created"), [("3:94:4", "2026-12-19"), ("3:94:3", "2026-12-24")])
+def test_claim_ignores_report_to_other_planet_or_before_the_offer(client, make_user, target, created):
+    sender, receiver = make_user("SpielerB"), make_user("SpielerA")
+    offer, line = _closed_ship_offer(sender, _kis(), created=f"{created}T12:00:00+00:00")
+    submit(fixture_text(SHIP_TRANSFER), sender)
+    client.force_login(sender)
+    _assign_recipient(client, offer, line, receiver, target=target)
+    assert OfferClaim.objects.get().transfer is None
+
+
+def test_report_covers_only_one_later_claim(client, make_user):
+    sender, receiver = make_user("SpielerB"), make_user("SpielerA")
+    offer, line = _closed_ship_offer(sender, _kis())
+    OfferLine.objects.filter(pk=line.pk).update(quantity=2)
+    submit(fixture_text(SHIP_TRANSFER), sender)
+    client.force_login(sender)
+    _assign_recipient(client, offer, line, receiver)
+    _assign_recipient(client, offer, line, receiver)
+    assert [claim.transfer_id is not None for claim in OfferClaim.objects.order_by("pk")] == [True, False]
+
+
 def test_claim_with_a_report_is_not_linked_again(make_user):
     sender, receiver = make_user("SpielerA"), make_user("SpielerB")
     claim = _claim(sender, receiver, 400)

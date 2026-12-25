@@ -20,9 +20,14 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Homeworlds:** when a system view shows a scanned planet as a new player's homeworld, its values
   change to those of every homeworld (100 %, 1 g, moon). The old scan stays in the list, and a new
   scan replaces the values.
+- **Offers:** the provider (or an admin, HP or HC) can name the recipient of an offer when the
+  member did not claim it, also after the offer was marked as given away.
 
 ### Fixed
 
+- **Offers:** a claim made after the transport or ship transfer report was pasted never got the
+  report, so a ship in it did not count in the rankings. It is now linked when the claim is made,
+  if the report is newer than the offer.
 - **Transfer rankings:** a payout of the alliance treasury ("SpielerB → SpielerA") counted for
   a name "SpielerB → SpielerA" instead of the member who got the credits. It now belongs to the
   receiver (SpielerA); the one who paid it out only confirmed it. The treasury list still shows

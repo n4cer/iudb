@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from django.db import transaction
 
-from .forms import ClaimForm, DeliveryForm
+from .forms import AssignForm, ClaimForm, DeliveryForm
+from .handlers import link_claims
 from .models import Delivery, Offer, OfferClaim, OfferLine, Order, OrderLine
 
 
@@ -55,11 +56,35 @@ def book_claim(offer_pk: int, user, data) -> tuple[Offer, list[tuple[OfferLine, 
         form = ClaimForm(data, lines=lines)
         if not form.is_valid():
             raise BookingError(form_messages(form))
-        galaxy, system, position = form.cleaned_data["target"]
-        items = form.items()
-        OfferClaim.objects.bulk_create(
-            OfferClaim(line=line, claimer=user, galaxy=galaxy, system=system, position=position, quantity=qty)
-            for line, qty in items
+        claims = _create_claims(offer, user, form)
+    return offer, form.items(), claims[0].coords
+
+
+def book_assignment(offer_pk: int, user, data) -> tuple[Offer, list[OfferClaim]]:
+    """Book items of an offer for a member the provider (or a manager) names; ``data`` holds the
+    fields of ``AssignForm`` (``recipient``, ``target`` and ``line_<pk>`` = quantity). Returns the
+    offer and the claims; a claim an already pasted report covers has its ``transfer`` set. Raises
+    ``Offer.DoesNotExist`` or ``BookingError``."""
+    with transaction.atomic():
+        offer = Offer.objects.select_for_update().get(pk=offer_pk)
+        if not offer.can_assign(user):
+            raise BookingError(["Nur das eigene, nicht zurückgezogene Angebot oder als Admin, HP oder HC."])
+        lines = list(OfferLine.objects.with_claimed().filter(offer=offer).select_related("resource", "ship"))
+        form = AssignForm(data, lines=lines, offer=offer)
+        if not form.is_valid():
+            raise BookingError(form_messages(form))
+        claims = _create_claims(offer, form.cleaned_data["recipient"], form)
+    return offer, claims
+
+
+def _create_claims(offer: Offer, claimer, form: ClaimForm) -> list[OfferClaim]:
+    galaxy, system, position = form.cleaned_data["target"]
+    claims = [
+        OfferClaim.objects.create(
+            line=line, claimer=claimer, galaxy=galaxy, system=system, position=position, quantity=quantity
         )
-        offer.refresh_status()
-    return offer, items, f"{galaxy}:{system}:{position}"
+        for line, quantity in form.items()
+    ]
+    link_claims(offer, claims)
+    offer.refresh_status()
+    return claims

@@ -55,7 +55,7 @@ The user interface is in German, like the game. Code, comments and documentation
   The transport calculator tells how many transporters an amount (or the rest of an open order)
   needs, from the cargo capacity of the ships in the tech tree and the space each resource takes.
 - **Offers:** members offer resources or ships they have to spare. Others claim part of it for
-  one of their planets; the provider marks claims as sent, or a pasted transport report does. An offer is given away when
+  one of their planets, or the provider names the recipient (also afterwards); the provider marks claims as sent, or a pasted transport report does. An offer is given away when
   everything is claimed, or when the provider closes or withdraws it.
 - **Economy:** every pasted game page updates the stock and production per hour of the planet
   that was active while copying (sidebar "Planetenstatus"): overview per member and colony

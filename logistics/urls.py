@@ -17,6 +17,7 @@ urlpatterns = [
     path("angebote/<int:pk>/", views.offer_detail, name="offer_detail"),
     path("angebote/<int:pk>/bearbeiten/", views.offer_edit, name="offer_edit"),
     path("angebote/<int:pk>/annehmen/", views.offer_claim, name="offer_claim"),
+    path("angebote/<int:pk>/zuweisen/", views.offer_assign, name="offer_assign"),
     path("angebote/<int:pk>/vergeben/", views.offer_close, name="offer_close"),
     path("angebote/<int:pk>/zurueckziehen/", views.offer_cancel, name="offer_cancel"),
     path("angebote/<int:pk>/oeffnen/", views.offer_reopen, name="offer_reopen"),
