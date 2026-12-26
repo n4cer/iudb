@@ -607,6 +607,30 @@ war in production yet (17 neutral, 3 NAP), so the war page waits for a real war.
 Open: whether a war ends in the game or only the status changes (then the end is the first
 paste without "Krieg"); whether several alliances fight together.
 
+Ideas from the fork of Frighty91 (page "Krieg", reviewed 2026-12-26; maintainer, 2026-12-26),
+to rebuild for the first part:
+
+- **Wars from the diplomacy:** a war record per opposing alliance, started when a pasted
+  diplomacy page first shows "Krieg", ended when it no longer does; who declared it can be
+  set by admins, HP and HC. Each war gets a label like "[TAG] seit 24.12." for selections.
+- **Player overview by diplomacy:** the known players grouped by their alliance's status
+  (Krieg, Bündnis, NAP, neutral, without alliance), with their planets, a search and an
+  alliance filter, and optionally only planets within the member's visibility range (see
+  "Visibility range").
+- **Enemy and friend lists:** single players marked as enemy or friend apart from the
+  alliance diplomacy (e.g. a raider without alliance, a friendly player of a neutral
+  alliance). Names are picked from the known players, not typed; who added a mark and when is
+  stored and logged with `AuditEvent.log`. Marks show in the player list and on system pages.
+- **Menu badge:** the menu entry shows a red mark while the alliance is at war.
+- **War statistics page:** a selection of the wars (or all), with the tables of the second part
+  (battles, raids, losses); it stays empty until combat reports exist, so it waits for them.
+- **Spy age:** green or yellow by hours since the last espionage report, thresholds in the
+  settings; needs espionage reports (see "Military features").
+
+To decide: who may edit the lists and wars (admins, HP and HC with `manager_required`, or every
+member with `submit_required`); whether guests see the war page at all. The fork uses a
+permission switch of its own role system; iudb keeps its fixed roles.
+
 ### Visibility range
 
 - **Status:** idea (needs clarification)
@@ -956,7 +980,7 @@ surveys on their way and the age of the system view, so members can pick the nex
 
 ### Ideas from a fork (Frighty91/iudb)
 
-- **Status:** done (2026-12-15, reviews 2026-12-16, 2026-12-17, 2026-12-18 and 2026-12-22)
+- **Status:** done (2026-12-15, reviews 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-22 and 2026-12-26)
 - **Source:** fork github.com/Frighty91/iudb, reviewed 2026-12-15 and 2026-12-16; reimplemented,
   not merged
 - **Area:** `ingest/parsers/galaxy.py`, `universe` (overview, system page), `scans` (filters,
@@ -1000,6 +1024,15 @@ over for now: the start planner (a simulated restart with game formulas worked o
 costly to keep right while the game is in alpha) and the open-scans paging fix (iudb has no such
 page). On 2026-12-23 the fork's page "Offene Scans" became the open topic "Claim planets for a
 geo survey".
+
+Sixth review (2026-12-26, up to 74f9bf5, 180 commits): no game change and no new copies. The
+fork reads the building queue from text copies (buildings page "BAUPLATZ 01 … verbleibend",
+"AUSBAUSTATUS" on the start page) and the running research from the sidebar; iudb gets
+building queues from the game API through the userscript. Ideas for the page "Krieg" went into
+"Wars and war statistics". Not taken over: the "Zielplaner" (the start planner grown into a
+planner towards any tech tree goal with sounds, notifications, a calendar subscription and PDF;
+same reason as before) and the menu redesign (grouped menus, open counts at Angebote and
+Bestellungen; the counts are worth a look later).
 
 ### Hosting guide and first release
 
