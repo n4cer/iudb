@@ -24,7 +24,7 @@
 </table>
 </div>
 {% else %}
-<article class="muted">Noch keine Gebäude bekannt. Im Spiel die Gebäudeseite als JSON (<code>/buildings?planetId=…</code>) oder als Text kopieren und <a href="{% url 'paste_new' %}">hier einfügen</a>.</article>
+<article class="muted">Noch keine Gebäude bekannt. Im Spiel die Gebäudeseite als JSON (<code>/buildings?planetId=…</code>) oder als Text kopieren und {% if user.can_submit %}<a href="{% url 'paste_new' %}">hier einfügen</a>{% else %}hier einfügen{% endif %}.</article>
 {% endif %}
 
 {% if planets %}

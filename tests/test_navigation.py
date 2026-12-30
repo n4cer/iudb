@@ -191,3 +191,12 @@ def test_the_dialog_gets_only_the_hits(member_client, world):
     odd = member_client.get(url, {"q": "<b>%_'\""}).content.decode()
     assert "Nichts gefunden" in odd and "<b>%" not in odd
     assert "Suche nach Seiten" in member_client.get(url).content.decode()
+
+
+@pytest.mark.parametrize("name", ["governments", "member_buildings", "universe_overview"])
+def test_guests_get_no_link_to_the_paste_page(client, member, guest, name):
+    link = f'href="{reverse("paste_new")}">'
+    for user, expected in ((member, True), (guest, False)):
+        client.force_login(user)
+        body = client.get(reverse(name)).content.decode()
+        assert "einfügen" in body and (link in body) is expected

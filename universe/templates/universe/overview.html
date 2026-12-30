@@ -67,7 +67,7 @@
 {% empty %}
 <article class="muted">
   Noch keine Galaxiedaten. Im Spiel <em>Galaxie</em> öffnen, eine Galaxie oder ein Sonnensystem anzeigen,
-  mit Strg+A und Strg+C kopieren und <a href="{% url 'paste_new' %}">hier einfügen</a>.
+  mit Strg+A und Strg+C kopieren und {% if user.can_submit %}<a href="{% url 'paste_new' %}">hier einfügen</a>{% else %}hier einfügen{% endif %}.
 </article>
 {% endfor %}
 {% if locked_galaxies %}

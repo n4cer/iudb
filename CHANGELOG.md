@@ -86,6 +86,7 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 ### Fixed
 
 - **Path planner:** the steps were numbered wrongly, because the costs of a step were counted as well.
+- **Guests:** hints such as on "Staatsformen" no longer link to the paste page, which guests cannot open.
 - **Phones:** the pages "Schiffe der Mitglieder", a pasted text (for admins) and tech items with long
   names were wider than the screen.
 - **Tech tree keeps the newest values:** processing an older text again (`reparse`) no longer

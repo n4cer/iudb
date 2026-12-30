@@ -4,7 +4,7 @@
 <div class="page-head">
   <h2>Schiffe der Mitglieder</h2>
 </div>
-<details class="help"><summary>Zahl = Schiffe auf allen bekannten Planeten des Mitglieds zusammen, aus der eingefügten Flottenübersicht (je Planet die neueste).</summary><p>Schiffe im Flug zählen nicht mit. Im Spiel Flotte → Einheiten verwalten kopieren und <a href="{% url 'paste_new' %}">einfügen</a>, für jeden Planeten mit Schiffen.</p></details>
+<details class="help"><summary>Zahl = Schiffe auf allen bekannten Planeten des Mitglieds zusammen, aus der eingefügten Flottenübersicht (je Planet die neueste).</summary><p>Schiffe im Flug zählen nicht mit. Im Spiel Flotte → Einheiten verwalten kopieren und {% if user.can_submit %}<a href="{% url 'paste_new' %}">einfügen</a>{% else %}einfügen{% endif %}, für jeden Planeten mit Schiffen.</p></details>
 {% if rows %}
 <div class="overflow-auto">
 <table class="compact striped">
