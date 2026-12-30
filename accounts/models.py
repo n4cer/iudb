@@ -109,6 +109,11 @@ class User(AbstractUser):
             return False
         return other.role != self.Role.ADMIN and not other.is_superuser and other.rank_level < self.rank_level
 
+    def can_reset_password_of(self, other: "User") -> bool:
+        """Admins create password links for active accounts, but only superusers for superusers:
+        whoever has the link can take over the account and its rights in the Django admin."""
+        return self.is_alliance_admin and other.is_active and (self.is_superuser or not other.is_superuser)
+
     def set_game_rank(self, rank: str, when=None) -> bool:
         """Set the in-game rank and remember when; returns True if it changed."""
         self.game_rank_updated_at = when or timezone.now()
@@ -178,6 +183,51 @@ class Absence(models.Model):
 
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+class PasswordResetLink(models.Model):
+    """Link an admin creates for a member who forgot the password. Only the token hash is stored;
+    the link is shown once, expires and works once."""
+
+    HOURS = 24
+
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_reset_links")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField("Gültig bis")
+    used_at = models.DateTimeField(null=True, blank=True)
+    revoked = models.BooleanField("Widerrufen", default=False)
+
+    class Meta:
+        verbose_name = "Link zum Zurücksetzen des Passworts"
+        verbose_name_plural = "Links zum Zurücksetzen des Passworts"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Passwort-Link für {self.user}"
+
+    @classmethod
+    def create(cls, *, user, created_by, hours=HOURS):
+        """A new link; open older links of the same member stop working."""
+        cls.objects.filter(user=user, used_at__isnull=True, revoked=False).update(revoked=True)
+        token = secrets.token_urlsafe(32)
+        link = cls.objects.create(
+            token_hash=_hash_token(token),
+            user=user,
+            created_by=created_by,
+            expires_at=timezone.now() + timedelta(hours=hours),
+        )
+        return link, token
+
+    @classmethod
+    def find_valid(cls, token):
+        link = cls.objects.select_related("user").filter(token_hash=_hash_token(token)).first()
+        return link if link and link.is_valid else None
+
+    @property
+    def is_valid(self):
+        return not self.revoked and self.used_at is None and self.expires_at > timezone.now() and self.user.is_active
 
 
 class Invite(models.Model):
