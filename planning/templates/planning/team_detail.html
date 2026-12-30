@@ -1,0 +1,107 @@
+{% extends "core/base.html" %}{% load iudb static %}
+{% block title %}{{ goal.title }} · {% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'iudb/css/planning.css' %}">{% endblock %}
+{% block content %}
+<section class="plan-hero">
+  {% if state.overdue %}{% ring state.percent "big late" "Fortschritt" %}{% else %}{% ring state.percent "big" "Fortschritt" %}{% endif %}
+  <div class="about">
+    <p class="tags"><span class="tag">{% icon "flag" %}Teamziel</span>{% if goal.closed_at %}<span class="tag">abgeschlossen am {{ goal.closed_at|date:"d.m.Y" }}</span>{% elif state.reached %}<span class="tag go">{% icon "check" %}erreicht</span>{% elif state.overdue %}<span class="tag warn">{% icon "warning" %}überfällig</span>{% endif %}</p>
+    <h2>{{ goal.title }}</h2>
+    <p>{{ state.done_count }} von {{ state.parts|length }} Teil{{ state.parts|length|pluralize:"en" }} erreicht{% if goal.due %} · bis <strong>{{ goal.due|day_text }}</strong>{% endif %}{% if not goal.closed_at and not state.reached %} · {% if state.finish %}{% if state.late %}<span class="late">laut Plänen erst {{ state.finish|moment }}</span>{% else %}laut Plänen fertig {{ state.finish|moment }}{% endif %}{% else %}<span class="muted">noch nicht von allen eingeplant</span>{% endif %}{% endif %}</p>
+    {% if goal.note %}<p class="note">{{ goal.note|linebreaksbr }}</p>{% endif %}
+  </div>
+  {% if user.can_manage_members %}
+  <div class="actions">
+    {% if goal.closed_at %}<form method="post" action="{% url 'team_goal_close' goal.pk %}">{% csrf_token %}<input type="hidden" name="oeffnen" value="1"><button type="submit" class="small-button">wieder öffnen</button></form>
+    {% else %}{% if state.reached %}<form method="post" action="{% url 'team_goal_close' goal.pk %}">{% csrf_token %}<button type="submit" class="small-button primary">{% icon "check" %}Abschließen</button></form>{% endif %}
+    <a href="{% url 'team_goal_edit' goal.pk %}" class="small-button">{% icon "edit" %}Bearbeiten</a>{% endif %}
+    <details class="more"><summary class="small-button">Mehr{% icon "chevron" %}</summary><ul>
+      {% if not goal.closed_at and not state.reached %}<li><form method="post" action="{% url 'team_goal_close' goal.pk %}">{% csrf_token %}<button type="submit">{% icon "check" %}Abschließen</button></form></li>{% endif %}
+      <li><form method="post" action="{% url 'team_goal_delete' goal.pk %}" onsubmit="return confirm('Dieses Teamziel mit allen Zusagen löschen?')">{% csrf_token %}<button type="submit" class="danger">{% icon "trash" %}Löschen</button></form></li>
+    </ul></details>
+  </div>
+  {% endif %}
+</section>
+
+{% for p, me in parts %}
+<section class="panel team-part{% if p.reached %} reached{% endif %}" id="teil-{{ p.part.pk }}">
+  <header>
+    <h3><span class="tag{% if p.part.for_everyone %} on{% endif %}">{% if p.part.for_everyone %}Jeder{% elif p.part.together %}Alle zusammen{% else %}{{ p.wanted }} Mitglied{{ p.wanted|pluralize:"er" }}{% endif %}</span> <span class="name">{% icon p.part.item.kind|kind_symbol p.part.item.get_kind_display %} <a href="{{ p.part.item.get_absolute_url }}">{{ p.part.title }}</a></span></h3>
+    <small>{% if p.reached %}<strong class="go">✓ erreicht</strong> · {% endif %}{% include "planning/_part_count.html" %}{% if p.open_places %} · <strong>noch {{ p.open_places }} gesucht</strong>{% endif %}{% if p.unpledged and not p.reached %} · <strong>{{ p.unpledged|de_number }} noch nicht zugesagt</strong>{% endif %}</small>
+  </header>
+  <div class="progress" aria-hidden="true"><span style="width: {{ p.percent }}%"></span></div>
+
+  {% if not goal.closed_at %}
+  <div class="mine">
+    <div class="button-row">
+      {% if p.part.together %}
+      <form method="post" action="{% url 'team_part_assign' p.part.pk %}" class="pledge-own">{% csrf_token %}
+        <label>Ich will insgesamt <input type="number" name="anzahl" min="1" max="{{ p.part.amount }}" value="{{ me.assignment.amount|default:'' }}" required aria-label="Wie viele willst du insgesamt haben?"> haben</label>
+        <button type="submit" class="small-button{% if not me.assignment and not p.reached %} primary{% endif %}">{% if me.assignment %}ändern{% else %}zusagen{% endif %}</button>
+      </form>
+      {% elif me.assignment.done_at %}<span class="tag go">{% icon "check" %}von dir abgehakt</span>
+      {% elif me.done %}<span class="tag go">{% icon "check" %}hast du schon</span>
+      {% elif me.responsible %}<span class="tag on">dein Teil</span>
+      {% else %}<form method="post" action="{% url 'team_part_assign' p.part.pk %}">{% csrf_token %}<button type="submit" class="small-button{% if p.open_places %} primary{% endif %}">Ich übernehme das</button></form>{% endif %}
+      {% if me.open and not me.planned %}{% include "planning/_into_plan.html" with item=p.part.item amount=me.state.goal.amount %}
+      {% elif me.open %}<small>in deinem Plan, fertig {{ me.finish|moment }}</small>{% endif %}
+      {% if me.assignment.done_at and not p.part.together %}<form method="post" action="{% url 'team_part_done' p.part.pk %}">{% csrf_token %}<button type="submit" class="small-button">Häkchen zurücknehmen</button></form>
+      {% elif me.open and not p.part.together %}<form method="post" action="{% url 'team_part_done' p.part.pk %}">{% csrf_token %}<button type="submit" class="small-button">von Hand abhaken</button></form>{% endif %}
+      {% if me.assignment and not p.part.for_everyone %}<form method="post" action="{% url 'team_part_assign' p.part.pk %}">{% csrf_token %}<input type="hidden" name="weg" value="1"><button type="submit" class="small-button">doch nicht</button></form>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if not p.part.for_everyone %}
+  <ul class="takers">
+    {% for m in p.takers %}<li>{% if m.done %}{% avatar m.user "done" %}{% else %}{% avatar m.user %}{% endif %}<span>{{ m.user.username }}<small>{% if p.part.together %}{{ m.state.have|de_number }} von {{ m.assignment.amount|de_number }}{% elif m.done %}fertig{% elif m.state.running %}im Bau{% endif %}{% if not m.done %}{% if m.planned %}{% if p.part.together or m.state.running %} · {% endif %}fertig {{ m.finish|moment }}{% else %}{% if p.part.together or m.state.running %} · {% endif %}nicht im aktiven Plan{% endif %}{% endif %}</small></span>{% if user.can_manage_members and m.user.pk != user.pk and not goal.closed_at %}<form method="post" action="{% url 'team_part_assign' p.part.pk %}">{% csrf_token %}<input type="hidden" name="mitglied" value="{{ m.user.pk }}"><input type="hidden" name="weg" value="1"><button type="submit" class="linklike" aria-label="{{ m.user.username }} entfernen" title="entfernen">{% icon "close" %}</button></form>{% endif %}</li>{% empty %}<li class="muted">Noch niemand dabei.</li>{% endfor %}
+  </ul>
+  {% if user.can_manage_members and not p.part.together and not goal.closed_at %}
+  <form method="post" action="{% url 'team_part_assign' p.part.pk %}" class="assign">
+    {% csrf_token %}
+    <select name="mitglied" required aria-label="Mitglied einteilen"><option value="">Mitglied einteilen …</option>{% for m in p.members %}{% if not m.assignment and not m.done %}<option value="{{ m.user.pk }}">{{ m.user.username }}{% if m.user.play_style %} ({{ m.user.get_play_style_display }}){% endif %}{% if m.state.have %} – hat {{ m.state.have }}{% endif %}{% if m.planned %} – plant es schon{% endif %}</option>{% endif %}{% endfor %}</select>
+    <button type="submit" class="small-button">einteilen</button>
+  </form>
+  {% endif %}
+  {% elif p.unplanned and user.can_manage_members %}
+  <p class="muted"><small>Noch nicht in ihrem aktiven Plan: {% for m in p.unplanned %}{{ m.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}.</small></p>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if not goal.closed_at %}
+<section class="panel contribute">
+  <header><h3>Eigenes Ziel beitragen</h3></header>
+  {% if own_goals %}
+  <p class="muted">Passt etwas aus deinem Plan dazu? Dann zählt es hier mit, und alle sehen, dass du dich darum kümmerst.</p>
+  <form method="post" action="{% url 'team_goal_contribute' goal.pk %}" class="assign">
+    {% csrf_token %}
+    <select name="ziel" required aria-label="Ziel aus deinem Plan"><option value="">Ziel aus deinem Plan …</option>{% for own in own_goals %}<option value="{{ own.pk }}">{{ own.title }}</option>{% endfor %}</select>
+    <button type="submit" class="small-button">beitragen</button>
+  </form>
+  {% else %}<p class="muted">Ziele aus deinem <a href="{% url 'plan_list' %}">aktiven Plan</a> kannst du hier beisteuern, wenn sie zu diesem Vorhaben passen.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if result.resources %}
+<section class="panel">
+  <header><h3>Was dir für deine Teile fehlt</h3><small class="muted">{{ result.step_count }} Schritt{{ result.step_count|pluralize:"e" }}{% if result.fp %}, {{ result.fp|de_number }} FP{% if result.research_hours %} ({{ result.research_hours|hours_text }}){% endif %}{% endif %}</small></header>
+  {% include "planning/_resources.html" %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <header><h3>Wer ist wie weit?</h3></header>
+  <div class="overflow-auto">
+  <table class="compact striped">
+    <thead><tr><th>Mitglied</th>{% for p, me in parts %}<th>{{ p.part.title }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for member, cells in matrix %}
+      <tr><td><span class="who">{% avatar member %}{{ member.username }}</span></td>{% for c in cells %}<td>{% if c.done and not c.part.together %}<span class="go">✓</span>{% if c.assignment.done_at %} <small class="muted">von Hand</small>{% endif %}{% else %}{% if c.part.item.kind != "research" %}{{ c.state.have|de_number }}{% if not c.part.together %}/{{ c.part.amount|de_number }}{% endif %}{% elif not c.planned and not c.assignment %}<span class="muted">–</span>{% endif %}{% if c.state.running %} <small class="muted">+{{ c.state.running }} im Bau</small>{% endif %}{% if c.open and c.planned %} <small class="muted">fertig {{ c.finish|moment }}</small>{% elif c.assignment and not c.done %} <small class="muted">übernommen</small>{% endif %}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted"><small>Wer seine Gebäude- und Forschungsseiten nicht einfügt, steht hier zu niedrig. Bei Gebäuden mit Stufen zählt der Planet mit der höchsten Stufe, sonst die Anzahl auf allen Planeten. Das Datum kommt aus dem aktiven Plan.</small></p>
+</section>
+{% endblock %}

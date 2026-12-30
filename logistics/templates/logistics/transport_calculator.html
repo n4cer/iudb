@@ -3,10 +3,9 @@
 {% block content %}
 <div class="page-head">
   <h2>Transportrechner</h2>
-  {% include "logistics/_subnav.html" with active="calculator" %}
 </div>
-<p class="muted"><small>Wie viele Transporter braucht eine Lieferung? Klasse 1 fasst Eisen, Stahl, VV4A und Chemie, Klasse 2 Eis, Wasser und Energie; Bevölkerung hat einen eigenen Laderaum. Innerhalb einer Klasse teilen sich die Rohstoffe den Laderaum, brauchen aber unterschiedlich viel Platz: Eisen, Eis und Energie 1 je Einheit, Stahl und Wasser 2, Chemie 3, VV4A 4. Die Klassen teilen sich keinen Platz: Ein Schiff mit Laderaum für beide Klassen braucht für jede genug.
-  Die Ladekapazität kommt aus dem Techtree (Werft-Seite eines Schiffs oder Werft-JSON einfügen) oder aus der Flotten-JSON; Schiffe ohne bekannte Kapazität fehlen hier. Credits lassen sich nicht transportieren.</small></p>
+<details class="help"><summary>Wie viele Transporter braucht eine Lieferung?</summary><p>Klasse 1 fasst Eisen, Stahl, VV4A und Chemie, Klasse 2 Eis, Wasser und Energie; Bevölkerung hat einen eigenen Laderaum. Innerhalb einer Klasse teilen sich die Rohstoffe den Laderaum, brauchen aber unterschiedlich viel Platz: Eisen, Eis und Energie 1 je Einheit, Stahl und Wasser 2, Chemie 3, VV4A 4. Die Klassen teilen sich keinen Platz: Ein Schiff mit Laderaum für beide Klassen braucht für jede genug.
+  Die Ladekapazität kommt aus dem Techtree (Werft-Seite eines Schiffs oder Werft-JSON einfügen) oder aus der Flotten-JSON; Schiffe ohne bekannte Kapazität fehlen hier. Credits lassen sich nicht transportieren.</p></details>
 {% if order %}<p>Offene Mengen aus <a href="{{ order.get_absolute_url }}">Bestellung #{{ order.pk }}</a> ({{ order.requester }} an {{ order.coords }}){% if not order.is_open %} <small class="muted">(nicht mehr offen)</small>{% endif %}.</p>{% endif %}
 <form method="get" class="filters">
   {% if order %}<input type="hidden" name="bestellung" value="{{ order.pk }}">{% endif %}

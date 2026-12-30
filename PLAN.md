@@ -231,6 +231,24 @@ Still open:
 - Cards instead of tables for the widest lists, if horizontal scrolling turns out to be
   unpleasant in practice.
 
+### Menu and usability
+
+- **Status:** done 2026-12-30; not tried on a real phone yet
+- **Source:** maintainer, 2026-12-30
+- **Area:** `core` (`navigation.py`, `search.py`, `todo.py`, layout), page heads of all apps
+
+The menu had grown to eight entries, and half of the pages were only reachable through links on other
+pages ("Abwehr" from "Anflüge", "Teamziele" from "Planer"), each page with another selection.
+
+- One list of all pages (`core/navigation.py`), grouped into seven areas. The top bar, the tabs of an
+  area, the menu on phones and the search read it; the hand-written links between pages are gone.
+- Search over pages, coordinates, players, alliances, planets, tech items and plans.
+- Start page: one list "Was steht an?" instead of several notices, next to it the member's plan.
+- Line icons, folded explanations, empty pages that say what they are for.
+
+Ideas for later: the timeline of the plans for the waves of an attack plan; hiding panels of the start
+page a member does not need.
+
 ### Send a game page to iudb with one click
 
 - **Status:** done (2026-12-20); tested with the real game on the desktop and in Chrome for
@@ -928,7 +946,7 @@ Open:
 
 ### Build planner for members and the alliance
 
-- **Status:** in progress (steps 1 and 2 done 2026-12-30; step 3 needs more game formulas)
+- **Status:** done 2026-12-30 (steps 1 to 3); what is still missing needs more game formulas
 - **Source:** alliance member, 2026-12-30, with a spreadsheet planner of the old game
 - **Area:** `planning`, on top of `techtree` (path planner), `economy`, `logistics`
 
@@ -969,34 +987,51 @@ except for research and for buildings allowed once per player. A goal without a 
 for the planet where the least is missing; without buildings per planet (userscript) a building
 counts wherever it is. The path planner still counts buildings on any planet.
 
-Done 2026-12-30, step 2: page "Teamziele" (`/ausbauplan/team/`, `planning/team.py`). Admins, HP and HC set
-goals for all members or for a number of them, with date and note; members take one on or are assigned
-(the select shows the play style). Progress of everyone as a matrix, visible to all members but not to
-guests; members without pasted pages can tick a goal off. Each member sees what they lack for their
-own goals; admins, HP and HC see it for everyone ("Bedarf aller"). "Fehlendes bestellen" on a plan and
-on the team page opens the order form prefilled, nothing is ordered without the member. The need
-covers team goals only, not the personal plans, since several plans of a member may be alternatives.
+Done 2026-12-30, step 2: page "Teamziele" (`/ausbauplan/team/`, `planning/team.py`). Progress of everyone
+as a matrix, visible to all members but not to guests; members without pasted pages can tick a goal off.
+Each member sees what they lack for their own goals; admins, HP and HC see it for everyone ("Bedarf").
+"Fehlendes bestellen" on a plan and on a team goal opens the order form prefilled, nothing is ordered
+without the member. The need covers team goals only, not the personal plans.
+
+Reworked 2026-12-30 after feedback (maintainer: the planner should support the planning more, team
+goals are hard to understand, several single goals should become one team goal):
+
+- A team goal is a container with a title, a date and parts (`TeamPart`), each for everyone, for some
+  members, or for all together. Taking on a part puts it on the member's active plan, a goal of a plan
+  can be contributed to a team goal, and leaders make a team goal from what members already plan
+  ("Mitgliederpläne", `/ausbauplan/mitglieder/`).
+- One plan per member is active; start page, overview and team goals look at it. So a member can still
+  keep alternatives, and iudb knows which one counts.
+- Plans can be copied and shared as templates.
+
+Done 2026-12-30, step 3: `planning/forecast.py` schedules the steps (rules and assumptions in
+[docs/planning.md](docs/planning.md)): dates per goal, what can be started now, timeline, what takes the
+longest, and suggestions that are worked out by trying them (`planning/advice.py`). The numbers come from
+the effect texts (`techtree/effects.py`), so no new fields were needed. Confirmed by the stored build
+queues: a planet builds one building after the other, slots only limit the waiting orders.
 
 Known: base costs, build times, production, operating costs, maximum counts and requirements come
 from the game API; the spreadsheet values compared (mines, steel works, houses, labs, solar)
 match the game except one (iron of "kleiner Eisenminenkomplex": 200 there, 370 in the game).
 So nothing is imported from the spreadsheet.
 
-Missing for step 3: effect of densities, nebula, genetics and government on production; steel works
-as a conversion of iron; falling yield of further labs (thresholds are in the API); costs rising
-with the count of a building; population growth and satisfaction. Production is stored as display
-text (`TechItem.effects`), so the numbers need fields of their own. `min_level` of requirements is
-ignored today because owned marks carry no level; `PlanetBuilding.level` could supply it.
+Still missing in the forecast: effect of densities, nebula, genetics and government on the production of
+new buildings (what stands already is counted as reported); steel works as a conversion of iron;
+falling yield of further labs (thresholds are in the API); costs rising with the count of a building;
+population growth and satisfaction; the running research (`/research` has `activeResearch` and
+`researchProgress`, not parsed yet). `min_level` of requirements is ignored today because owned marks
+carry no level; `PlanetBuilding.level` could supply it.
 
 The "Zielplaner" of the Frighty91 fork was not taken over because its formulas are costly to keep
-right during the alpha. That holds for step 3 only; steps 1 and 2 use what the game reports.
+right during the alpha. The forecast uses base values and what the game reports instead.
 
 Decided (maintainer, 2026-12-30): a new start without any planet data must be plannable, as in the
 spreadsheet. Personal plans are visible to their owner and from HC upwards (HC, HP; admins as in
 `manager_required`), not to other members.
 
 Open: whether HC should set team goals as well (built as proposed: admins, HP and HC); whether surplus
-of other members should be set against the shortages.
+of other members should be set against the shortages (today "Bedarf" only names who has something to
+spare).
 
 ### Sitter orders without logins
 

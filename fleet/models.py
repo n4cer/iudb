@@ -268,6 +268,7 @@ class PlanetWatch(models.Model):
 # Diplomacy codes of the game API for a foreign fleet. Only "own" has been seen (2026-12-29); the
 # others are those of ``/alliances/diplomacy``.
 DIPLOMACY_LABELS = {"own": "eigene Allianz", "ally": "Bündnis", "nap": "Nichtangriffspakt", "war": "Krieg"}
+FRIENDLY = ("own", "ally")  # no threat
 
 
 class ForeignFleet(models.Model):
@@ -298,7 +299,7 @@ class ForeignFleet(models.Model):
     @property
     def suspicious(self) -> bool:
         """Not from the own or an allied alliance."""
-        return self.diplomacy not in ("own", "ally")
+        return self.diplomacy not in FRIENDLY
 
 
 class AttackQuerySet(models.QuerySet):

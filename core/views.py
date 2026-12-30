@@ -11,55 +11,38 @@ from django.views.decorators.cache import never_cache
 
 from accounts.models import AuditEvent
 from accounts.permissions import admin_required
-from fleet import strike
-from fleet.defense import alerts
-from fleet.incoming import incoming
 from ingest.models import Paste
 from logistics.models import Order
-from planning.team import open_goals_of
+from planning.team import Team
 from scans.models import GeoScan, Planet
 from scans.queries import best_free_planets, rated_scans
 from techtree.models import OwnedTech, TechItem
 from universe.models import Alliance, Player, Reservation
-from universe.refresh import refresh_list
 
 from .forms import SiteSettingsForm
 from .metrics import render_metrics
 from .models import SiteSettings
-
-# How long the start page tells a member that an admin acted for them.
-ACTED_FOR_DAYS = 7
-
-
-def _acted_for(request) -> list[AuditEvent]:
-    """When admins acted for the member in the last days, for the member's own eyes."""
-    if request.acting_admin is not None:
-        return []
-    since = timezone.now() - timedelta(days=ACTED_FOR_DAYS)
-    events = AuditEvent.objects.filter(user=request.user, action="acting.started", created_at__gte=since)
-    return list(events.select_related("acting_admin")[:5])
+from .navigation import Menu
+from .search import search as find
+from .todo import acted_for, todos
 
 
 def home(request):
-    """Start page: key figures, best free planets, newest scans and recent activity."""
+    """Start page: what waits for the member, their plan, key figures and what is new."""
+    now = timezone.now()
+    team = Team([request.user], now) if request.user.can_submit else None
     known = TechItem.objects.filter(is_placeholder=False).count()
     owned = OwnedTech.objects.filter(user=request.user).count()
     recent_pastes = list(Paste.objects.select_related("submitted_by").order_by("-submitted_at")[:8])
-    can_submit = request.user.can_submit
+    waiting = todos(request.user, now, team)
+    if request.acting_admin is None:
+        waiting += acted_for(request.user, now)
     context = {
-        "stale_systems": len(refresh_list(request.user, SiteSettings.load().scan_fresh_days).systems)
-        if can_submit
-        else 0,
-        "acted_for_me": _acted_for(request),
-        "threats": [f for f in incoming(timezone.now()) if f.suspicious] if request.user.can_see_economy else [],
-        "attacks": alerts(request.user) if request.user.can_see_economy else [],
-        "strikes": strike.alerts(request.user, timezone.now()) if can_submit else [],
-        "team_goals": open_goals_of(request.user, timezone.now()) if can_submit else [],
+        "todos": waiting,
+        "outlook": team.outlooks[request.user.pk] if team else None,
         "planet_count": Planet.objects.count(),
         "geoscan_count": GeoScan.objects.surveyed().count(),
-        "geoscans_week": GeoScan.objects.surveyed()
-        .filter(paste__submitted_at__gte=timezone.now() - timedelta(days=7))
-        .count(),
+        "geoscans_week": GeoScan.objects.surveyed().filter(paste__submitted_at__gte=now - timedelta(days=7)).count(),
         "techitem_count": known,
         "owned_count": owned,
         "owned_percent": min(100, round(100 * owned / known)) if known else 0,
@@ -78,6 +61,13 @@ def home(request):
         .order_by("expires_at")[:5],
     }
     return render(request, "core/home.html", context)
+
+
+def search(request):
+    """Quick search over pages and data; the dialog of the menu only takes the hits (htmx)."""
+    query = request.GET.get("q", "").strip()
+    context = {"groups": find(request.user, Menu(request.user, request.path), query), "query": query}
+    return render(request, "core/_hits.html" if request.headers.get("HX-Request") else "core/search.html", context)
 
 
 @admin_required

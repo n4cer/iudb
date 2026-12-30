@@ -7,7 +7,8 @@
 </div>
 <form method="post">
   {% csrf_token %}
-  {{ form.as_p }}
+  {{ form.non_field_errors }}
+  {% include "planning/_fields.html" %}
   {% include "planning/_planets.html" %}
   <button type="submit">Speichern</button>
 </form>

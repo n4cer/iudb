@@ -3,11 +3,10 @@
 {% block content %}
 <div class="page-head">
   <h2>Pfadplaner</h2>
-  <nav><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a>{% if user.can_submit %}<a href="{% url 'plan_list' %}">Ausbaupläne</a><a href="{% url 'team_goals' %}">Teamziele</a>{% endif %}</nav>
 </div>
 <form method="get">
-  <fieldset role="group">
-    <select name="ziel" required aria-label="Ziel">
+  <div class="search-row">
+    <select name="ziel" required aria-label="Ziel" data-search="Forschung, Gebäude oder Schiff suchen …">
       <option value="">Ziel wählen …</option>
       {% for group in target_groups %}
       <optgroup label="{{ group.kind|kind_icon }} {{ group.label }}">
@@ -15,8 +14,8 @@
       </optgroup>
       {% endfor %}
     </select>
-    <button type="submit">Planen</button>
-  </fieldset>
+    <button type="submit">Weg zeigen</button>
+  </div>
   <div class="planner-options">
     <label><input type="checkbox" name="alles" value="1" {% if request.GET.alles %}checked{% endif %}> Vorhandenes ignorieren (kompletter Weg)</label>
     {% if government %}<label><input type="checkbox" name="neutral" value="1" {% if request.GET.neutral %}checked{% endif %}> Neutral rechnen (ohne deine Boni/Mali)</label>{% endif %}
@@ -32,7 +31,7 @@
       <span class="sub">Weg zu</span>
       <h2><a href="{{ plan.target.get_absolute_url }}">{{ plan.target.name }}</a></h2>
     </div>
-    <div class="actions"><a href="{% url 'tech_graph' %}?focus={{ plan.target.slug }}" role="button" class="secondary outline">Im Graph zeigen</a>{% if user.can_submit %} <a href="{% url 'plan_list' %}?ziel={{ plan.target.slug }}" role="button" class="secondary outline">In einen Ausbauplan</a>{% endif %}</div>
+    <div class="actions"><a href="{% url 'tech_graph' %}?focus={{ plan.target.slug }}" class="small-button">{% icon "tree" %}auf der Karte</a>{% if user.can_submit %}{% include "planning/_into_plan.html" with item=plan.target ask=1 %}<a href="{% url 'plan_list' %}?ziel={{ plan.target.slug }}" class="small-button">anderer Plan …</a>{% endif %}</div>
   </header>
   {% if plan.cycle %}<article class="flash flash-warning">Im Techtree gibt es einen Kreis. Die Reihenfolge ist deshalb nicht ganz sicher; vermutlich ist eine Seite falsch geparst.</article>{% endif %}
   {% if not plan.steps %}<article class="flash flash-success">Alles schon vorhanden.</article>{% else %}
@@ -68,5 +67,8 @@
   </ol>
   {% endif %}
   <p class="muted"><small>Was du schon hast, markierst du auf der Detailseite mit „als vorhanden markieren“ oder per Einfügen der Forschungsübersicht bzw. Gebäudeseite.</small></p>
+{% else %}
+<div class="blank">{% icon "route" %}<strong>Was willst du erreichen?</strong>
+  <p>Wähle eine Forschung, ein Gebäude oder ein Schiff. Der Pfadplaner zeigt den ganzen Weg dorthin: was du vorher brauchst, was es kostet und wie lange die Forschung dauert.{% if user.can_submit %} Mehrere Ziele mit Terminen planst du unter <a href="{% url 'plan_list' %}">Meine Planung</a>.{% endif %}</p></div>
 {% endif %}
 {% endblock %}

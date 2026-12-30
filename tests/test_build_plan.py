@@ -1,5 +1,6 @@
 """Build plans: goals, prerequisites, progress and what is missing."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -64,12 +65,12 @@ def goal(plan, item, amount=1, planet="", **fields):
     )
 
 
-def make_planet(user, buildings, coords=(3, 42, 3), game_id=1, seen=None):
+def make_planet(user, buildings, coords=(3, 42, 3), game_id=1, seen=None, name="Heimat"):
     now = timezone.now()
     planet = MemberPlanet.objects.create(
         user=user,
         game_id=game_id,
-        name="Heimat",
+        name=name,
         galaxy=coords[0],
         system=coords[1],
         position=coords[2],
@@ -199,12 +200,12 @@ def test_required_buildings_have_to_be_on_the_planet(plan, tree, member):
 
 
 def test_goal_without_a_planet_takes_the_one_that_lacks_least(plan, tree, member):
-    make_planet(member, {}, coords=(3, 42, 1), game_id=2)
+    make_planet(member, {}, coords=(3, 42, 1), game_id=2, name="Kolonie")
     make_planet(member, {tree["mine"]: 1, tree["steel"]: 1})
     goal(plan, tree["yard"])
     state = result_of(plan).goals[0]
     assert steps(state) == [("Robotik", 1), ("Legierungen", 1), ("Werft", 1)]
-    assert HOME in state.notes[0]
+    assert "für Heimat," in state.notes[0]  # the name says more than the coordinates
 
 
 def test_required_building_that_counts_everywhere(plan, tree, member):
@@ -300,7 +301,7 @@ def test_pages(member_client, member, tree):
     plan = BuildPlan.objects.get()
     assert plan.user == member
     assert created.url == f"{plan.get_absolute_url()}?ziel=werft"
-    assert 'value="werft" selected' in member_client.get(created.url).content.decode()
+    assert re.search(r'<option value="werft"[^>]* selected', member_client.get(created.url).content.decode())
 
     add = reverse("goal_add", args=[plan.pk])
     member_client.post(add, {"item": "werft", "amount": 2, "planet": "3-42-3"})
@@ -339,7 +340,8 @@ def test_who_sees_a_plan(client, plan, tree, make_user, admin_user, guest):
         assert client.get(plan.get_absolute_url()).status_code == status
         for name, pk in (("plan_delete", plan.pk), ("goal_add", plan.pk), ("goal_delete", mine.pk)):
             assert client.post(reverse(name, args=[pk])).status_code == 403
-        listed = client.get(reverse("plan_list"))
+        listed = client.get(reverse("member_plans"))
+        assert listed.status_code == status
         assert (plan.get_absolute_url() in listed.content.decode()) == (status == 200)
     assert plan.goals.count() == 1
 
@@ -347,3 +349,180 @@ def test_who_sees_a_plan(client, plan, tree, make_user, admin_user, guest):
 def test_planner_links_to_the_plans(member_client, tree):
     page = member_client.get(reverse("planner"), {"ziel": "werft"}).content.decode()
     assert reverse("plan_list") + "?ziel=werft" in page
+
+
+# --- the active plan, copies and templates ----------------------------------------------------------
+
+
+def test_one_plan_is_active(member_client, member):
+    new = reverse("plan_list")
+    for data in ({"name": "Eins"}, {"name": "Zwei"}, {"name": "Neustart", "from_scratch": "on"}):
+        member_client.post(new, data)
+    first, second, scratch = BuildPlan.objects.order_by("pk")
+    assert [p.name for p in BuildPlan.objects.filter(is_active=True)] == ["Eins"]  # the first one
+    member_client.post(reverse("plan_activate", args=[second.pk]))
+    assert [p.name for p in BuildPlan.objects.filter(is_active=True)] == ["Zwei"]
+    page = member_client.post(reverse("plan_activate", args=[scratch.pk]), follow=True).content.decode()
+    assert "rechnet ab null" in page
+    assert [p.name for p in BuildPlan.objects.filter(is_active=True)] == ["Zwei"]
+    member_client.post(reverse("plan_delete", args=[second.pk]))
+    assert [p.name for p in BuildPlan.objects.filter(is_active=True)] == ["Eins"]  # takes over
+    member_client.post(reverse("plan_edit", args=[first.pk]), {"name": "Eins", "from_scratch": "on"})
+    assert not BuildPlan.objects.filter(is_active=True).exists()
+
+
+def test_a_copy_starts_anew(member_client, plan, tree):
+    goal(plan, tree["mine"], 5, HOME, done_at=timezone.now())
+    goal(plan, tree["robotics"])
+    member_client.post(reverse("plan_copy", args=[plan.pk]))
+    copy = BuildPlan.objects.exclude(pk=plan.pk).get()
+    assert copy.name == "Kopie von Werft"
+    assert [(g.item, g.amount, g.planet, g.done_at) for g in copy.goals.all()] == [
+        (tree["mine"], 5, HOME, None),
+        (tree["robotics"], 1, "", None),
+    ]
+
+
+def test_a_template_shows_goals_but_neither_planets_nor_progress(client, plan, tree, member, make_user, guest):
+    make_planet(member, {tree["mine"]: 3}, name="Eisenberg")
+    goal(plan, tree["mine"], 5, HOME)
+    goal(plan, tree["robotics"], done_at=timezone.now())
+    other = make_user("anderer")
+    make_planet(other, {tree["mine"]: 1}, coords=(3, 77, 1), game_id=5, name="Fernheim")
+    url, copy = plan.get_absolute_url(), reverse("plan_copy", args=[plan.pk])
+    client.force_login(other)
+    assert client.get(url).status_code == client.post(copy).status_code == 403
+    assert "Vorlagen" not in client.get(reverse("plan_list")).content.decode()
+
+    client.force_login(member)
+    client.post(reverse("plan_share", args=[plan.pk]))
+    client.force_login(other)
+    assert "von mitglied: 5 × Mine, Robotik" in client.get(reverse("plan_list")).content.decode()
+    page = client.get(url).content.decode()
+    assert "Als eigenen Plan übernehmen" in page and "5 × Mine" in page
+    assert "Eisenberg" not in page and HOME not in page and "von Hand abgehakt" not in page
+    assert "1 vorhanden" in page  # worked out for the member who looks at it
+    assert client.post(reverse("goal_delete", args=[plan.goals.first().pk])).status_code == 403
+    client.post(copy)
+    own = BuildPlan.objects.get(user=other)
+    assert (own.name, own.is_active, own.is_template) == ("Werft", True, False)
+    assert [(g.amount, g.planet, g.done_at) for g in own.goals.all()] == [(5, "", None), (1, "", None)]
+    client.force_login(guest)
+    assert client.get(url).status_code == client.post(copy).status_code == 403
+
+
+def test_the_number_of_plans_is_limited(member_client, plan, monkeypatch):
+    monkeypatch.setattr("planning.views.MAX_PLANS", 1)
+    page = member_client.post(reverse("plan_copy", args=[plan.pk]), follow=True).content.decode()
+    assert "Mehr als 1 Pläne gehen nicht" in page
+    member_client.post(reverse("plan_list"), {"name": "Zwei"})
+    assert BuildPlan.objects.count() == 1
+
+
+# --- changing the goals -----------------------------------------------------------------------------
+
+
+def test_dragged_goals_are_stored_in_their_new_order(member_client, plan, tree, make_user):
+    first, second, third = (goal(plan, tree[name]) for name in ("mine", "steel", "yard"))
+    foreign = goal(BuildPlan.objects.create(user=make_user("anderer"), name="fremd"), tree["mine"])
+    url = reverse("goal_order", args=[plan.pk])
+    member_client.post(url, {"ziele": f"{third.pk},{first.pk},{second.pk}"})
+    assert list(plan.goals.all()) == [third, first, second]
+    # an old page does not know every goal, and nobody moves the goals of others
+    member_client.post(url, {"ziele": f"{second.pk},x,{foreign.pk}"})
+    assert list(plan.goals.all()) == [second, third, first]
+    foreign.refresh_from_db()
+    assert foreign.order == 1
+    assert member_client.post(reverse("goal_order", args=[foreign.plan_id]), {"ziele": ""}).status_code == 403
+
+
+def test_a_goal_can_go_to_the_front(member_client, plan, tree):
+    first, second, third = (goal(plan, tree[name]) for name in ("mine", "steel", "yard"))
+    member_client.post(reverse("goal_move", args=[third.pk]), {"richtung": "anfang"})
+    assert list(plan.goals.all()) == [third, first, second]
+    member_client.post(reverse("goal_move", args=[third.pk]), {"richtung": "hoch"})  # is first already
+    assert list(plan.goals.all()) == [third, first, second]
+    member_client.post(reverse("goal_add", args=[plan.pk]), {"item": "lager", "amount": 2, "vorne": 1})
+    assert [g.item for g in plan.goals.all()][0] == tree["store"]
+
+
+def test_quick_add_from_any_page(member_client, member, tree):
+    url = reverse("plan_quick_add")
+    back = tree["mine"].get_absolute_url()
+    response = member_client.post(url, {"item": "mine", "amount": 2, "zurueck": back})
+    assert response.url == back
+    plan = BuildPlan.objects.get()  # the first plan of a member who had none
+    assert (plan.name, plan.is_active, plan.user) == ("Mein Plan", True, member)
+    member_client.post(url, {"item": "mine", "amount": 5, "zurueck": back})
+    page = member_client.post(url, {"item": "mine", "amount": 3, "zurueck": back}, follow=True).content.decode()
+    assert "steht schon in deinem Plan" in page
+    assert [(g.item, g.amount) for g in plan.goals.all()] == [(tree["mine"], 5)]  # it only grows
+    for elsewhere in ("https://example.org/", "//example.org/", "javascript:alert(1)", ""):
+        response = member_client.post(url, {"item": "mine", "amount": 1, "zurueck": elsewhere})
+        assert response.url == f"{plan.get_absolute_url()}#ziele"
+    assert "Dieses Ziel gibt es nicht." in member_client.post(url, {"item": "x"}, follow=True).content.decode()
+
+
+# --- pages ------------------------------------------------------------------------------------------
+
+
+def with_stock(user, **resources):
+    values = {
+        key: {"name": key.capitalize(), "amount": amount, "per_hour": per_hour}
+        for key, (amount, per_hour) in resources.items()
+    }
+    paste = Paste.objects.create(submitted_by=user, raw_text=f"{user}")
+    home = {"galaxy": 3, "system": 42, "position": 3, "fp_per_hour": 50, "is_latest": True}
+    PlanetStatus.objects.create(user=user, resources=values, seen_at=timezone.now(), paste=paste, **home)
+
+
+def test_the_plan_page_says_what_to_do_and_when(member_client, member, plan, tree):
+    BuildPlan.objects.update(is_active=True)
+    make_planet(member, {tree["mine"]: 1, tree["steel"]: 1})
+    with_stock(member, eisen=(500, 10), stahl=(100, 5))
+    goal(plan, tree["mine"], 2, HOME)
+    goal(plan, tree["yard"], 1, HOME)
+    page = member_client.get(plan.get_absolute_url()).content.decode()
+    for text in ("Jetzt dran", "Was bremst?", "Zeitplan", "Alle Schritte als Liste", "alles fertig", "auf Heimat"):
+        assert text in page, text
+    assert "Warten auf Eisen" in page and "Forschen" in page
+    assert re.search(r'data-sort="/ausbauplan/\d+/reihenfolge/"', page)
+    own = member_client.get(reverse("plan_list")).content.decode()
+    home = member_client.get(reverse("home")).content.decode()
+    assert "0 von 2 Zielen erreicht" in own and "0 von 2 Zielen erreicht" in home
+    assert "Robotik" in home  # can be started right now
+
+
+def test_a_plan_of_a_new_start_has_no_dates(member_client, member, plan, tree):
+    BuildPlan.objects.update(from_scratch=True)
+    with_stock(member, eisen=(500, 10))
+    goal(plan, tree["mine"], 2, "Startplanet")
+    page = member_client.get(plan.get_absolute_url()).content.decode()
+    assert "Neustart: ab null geplant" in page and "auf Startplanet" in page
+    assert "Zeitplan" not in page and "Jetzt dran" not in page and "Aktiv machen" not in page
+
+
+def test_leaders_see_who_plans_what(client, leader, member, make_user, plan, tree):
+    BuildPlan.objects.update(is_active=True)
+    make_planet(member, {})
+    with_stock(member, eisen=(500, 10), stahl=(100, 5))
+    goal(plan, tree["mine"], 2, HOME)
+    idle = BuildPlan.objects.create(user=make_user("anderer"), name="Nur so", from_scratch=True)
+    client.force_login(leader)
+    page = client.get(reverse("member_plans")).content.decode()
+    assert "Werft" in page and "kann jetzt starten" in page and "0 von 1 Zielen" in page
+    assert re.search(r"Ohne aktiven Plan:.*anderer.*Nur so.*hc", page)
+    assert idle.get_absolute_url() in page
+    assert client.get(plan.get_absolute_url()).status_code == 200
+
+
+def test_the_plan_page_needs_no_more_queries_for_more_goals(
+    member_client, member, plan, tree, django_assert_max_num_queries
+):
+    make_planet(member, {tree["mine"]: 1})
+    with_stock(member, eisen=(500, 10), stahl=(100, 5))
+    for number in range(20):
+        goal(plan, tree["mine"], number + 2, HOME)
+        goal(plan, tree["ship"], number + 1)
+    with django_assert_max_num_queries(35):
+        assert member_client.get(plan.get_absolute_url()).status_code == 200

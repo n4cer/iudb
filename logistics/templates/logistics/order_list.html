@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h2>Bestellungen</h2>
-  {% include "logistics/_subnav.html" with active="orders" %}
+  {% if user.can_submit %}<nav><a href="{% url 'order_create' %}" role="button">Neue Bestellung</a></nav>{% endif %}
 </div>
 <nav class="subnav">
   {% for key, label in form.fields.status.choices %}
@@ -11,8 +11,7 @@
   {% endfor %}
   <a href="?status={{ status }}{% if not mine %}&amp;mine=on{% endif %}" {% if mine %}aria-current="page"{% endif %}>nur meine</a>
 </nav>
-<p class="muted"><small>Mitglieder bestellen Ressourcen oder Schiffe an einen ihrer Planeten. Wer etwas schickt, trägt die Menge als Lieferung ein; sind alle Posten geliefert, ist die Bestellung erledigt.</small></p>
-{% if user.can_submit %}<p><a href="{% url 'order_create' %}" role="button">Neue Bestellung</a></p>{% endif %}
+<details class="help"><summary>Mitglieder bestellen Ressourcen oder Schiffe an einen ihrer Planeten.</summary><p>Wer etwas schickt, trägt die Menge als Lieferung ein; sind alle Posten geliefert, ist die Bestellung erledigt.</p></details>
 <div class="overflow-auto">
 <table class="striped">
   <thead><tr><th>#</th><th>Besteller</th><th>Ziel</th><th>Zweck</th><th>Priorität</th><th>Posten</th><th>Erstellt</th>{% if status != "open" %}<th>Status</th>{% endif %}</tr></thead>

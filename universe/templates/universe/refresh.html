@@ -3,7 +3,6 @@
 {% block content %}
 <div class="page-head">
   <h2>Systeme auffrischen</h2>
-  {% include "universe/_subnav.html" with active="refresh" %}
 </div>
 <p class="muted"><small>Systeme in Sichtweite, deren Ansicht veraltet ist oder noch fehlt. Öffne sie im Spiel in der Galaxie: Mit dem Userscript kommt die Ansicht von selbst zu iudb, sonst füge sie ein. Danach verschwindet das System aus der Liste.</small></p>
 <form method="get" class="filters" hx-get="{% url 'system_refresh' %}" hx-target="#refresh" hx-select="#refresh" hx-swap="outerHTML" hx-trigger="change, submit" hx-push-url="true">

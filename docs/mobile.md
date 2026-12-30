@@ -8,7 +8,9 @@ same server-rendered pages adapt through CSS (`core/static/iudb/css/app.css`) an
 
 | Topic | Behaviour below 768 px width | Where |
 |---|---|---|
-| Top navigation | Collapses into a "☰ Menü" button; the user menu opens inline | `core/base.html`, `app.js` |
+| Menu (below 1024 px) | A bar at the bottom: Start, Suchen, Einfügen, Planung, Menü. "Menü" opens a sheet with all areas and their pages, the account and "Abmelden". The pages of the current area stay as tabs at the top and scroll sideways | `core/_bottombar.html`, `core/_menu.html`, `core/_tabs.html`, `app.js` |
+| Timeline of a plan | Scrolls sideways inside its card; all values are in the list below it as well | `planning/_timeline.html`, `planning.css` |
+| Order of goals | Drag at the handle, or "Eins nach oben" in the menu of a goal | `planning.js` |
 | Tables | Every table sits in `<div class="overflow-auto">` (or `table-scroll`) and scrolls sideways; the first column stays visible | all list and detail templates |
 | Filter forms | Wrapped in `<details class="filter-panel">`; closed unless a filter is active, always open on wide screens | scan list, unscanned planets, player list, tech tree list |
 | Tech tree map | Pans with one finger, zooms with two (pinch); smaller minimap; the info box spans the width | `techmap.js`, `app.css` |
@@ -31,8 +33,10 @@ Rules for new templates:
 Use real devices where possible, otherwise the browser's device emulation (Chrome/Edge: F12,
 "Toggle device toolbar", e.g. 390 × 844). Check with a member account that has data.
 
-- [ ] Navigation: menu button opens and closes, all links reachable, user menu (Profil,
-      Abmelden) works, Escape closes it.
+- [ ] Navigation: "Menü" in the bottom bar opens and closes, all links reachable, account pages
+      and "Abmelden" at its end; tabs scroll sideways; "Suchen" opens the keyboard and finds pages.
+- [ ] Plan page: goals can be dragged at the handle without scrolling the page, the timeline scrolls
+      sideways, a tap on a bar shows what it is.
 - [ ] Scan list, player list, economy, transfers, system view: tables scroll sideways, the first
       column stays in place, nothing overflows the page width.
 - [ ] Filters: closed by default on the phone, open after filtering, htmx updates still work.

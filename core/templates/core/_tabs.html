@@ -1,0 +1,6 @@
+{% load iudb %}<nav class="tabs" aria-label="{{ tabs.area.label }}">
+  <span class="tabs-area">{% icon tabs.area.icon %}{{ tabs.area.label }}</span>
+  <ul>
+    {% for item in tabs.pages %}<li><a href="{{ item.url }}"{% if item.current %} aria-current="{% if request.path == item.url %}page{% else %}true{% endif %}"{% endif %} title="{{ item.page.hint }}">{{ item.page.label }}{% if item.count %}<span class="count{% if item.alarm %} alarm{% endif %}">{{ item.count }}</span>{% endif %}</a></li>{% endfor %}
+  </ul>
+</nav>

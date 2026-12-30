@@ -3,7 +3,6 @@
 {% block content %}
 <div class="page-head">
   <h2>System {{ galaxy }}:{{ system }}</h2>
-  {% include "universe/_subnav.html" with active="overview" %}
 </div>
 <p class="sysnav">
   {% if prev %}<a href="{% url 'system_detail' galaxy prev %}">‹ {{ galaxy }}:{{ prev }}</a>{% endif %}

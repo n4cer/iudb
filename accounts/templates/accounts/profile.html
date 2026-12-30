@@ -46,6 +46,7 @@
     <small class="muted">Für Claude Code und Konfigurationsdateien am besten einen eigenen Schlüssel erstellen („MCP“), dann lässt er sich einzeln widerrufen.</small>
     {% if grants %}
     <h4>Verbundene Assistenten</h4>
+    <div class="overflow-auto">
     <table>
       <thead><tr><th>Assistent</th><th>Verbunden</th><th>Zuletzt benutzt</th><th></th></tr></thead>
       <tbody>
@@ -59,6 +60,7 @@
       {% endfor %}
       </tbody>
     </table>
+    </div>
     {% endif %}
   </details>
   {% endif %}
@@ -70,6 +72,7 @@
   </article>
   {% endif %}
   {% if tokens %}
+  <div class="overflow-auto">
   <table>
     <thead><tr><th>Name</th><th>Erstellt</th><th>Zuletzt benutzt</th><th></th></tr></thead>
     <tbody>
@@ -83,6 +86,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
   <form method="post" action="{% url 'token_create' %}" style="max-width: 30rem;">{% csrf_token %}
     {{ token_form.non_field_errors }}

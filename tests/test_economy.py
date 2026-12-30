@@ -358,10 +358,12 @@ def test_guests_need_the_site_setting(client, guest):
     client.force_login(guest)
     assert client.get(reverse("economy_overview")).status_code == 403
     assert client.get(reverse("transfer_list")).status_code == 403
-    assert "Wirtschaft</a>" not in client.get(reverse("home")).content.decode()
+    link = f'href="{reverse("economy_overview")}"'
+    assert link not in client.get(reverse("home")).content.decode()
     site = SiteSettings.load()
     site.guests_see_economy = True
     site.save()
+    assert link in client.get(reverse("home")).content.decode()
     assert client.get(reverse("economy_overview")).status_code == 200
     assert client.get(reverse("transfer_list")).status_code == 200
 

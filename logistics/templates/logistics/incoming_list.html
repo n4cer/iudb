@@ -3,13 +3,12 @@
 {% block content %}
 <div class="page-head">
   <h2>Lieferungen unterwegs</h2>
-  {% include "logistics/_subnav.html" with active="incoming" %}
 </div>
 <nav class="subnav" aria-label="Lieferungen filtern">
   {% for key, label in choices %}<a href="?{% if key %}nur={{ key }}{% endif %}"{% if show == key %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
-<p class="muted"><small>Transporte und Schiffsübergaben der Mitglieder, die noch nicht angekommen sind, aus ihren Flugaufträgen (Stand je Mitglied in der letzten Spalte). Die Ladung kennt iudb nur, wenn das Userscript die Flotte gesendet hat. Als Lieferung zählt ein Flug erst mit dem Transportbericht.</small></p>
+<details class="help"><summary>Transporte und Schiffsübergaben der Mitglieder, die noch nicht angekommen sind, aus ihren Flugaufträgen (Stand je Mitglied in der letzten Spalte).</summary><p>Die Ladung kennt iudb nur, wenn das Userscript die Flotte gesendet hat. Als Lieferung zählt ein Flug erst mit dem Transportbericht.</p></details>
 <div class="overflow-auto">
 <table class="compact striped">
   <thead><tr><th>Ankunft</th><th>Von</th><th>An</th><th>Ziel</th><th>Ladung</th><th>Bestellung</th><th>Stand</th></tr></thead>

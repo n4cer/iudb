@@ -1,0 +1,13 @@
+{% load iudb %}{# What the member still has to do for the team goals, with the way into their plan. #}
+{% if parts %}
+<ul class="tasks">
+  {% for m in parts %}
+  <li class="kind-{{ m.part.item.kind }}">
+    <span class="mark">{% icon m.part.item.kind|kind_symbol %}</span>
+    <span class="main"><a href="{{ m.goal.get_absolute_url }}">{{ m.state.goal.title }}</a>
+      <small>{{ m.goal.title }}{% if m.goal.due %} · bis {{ m.goal.due|day_text }}{% endif %}{% if m.state.have and m.part.item.kind != "research" %} · {% if m.state.levels %}Stufe {% endif %}{{ m.state.have|de_number }} hast du{% endif %}</small></span>
+    <span class="end">{% if m.planned %}{{ m.finish|moment }}<small>laut deinem Plan</small>{% else %}{% include "planning/_into_plan.html" with item=m.part.item amount=m.state.goal.amount %}{% endif %}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="muted">Nichts offen. Vielleicht kannst du bei einem <a href="{% url 'team_goals' %}">Teamziel</a> mitmachen?</p>{% endif %}

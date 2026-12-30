@@ -1,0 +1,1 @@
+{% load iudb %}{% if p.part.together %}{{ p.have|de_number }} von {{ p.part.amount|de_number }}{% if not short and p.pledged > p.have %} · mit allen Zusagen {{ p.pledged|de_number }}{% endif %}{% else %}{{ p.done_count }} von {{ p.wanted }}{% if not short %} {% if p.done_count == 1 and p.wanted == 1 %}hat es{% else %}haben es{% endif %}{% endif %}{% endif %}

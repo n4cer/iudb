@@ -1,7 +1,10 @@
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django import template
+from django.templatetags.static import static
 from django.utils import timezone
+from django.utils.html import format_html
 
 from core.models import SiteSettings
 from ingest.parsers.base import get_parser
@@ -73,6 +76,31 @@ def hours_text(hours):
     return f"{mins} Min."
 
 
+WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+
+
+@register.filter
+def day_text(day):
+    """A date as people say it: "heute", "morgen", "Mo 11.01.", next year with the year."""
+    if not day:
+        return "–"
+    today = timezone.localdate()
+    if day in (today, today + timedelta(days=1)):
+        return "heute" if day == today else "morgen"
+    far = day.year != today.year and abs((day - today).days) > 180
+    return f"{WEEKDAYS[day.weekday()]} {day:%d.%m.%Y}" if far else f"{WEEKDAYS[day.weekday()]} {day:%d.%m.}"
+
+
+@register.filter
+def moment(time):
+    """An expected time: "heute 14:30", "morgen 08:00"; later only the day, more would be a guess."""
+    if not time:
+        return "–"
+    local = timezone.localtime(time)
+    text = day_text(local.date())
+    return f"{text} {local:%H:%M}" if (local.date() - timezone.localdate()).days <= 1 else text
+
+
 @register.simple_tag(takes_context=True)
 def query_with(context, **kwargs):
     """Keep the current GET parameters and replace some of them (for sort links)."""
@@ -85,13 +113,58 @@ def query_with(context, **kwargs):
     return params.urlencode()
 
 
+@register.simple_tag
+def icon(name, label=""):
+    """Line icon from ``icons.svg``. It is decoration unless a ``label`` says what it means."""
+    source = static("iudb/icons.svg")
+    if label:
+        return format_html(
+            '<svg class="i" role="img" aria-label="{}"><use href="{}#{}"></use></svg>', label, source, name
+        )
+    return format_html('<svg class="i" aria-hidden="true"><use href="{}#{}"></use></svg>', source, name)
+
+
+@register.simple_tag
+def avatar(user, state="", title=""):
+    """Round mark with the first letters of a member, always in the same colour. ``state`` becomes a
+    CSS class (e.g. "done"), ``title`` replaces the name as tooltip."""
+    name = str(user)
+    hue = sum(ord(letter) * (index + 7) for index, letter in enumerate(name)) * 47 % 360
+    return format_html(
+        '<span class="avatar {}" style="--hue: {}" title="{}">{}</span>', state, hue, title or name, name[:2]
+    )
+
+
+@register.simple_tag
+def ring(percent, css="", label=""):
+    """Progress ring with the percentage inside."""
+    percent = max(0, min(100, round(percent or 0)))
+    return format_html(
+        '<span class="ring {}{}" style="--p: {}" role="img" aria-label="{}{} %"><b>{}<small>%</small></b></span>',
+        css,
+        " full" if percent == 100 else "",
+        percent,
+        f"{label} " if label else "",
+        percent,
+        percent,
+    )
+
+
 KIND_ICONS = {"research": "🔬", "building": "🏗️", "ship": "🚀", "defense": "🛡️", "other": "◆"}
+# the same as line icons, see ``icon``
+KIND_SYMBOLS = {"research": "flask", "building": "building", "ship": "rocket", "defense": "shield"}
 
 
 @register.filter
 def kind_icon(kind):
     """Symbol for a tech item kind."""
     return KIND_ICONS.get(kind, "◆")
+
+
+@register.filter
+def kind_symbol(kind):
+    """Name of the line icon for a tech item kind: ``{% icon item.kind|kind_symbol %}``."""
+    return KIND_SYMBOLS.get(kind, "diamond")
 
 
 API_SUFFIX = " (JSON aus der Spiel-API, inoffiziell)"

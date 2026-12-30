@@ -1,0 +1,11 @@
+<dialog id="search-dialog" class="palette" aria-label="Suche">
+  <search>
+  <form action="{% url 'search' %}" method="get">
+    <input type="search" name="q" placeholder="Seite, 1:23:4, Spieler, Gebäude …" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Suchen" aria-controls="search-hits"
+      hx-get="{% url 'search' %}" hx-trigger="input changed delay:150ms, opened" hx-target="#search-hits" hx-sync="this:replace">
+    <button type="button" class="linklike" data-search-close>Schließen</button>
+  </form>
+  </search>
+  <div id="search-hits" class="hits"></div>
+  <footer class="palette-keys"><span><kbd>↑</kbd> <kbd>↓</kbd> wählen</span><span><kbd>Enter</kbd> öffnen</span><span><kbd>Esc</kbd> schließen</span></footer>
+</dialog>

@@ -1,8 +1,8 @@
-{% load static %}<!DOCTYPE html>
+{% load static iudb %}<!DOCTYPE html>
 <html lang="de" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script>document.documentElement.classList.add("js");</script>
   <title>{% block title %}{% endblock %}{{ alliance.alliance_tag|default:alliance.alliance_name }} · iudb</title>
   <link rel="icon" href="{% static 'iudb/favicon.svg' %}" type="image/svg+xml">
@@ -12,57 +12,49 @@
   <script src="{% static 'iudb/vendor/htmx.min.js' %}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-  <header class="container-fluid topbar">
-    <nav>
-      <ul>
-        <li><a href="{% url 'home' %}" class="brand">{% include "core/_logo.html" %}<span class="brand-text"><strong>{{ alliance.alliance_tag|default:"iudb" }}</strong> <small>{{ alliance.alliance_name }}</small></span></a></li>
-      </ul>
-      {% if user.is_authenticated %}
-      <button type="button" class="nav-toggle" aria-controls="mainnav" aria-expanded="false">☰ Menü</button>
-      <ul id="mainnav" class="mainnav">
-        <li><a href="{% url 'scan_list' %}"{% if nav_section == "scans" %} aria-current="page"{% endif %}>Sondierungen</a></li>
-        <li><a href="{% url 'tech_list' %}"{% if nav_section == "tech" %} aria-current="page"{% endif %}>Techtree</a></li>
-        <li><a href="{% url 'planner' %}"{% if nav_section == "planner" %} aria-current="page"{% endif %}>Planer</a></li>
-        <li><a href="{% url 'universe_overview' %}"{% if nav_section == "universe" %} aria-current="page"{% endif %}>Universum</a></li>
-        <li><a href="{% url 'player_list' %}"{% if nav_section == "players" %} aria-current="page"{% endif %}>Spieler</a></li>
-        <li><a href="{% url 'order_list' %}"{% if nav_section == "orders" %} aria-current="page"{% endif %}>Bestellungen</a></li>
-        {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}"{% if nav_section == "economy" %} aria-current="page"{% endif %}>Wirtschaft</a></li>{% endif %}
-        <li><a href="{% url 'member_list' %}"{% if nav_section == "members" %} aria-current="page"{% endif %}>Mitglieder</a></li>
-        {% if user.can_submit %}<li><a href="{% url 'paste_new' %}" class="paste-link"{% if nav_section == "paste" %} aria-current="page"{% endif %}>+ Einfügen</a></li>{% endif %}
-        <li>
-          <details class="dropdown">
-            <summary>{{ user.username }}</summary>
-            <ul dir="rtl">
-              <li><a href="{% url 'profile' %}">Profil</a></li>
-              <li><a href="{% url 'paste_list' %}">Eingefügte Texte</a></li>
-              {% if user.can_manage_members %}<li><a href="{% url 'invite_list' %}">Einladungen</a></li>{% endif %}
-              {% if user.is_alliance_admin %}
-              <li><a href="{% url 'site_settings' %}">Einstellungen</a></li>
-              <li><a href="{% url 'audit_log' %}">Protokoll</a></li>
-              <li><a href="{% url 'admin:index' %}">Django-Admin</a></li>
-              {% endif %}
-              <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="linklike">Abmelden</button></form></li>
-            </ul>
-          </details>
-        </li>
-      </ul>
+<body{% if nav %} class="with-bottombar"{% endif %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <a class="skip-link" href="#inhalt">Zum Inhalt</a>
+  <div class="chrome">
+    <header class="topbar">
+      <a href="{% url 'home' %}" class="brand">{% include "core/_logo.html" %}<span class="brand-text"><strong>{{ alliance.alliance_tag|default:"iudb" }}</strong> <small>{{ alliance.alliance_name }}</small></span></a>
+      {% if nav %}
+      {% include "core/_menu.html" %}
+      <div class="tools">
+        <a href="{% url 'search' %}" class="search-open" data-search-open title="Suchen (Strg+K)">{% icon "search" "Suchen" %}<kbd>Strg K</kbd></a>
+        {% if user.can_submit %}<a href="{% url 'paste_new' %}" class="paste-link">{% icon "plus" %}Einfügen</a>{% endif %}
+        <details class="account">
+          <summary aria-label="Konto von {{ user.username }}">{% avatar user %}<span class="account-name">{{ user.username }}</span></summary>
+          <ul>
+            {% for entry in nav.account.pages %}<li><a href="{{ entry.url }}"{% if entry.current %} aria-current="page"{% endif %}>{{ entry.page.label }}</a></li>{% endfor %}
+            <li><a href="{% url 'paste_list' %}">Eingefügte Texte</a></li>
+            {% if user.is_alliance_admin %}<li><a href="{% url 'admin:index' %}">Django-Admin</a></li>{% endif %}
+            <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="linklike">{% icon "logout" %}Abmelden</button></form></li>
+          </ul>
+        </details>
+      </div>
       {% endif %}
-    </nav>
+    </header>
     {% if request.acting_admin %}
     <div class="acting-bar" role="status">
       <span>Du handelst als <strong>{{ user.username }}</strong> <small>bis {{ request.acting_until|date:"H:i" }} Uhr</small></span>
       <form method="post" action="{% url 'acting_stop' %}">{% csrf_token %}<button type="submit">zurück zu {{ request.acting_admin.username }}</button></form>
     </div>
     {% endif %}
-  </header>
-  <main class="container">
+    {% if nav.tabs %}{% include "core/_tabs.html" with tabs=nav.tabs %}{% endif %}
+  </div>
+  <main class="container" id="inhalt">
+    <div id="messages" aria-live="polite">
     {% for message in messages %}
       <article class="flash flash-{{ message.tags }}">{{ message }}</article>
     {% endfor %}
+    </div>
     {% block content %}{% endblock %}
   </main>
   <footer class="container muted site-footer"><small>iudb {% if iudb_version != "unknown" %}<a href="https://github.com/n4cer/iudb/releases/tag/v{{ iudb_version }}" rel="noopener" target="_blank">{{ iudb_version }}</a> {% endif %}{% if iudb_commit %}(<a href="https://github.com/n4cer/iudb/commit/{{ iudb_commit }}" rel="noopener" target="_blank">{{ iudb_commit }}</a>) {% endif %}· Allianz-Datenbank für IceUniverse · <a href="https://github.com/n4cer/iudb" rel="noopener" target="_blank">Quellcode auf GitHub</a></small></footer>
+  {% if nav %}
+  {% include "core/_bottombar.html" %}
+  {% include "core/_search_dialog.html" %}
+  {% endif %}
   <script src="{% static 'iudb/js/app.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </body>

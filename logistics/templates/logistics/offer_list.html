@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h2>Angebote</h2>
-  {% include "logistics/_subnav.html" with active="offers" %}
+  {% if user.can_submit %}<nav><a href="{% url 'offer_create' %}" role="button">Neues Angebot</a></nav>{% endif %}
 </div>
 <nav class="subnav">
   {% for key, label in form.fields.status.choices %}
@@ -11,8 +11,7 @@
   {% endfor %}
   <a href="?status={{ status }}{% if not mine %}&amp;mine=on{% endif %}" {% if mine %}aria-current="page"{% endif %}>nur meine</a>
 </nav>
-<p class="muted"><small>Mitglieder bieten Ressourcen oder Schiffe an, die sie übrig haben. Wer etwas davon braucht, nimmt eine Menge an und nennt den Zielplaneten; der Anbieter verschickt sie im Spiel. Ist alles angenommen, ist das Angebot vergeben.</small></p>
-{% if user.can_submit %}<p><a href="{% url 'offer_create' %}" role="button">Neues Angebot</a></p>{% endif %}
+<details class="help"><summary>Mitglieder bieten Ressourcen oder Schiffe an, die sie übrig haben.</summary><p>Wer etwas davon braucht, nimmt eine Menge an und nennt den Zielplaneten; der Anbieter verschickt sie im Spiel. Ist alles angenommen, ist das Angebot vergeben.</p></details>
 <div class="overflow-auto">
 <table class="striped">
   <thead><tr><th>#</th><th>Anbieter</th><th>Start</th><th>Posten</th><th>Notiz</th><th>Erstellt</th>{% if status != "open" %}<th>Status</th>{% endif %}<th></th></tr></thead>

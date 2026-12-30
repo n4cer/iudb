@@ -3,22 +3,16 @@
 {% block content %}
 <div class="page-head">
   <h2>Transfers</h2>
-  <nav class="subnav">
-    <a href="{% url 'economy_overview' %}">Produktion &amp; Rohstoffe</a>
-    <a href="{% url 'transfer_list' %}" aria-current="page">Transfers</a>
-    <a href="{% url 'treasury' %}">Allianzkasse</a>
-  </nav>
 </div>
-<p class="muted"><small>Aus eingefügten Transport- und Schiffsübergabeberichten (Nachrichten → Flottenberichte). Absender und Empfänger können denselben Bericht einfügen, er zählt nur einmal. Passt ein Transport zu Annahmen des Empfängers an einem Angebot des Absenders (gleicher Zielplanet, volle Menge), werden sie als verschickt markiert; was übrig bleibt, wird als Lieferung auf die offenen Bestellungen des Empfängers am Zielplaneten gebucht, die älteste zuerst. Was danach noch übrig ist, können Absender, Empfänger, Admins, HP und HC unter „Letzte Transporte“ einer offenen Bestellung zuordnen, z. B. wenn die Bestellung erst nach dem Transport angelegt wurde. Eine falsch gebuchte Lieferung löscht man auf der Bestellung und ordnet den Transport neu zu.</small></p>
+<details class="help"><summary>Aus eingefügten Transport- und Schiffsübergabeberichten (Nachrichten → Flottenberichte).</summary><p>Absender und Empfänger können denselben Bericht einfügen, er zählt nur einmal. Passt ein Transport zu Annahmen des Empfängers an einem Angebot des Absenders (gleicher Zielplanet, volle Menge), werden sie als verschickt markiert; was übrig bleibt, wird als Lieferung auf die offenen Bestellungen des Empfängers am Zielplaneten gebucht, die älteste zuerst. Was danach noch übrig ist, können Absender, Empfänger, Admins, HP und HC unter „Letzte Transporte“ einer offenen Bestellung zuordnen, z. B. wenn die Bestellung erst nach dem Transport angelegt wurde. Eine falsch gebuchte Lieferung löscht man auf der Bestellung und ordnet den Transport neu zu.</p></details>
 <nav class="subnav">
   {% for key, label in periods %}<a href="?period={{ key }}" {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
-<p class="muted"><small>Die Ranglisten sind nach Punkten sortiert: gelieferte Menge × Wertigkeit der Ressource
-  ({% for name, factor in weights %}{{ name }} {{ factor }}{% if not forloop.last %} · {% endif %}{% empty %}alle 1{% endfor %}; andere Ressourcen 1).
-  Übergebene Schiffe zählen nur, wenn sie eine Bestellung oder Annahme erfüllen, und dann mit ihren Baukosten oder den Werten unter „Schiffe im Ranking“ (Schiffe ohne bekannte Baukosten zählen 0); andere Übergaben, z. B. weitergereichte Flotten, stehen nur in der Liste. Wie viele Punkte davon auf Schiffe entfallen, zeigt der Tooltip über den Punkten.
+<details class="help"><summary>Die Ranglisten sind nach Punkten sortiert: gelieferte Menge × Wertigkeit der Ressource
+  ({% for name, factor in weights %}{{ name }} {{ factor }}{% if not forloop.last %} · {% endif %}{% empty %}alle 1{% endfor %}; andere Ressourcen 1).</summary><p>Übergebene Schiffe zählen nur, wenn sie eine Bestellung oder Annahme erfüllen, und dann mit ihren Baukosten oder den Werten unter „Schiffe im Ranking“ (Schiffe ohne bekannte Baukosten zählen 0); andere Übergaben, z. B. weitergereichte Flotten, stehen nur in der Liste. Wie viele Punkte davon auf Schiffe entfallen, zeigt der Tooltip über den Punkten.
   Buchungen der Allianzkasse zählen als Credits: Einzahlungen und Allianzsteuer als vom Mitglied geliefert, Auszahlungen als erhalten; die Allianz selbst steht nicht in den Ranglisten.
   Transporte zwischen eigenen Planeten zählen nicht mit, sie stehen nur unter „Letzte Transporte“.
-  {% if user.is_alliance_admin %}<a href="{% url 'site_settings' %}">Wertigkeit ändern</a> · <a href="{% url 'ship_values' %}">Schiffe im Ranking</a>{% endif %}</small></p>
+  {% if user.is_alliance_admin %}<a href="{% url 'site_settings' %}">Wertigkeit ändern</a> · <a href="{% url 'ship_values' %}">Schiffe im Ranking</a>{% endif %}</p></details>
 <div class="grid">
   <section><h4>Geliefert von</h4>{% include "logistics/_transfer_pivot.html" with heading="Absender" columns=sender_columns rows=senders %}</section>
   <section><h4>Erhalten von</h4>{% include "logistics/_transfer_pivot.html" with heading="Empfänger" columns=receiver_columns rows=receivers %}</section>

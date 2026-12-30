@@ -3,9 +3,8 @@
 {% block content %}
 <div class="page-head">
   <h2>Planeten der Mitglieder</h2>
-  <nav><a href="{% url 'member_list' %}">Mitglieder</a><a href="{% url 'member_buildings' %}">Gebäude der Mitglieder</a>{% if user.can_see_economy %}<a href="{% url 'member_ships' %}">Schiffe der Mitglieder</a>{% endif %}</nav>
 </div>
-<p class="muted"><small>{{ total }} Planeten aus den Systemansichten. Zugeordnet über den Spielnamen; ein Planet fehlt, solange sein System nicht eingefügt wurde. Sichtweite: 5 Systeme in jede Richtung, dazu die aktiven Sternwarten, Teleskope und das Kontrollzentrum.</small></p>
+<details class="help"><summary>{{ total }} Planeten aus den Systemansichten.</summary><p>Zugeordnet über den Spielnamen; ein Planet fehlt, solange sein System nicht eingefügt wurde. Sichtweite: 5 Systeme in jede Richtung, dazu die aktiven Sternwarten, Teleskope und das Kontrollzentrum.</p></details>
 <div class="overflow-auto">
 <table class="compact striped">
   <thead><tr><th>Mitglied</th><th>Koordinaten</th><th>Name</th><th>Typ</th><th>Sichtweite</th><th class="num">Punkte</th><th>gesehen</th></tr></thead>

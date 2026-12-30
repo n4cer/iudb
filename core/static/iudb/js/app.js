@@ -3,20 +3,209 @@
   "use strict";
 
   const narrow = window.matchMedia("(max-width: 768px)");
+  const wide = window.matchMedia("(min-width: 1024px)");
 
-  // Collapsible top navigation on small screens. The CSS hides the links only when <html> has the
-  // class "js" (set inline in the base layout), so without JavaScript they stay visible.
+  // The menu on small screens: the button in the bottom bar opens all areas with all pages. The CSS
+  // hides them only when <html> has the class "js" (set inline in the base layout), so without
+  // JavaScript they stay visible.
   function initNav() {
-    const topbar = document.querySelector(".topbar");
-    const toggle = topbar && topbar.querySelector(".nav-toggle");
-    if (!toggle) return;
+    const toggle = document.querySelector(".nav-toggle");
+    const menu = document.getElementById("mainnav");
+    if (!toggle || !menu) return;
     const setOpen = (open) => {
-      topbar.classList.toggle("nav-open", open);
+      document.body.classList.toggle("nav-open", open);
       toggle.setAttribute("aria-expanded", String(open));
+      if (open) menu.scrollTop = 0;
     };
-    toggle.addEventListener("click", () => setOpen(!topbar.classList.contains("nav-open")));
+    toggle.addEventListener("click", () => setOpen(!document.body.classList.contains("nav-open")));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
-    narrow.addEventListener("change", () => setOpen(false));
+    wide.addEventListener("change", () => setOpen(false));
+    window.addEventListener("pageshow", (e) => { if (e.persisted) setOpen(false); });
+  }
+
+  // On a phone the tabs scroll sideways: start where the current page is visible.
+  function initTabs() {
+    const list = document.querySelector(".tabs ul");
+    const current = list && list.querySelector("[aria-current]");
+    if (current) list.scrollLeft = current.offsetLeft - (list.clientWidth - current.offsetWidth) / 2;
+    const acting = document.querySelector(".acting-bar");
+    if (acting) document.documentElement.style.setProperty("--acting", `${acting.offsetHeight}px`);
+  }
+
+  // Menus behind a button (<details class="account"> and "more") close like menus do: with a click
+  // elsewhere, with Escape, and when another one opens.
+  function initMenus() {
+    const open = () => document.querySelectorAll("details.account[open], details.more[open]");
+    document.addEventListener("click", (e) => { open().forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      open().forEach((d) => { d.open = false; d.querySelector("summary").focus(); });
+    });
+  }
+
+  // Quick search (Strg+K or "/"): the links to the search page open a dialog instead, htmx loads
+  // the hits while typing, and the arrow keys choose one.
+  function initSearch() {
+    const dialog = document.getElementById("search-dialog");
+    if (!dialog || !dialog.showModal || !window.htmx) return;
+    const input = dialog.querySelector("input[type=search]");
+    const hits = () => [...dialog.querySelectorAll(".hits a")];
+    const mark = (link) => {
+      hits().forEach((a) => a.classList.toggle("active", a === link));
+      if (link) link.scrollIntoView({block: "nearest"});
+    };
+    const show = () => {
+      if (dialog.open) return;
+      document.body.classList.remove("nav-open");
+      dialog.showModal();
+      input.select();
+      window.htmx.trigger(input, "opened");
+    };
+    document.querySelectorAll("[data-search-open]").forEach((link) => {
+      link.addEventListener("click", (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); show(); });
+    });
+    dialog.querySelector("[data-search-close]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener("htmx:afterSwap", () => mark(hits()[0]));
+    dialog.addEventListener("keydown", (e) => {
+      const links = hits();
+      const index = links.findIndex((a) => a.classList.contains("active"));
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (links.length) mark(links[(index + (e.key === "ArrowDown" ? 1 : -1) + links.length) % links.length]);
+      } else if (e.key === "Enter" && index >= 0 && e.target === input) {
+        e.preventDefault();
+        links[index].click();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      const typing = e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); show(); }
+      else if (e.key === "/" && !typing && !e.ctrlKey && !e.altKey) { e.preventDefault(); show(); }
+    });
+  }
+
+  // What a mark in a picture stands for: <a data-tip="Titel" data-tip-more="Zeile darunter">.
+  function initTips() {
+    let tip = null;
+    const hide = () => { if (tip) tip.hidden = true; };
+    const show = (mark, x, y) => {
+      if (!tip) { tip = document.createElement("div"); tip.id = "tip"; document.body.append(tip); }
+      const title = document.createElement("strong");
+      title.textContent = mark.dataset.tip;
+      tip.replaceChildren(title, mark.dataset.tipMore || "");
+      tip.hidden = false;
+      const left = Math.min(Math.max(x - tip.offsetWidth / 2, 8), window.innerWidth - tip.offsetWidth - 8);
+      const above = y - tip.offsetHeight - 14;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${above > 8 ? above : y + 22}px`;
+    };
+    document.addEventListener("pointermove", (e) => {
+      const mark = e.target.closest && e.target.closest("[data-tip]");
+      if (mark) show(mark, e.clientX, e.clientY); else hide();
+    });
+    document.addEventListener("focusin", (e) => {
+      const mark = e.target.closest("[data-tip]");
+      if (!mark || !mark.matches(":focus-visible")) return;
+      const box = mark.getBoundingClientRect();
+      show(mark, box.left + box.width / 2, box.top);
+    });
+    document.addEventListener("focusout", hide);
+    document.addEventListener("scroll", hide, {passive: true, capture: true});
+  }
+
+  // A long <select data-search> gets a text field that filters its options. The select stays the
+  // form field, so nothing changes for the server.
+  function initSearchSelects(root) {
+    const plain = (text) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
+    root.querySelectorAll("select[data-search]:not([data-ready])").forEach((select, number) => {
+      select.dataset.ready = "1";
+      const box = document.createElement("span");
+      box.className = "picker";
+      const input = document.createElement("input");
+      const list = document.createElement("ul");
+      list.id = `picker-${Date.now()}-${number}`;
+      list.setAttribute("role", "listbox");
+      list.hidden = true;
+      Object.assign(input, {type: "text", autocomplete: "off", placeholder: select.dataset.search, spellcheck: false});
+      const label = select.getAttribute("aria-label") || (select.labels && select.labels[0] && select.labels[0].firstChild.textContent.trim());
+      const aria = {role: "combobox", "aria-expanded": "false", "aria-controls": list.id, "aria-autocomplete": "list", "aria-label": label || select.dataset.search};
+      Object.entries(aria).forEach(([name, value]) => input.setAttribute(name, value));
+      select.before(box);
+      box.append(input, list, select);
+      select.classList.add("picker-value");
+      select.tabIndex = -1;
+      const chosen = () => select.options[select.selectedIndex];
+      const show = () => { input.value = select.value ? chosen().dataset.name || chosen().text : ""; };
+      const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); };
+      const choose = (value) => { select.value = value; close(); show(); select.dispatchEvent(new Event("change", {bubbles: true})); };
+      const mark = (item) => {
+        list.querySelectorAll("[aria-selected=true]").forEach((li) => li.setAttribute("aria-selected", "false"));
+        if (!item) return;
+        item.setAttribute("aria-selected", "true");
+        item.scrollIntoView({block: "nearest"});
+      };
+      const open = (text) => {
+        const words = plain(text).split(/\s+/).filter(Boolean);
+        list.replaceChildren();
+        let group = null;
+        [...select.options].forEach((option) => {
+          if (!option.value) return;
+          const heading = option.parentElement.label || "";
+          const haystack = plain(`${option.text} ${heading}`);
+          if (!words.every((word) => haystack.includes(word))) return;
+          if (heading !== group) {
+            group = heading;
+            const li = document.createElement("li");
+            li.className = "heading";
+            li.textContent = heading;
+            list.append(li);
+          }
+          const li = document.createElement("li");
+          li.setAttribute("role", "option");
+          li.dataset.value = option.value;
+          li.textContent = option.text;
+          list.append(li);
+        });
+        if (!list.children.length) {
+          const li = document.createElement("li");
+          li.className = "heading";
+          li.textContent = "Nichts gefunden.";
+          list.append(li);
+        }
+        list.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        mark(list.querySelector(`[data-value="${CSS.escape(select.value)}"]`) || (words.length ? list.querySelector("[role=option]") : null));
+      };
+      input.addEventListener("focus", () => { input.select(); open(""); });
+      input.addEventListener("click", () => { if (list.hidden) open(""); });
+      input.addEventListener("input", () => open(input.value));
+      input.addEventListener("blur", () => { close(); show(); });
+      input.addEventListener("keydown", (e) => {
+        const items = [...list.querySelectorAll("[role=option]")];
+        const index = items.findIndex((li) => li.getAttribute("aria-selected") === "true");
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (list.hidden) open("");
+          else if (items.length) mark(items[(index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]);
+        } else if (e.key === "Enter" && !list.hidden) {
+          e.preventDefault();
+          if (index >= 0) choose(items[index].dataset.value);
+        } else if (e.key === "Escape" && !list.hidden) {
+          e.stopPropagation();
+          close();
+          show();
+        }
+      });
+      // before the field loses the focus
+      list.addEventListener("pointerdown", (e) => { if (!e.target.closest("[role=option]")) e.preventDefault(); });
+      list.addEventListener("mousedown", (e) => e.preventDefault());
+      list.addEventListener("click", (e) => {
+        const item = e.target.closest("[role=option]");
+        if (item) choose(item.dataset.value);
+      });
+      show();
+    });
   }
 
   // Filter panels (<details class="filter-panel">) are always open on wide screens. On small
@@ -59,9 +248,14 @@
       button.addEventListener("click", () => {
         const index = Number(container.dataset.next || container.children.length);
         container.dataset.next = String(index + 1);
-        container.insertAdjacentHTML("beforeend", template.innerHTML.replaceAll("__N__", String(index)));
-        const select = container.lastElementChild && container.lastElementChild.querySelector("select");
-        if (select) select.focus();
+        container.insertAdjacentHTML("beforeend", template.innerHTML.replaceAll("__N__", String(index)).replaceAll("__prefix__", String(index)));
+        // a Django formset counts its rows
+        const total = document.getElementById(button.dataset.total);
+        if (total) total.value = String(index + 1);
+        initSearchSelects(container);
+        container.dispatchEvent(new Event("row-added", {bubbles: true}));
+        const field = container.lastElementChild && container.lastElementChild.querySelector(".picker input, select");
+        if (field) field.focus();
       });
     });
   }
@@ -126,6 +320,12 @@
 
   function init() {
     initNav();
+    initTabs();
+    initMenus();
+    initSearch();
+    initTips();
+    initSearchSelects(document);
+    document.addEventListener("htmx:load", (e) => initSearchSelects(e.target));
     initBookmarkletButtons();
     initFilterPanels();
     initClipboardButtons();

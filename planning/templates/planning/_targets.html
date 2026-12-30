@@ -1,7 +1,7 @@
 {% load iudb %}
       <option value="">Ziel wählen …</option>
       {% for group in target_groups %}
-      <optgroup label="{{ group.kind|kind_icon }} {{ group.label }}">
-        {% for category in group.categories %}{% for t in category.items %}<option value="{{ t.slug }}"{% if selected == t.slug %} selected{% endif %}>{{ t.name }}{% if t.category %} ({{ t.category }}){% endif %}</option>{% endfor %}{% endfor %}
+      <optgroup label="{{ group.label }}">
+        {% for category in group.categories %}{% for t in category.items %}<option value="{{ t.slug }}" data-name="{{ t.name }}" data-kind="{{ t.kind }}"{% if t.has_levels %} data-levels{% endif %}{% if t.have %} data-have="{{ t.have }}"{% endif %}{% if selected == t.slug %} selected{% endif %}>{{ t.name }}{% if t.category %} ({{ t.category }}){% endif %}</option>{% endfor %}{% endfor %}
       </optgroup>
       {% endfor %}

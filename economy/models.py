@@ -5,6 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import models
 
 # Storage counts as nearly full from this share on.
@@ -115,19 +116,30 @@ class PlanetStatus(models.Model):
         API gives the rate of the active planet only (0 on a planet without research). When the
         newest snapshot of every planet has the planet's rate, their sum is the player's rate.
         The newer of the two counts. ``latest``: the member's newest snapshots, if already loaded."""
-        player = (
-            cls.objects.filter(user=user, fp_per_hour__isnull=False)
-            .order_by("-seen_at", "-pk")
-            .values_list("seen_at", "fp_per_hour")
-            .first()
-        )
         if latest is None:
             latest = list(cls.objects.filter(user=user, is_latest=True))
-        if latest and all(status.fp_planet_per_hour is not None for status in latest):
-            summed = (min(s.seen_at for s in latest), sum(s.fp_planet_per_hour for s in latest))
-            if player is None or summed[0] > player[0]:
-                return summed[1]
-        return player[1] if player else None
+        return cls.research_rates([user], {user.pk: latest}).get(user.pk)
+
+    @classmethod
+    def research_rates(cls, users, latest: dict[int, list]) -> dict[int, float]:
+        """``research_rate`` by user id for several members with two queries; ``latest``: the newest
+        snapshot of each planet by user id. Members without a known rate are left out."""
+        newest = cls.objects.filter(user=models.OuterRef("pk"), fp_per_hour__isnull=False).order_by("-seen_at", "-pk")
+        ids = (
+            get_user_model()
+            .objects.filter(pk__in=[user.pk for user in users])
+            .annotate(newest=models.Subquery(newest.values("pk")[:1]))
+            .values_list("newest", flat=True)
+        )
+        rows = cls.objects.filter(pk__in=[pk for pk in ids if pk is not None])
+        player = {row.user_id: (row.seen_at, row.fp_per_hour) for row in rows.only("user_id", "seen_at", "fp_per_hour")}
+        result = {user_id: rate for user_id, (_, rate) in player.items()}
+        for user_id, statuses in latest.items():
+            if statuses and all(status.fp_planet_per_hour is not None for status in statuses):
+                since = min(status.seen_at for status in statuses)
+                if user_id not in player or since > player[user_id][0]:
+                    result[user_id] = sum(status.fp_planet_per_hour for status in statuses)
+        return result
 
 
 # Credits in the treasury have up to six decimals.

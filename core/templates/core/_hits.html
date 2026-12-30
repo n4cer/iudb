@@ -1,0 +1,10 @@
+{% load iudb %}{% for group in groups %}
+<section>
+  <h3>{{ group.label }}</h3>
+  <ul>
+    {% for hit in group.hits %}<li><a href="{{ hit.url }}">{% icon hit.icon %}<span class="main">{{ hit.title }}{% if hit.detail %} <small>{{ hit.detail }}</small>{% endif %}</span></a></li>{% endfor %}
+  </ul>
+</section>
+{% empty %}
+<p class="empty">{% if query %}Nichts gefunden zu „{{ query }}“.{% else %}Suche nach Seiten, Koordinaten, Spielern, Allianzen, Planeten, Forschungen, Gebäuden und Plänen.{% endif %}</p>
+{% endfor %}

@@ -1,0 +1,4 @@
+{# The fields of a form, a tick box in front of its text. #}
+{% for field in form %}{% if field.widget_type == "checkbox" %}<p><label>{{ field }} {{ field.label }}</label>{{ field.errors }}</p>
+{% else %}<div>{{ field.as_field_group }}</div>
+{% endif %}{% endfor %}

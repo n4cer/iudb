@@ -1,0 +1,47 @@
+{% extends "core/base.html" %}{% load iudb static %}
+{% block title %}Mitgliederpläne · {% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'iudb/css/planning.css' %}">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Mitgliederpläne</h2>
+</div>
+<p class="muted">Wer woran arbeitet, wann es fertig ist und was bremst. Gerechnet wird mit dem aktiven Plan und den zuletzt eingefügten Seiten jedes Mitglieds.</p>
+{% if rows %}
+<div class="overflow-auto">
+<table class="compact member-plans">
+  <thead><tr><th>Mitglied</th><th>Aktiver Plan</th><th>Als Nächstes</th><th>Fertig</th><th>Was dauert</th></tr></thead>
+  <tbody>
+  {% for member, o, more in rows %}
+    <tr>
+      <td><span class="who">{% avatar member %}{{ member.username }}</span></td>
+      <td><span class="who">{% ring o.percent "mini" "Fortschritt" %}<span><a href="{{ o.plan.get_absolute_url }}">{{ o.plan.name }}</a><small>{{ o.result.done_count }} von {{ o.result.goals|length }} Zielen{% if more %} · weitere: {% for plan in more %}<a href="{{ plan.get_absolute_url }}">{{ plan.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</small></span></span></td>
+      <td>{% if o.current %}{% with run=o.current.0 %}{{ run.step.title }}<small><span class="go">kann jetzt starten</span>{% if run.lane.place %} · {{ run.lane.label }}{% endif %}</small>{% endwith %}{% elif o.coming %}{% with run=o.coming.0 %}{{ run.step.title }}<small>{{ run.start_at|moment }}{% if run.reason %}, {{ run.reason }}{% endif %}</small>{% endwith %}{% elif o.result.open_goals %}<span class="muted">läuft oder ohne Termin</span>{% elif o.result.goals %}<span class="muted">alles erreicht</span>{% else %}<span class="muted">noch keine Ziele</span>{% endif %}</td>
+      <td>{% if o.finish %}{{ o.finish|moment }}{% elif o.result.open_goals %}<span class="muted">unbekannt</span>{% else %}–{% endif %}</td>
+      <td>{% for css, label, hours in o.brakes %}{% if forloop.first %}{{ label }} {{ hours|hours_text }}{% else %}<small>{{ label }} {{ hours|hours_text }}</small>{% endif %}{% empty %}–{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<div class="blank">{% icon "people" %}<strong>Noch plant niemand</strong><p>Sobald Mitglieder unter „Meine Planung“ einen Plan anlegen, siehst du hier, woran sie arbeiten.</p></div>{% endif %}
+{% if idle %}<p class="muted">Ohne aktiven Plan: {% for member, plans in idle %}{{ member.username }}{% if plans %} ({% for plan in plans %}<a href="{{ plan.get_absolute_url }}">{{ plan.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+
+{% if planned %}
+<h3 class="section-title">Was gerade geplant wird</h3>
+<p class="muted">Haken mehrere einzelne Ziele an und mach daraus ein gemeinsames Teamziel. Wer etwas davon schon plant, ist dann gleich eingeteilt.</p>
+<form action="{% url 'team_goal_create' %}" method="get" class="planned-form">
+<div class="overflow-auto">
+<table class="compact striped">
+  <thead><tr><th>Ziel</th><th>Wer plant es</th></tr></thead>
+  <tbody>
+  {% for p in planned %}
+    <tr><td><label><input type="checkbox" name="teil" value="{{ p.item.slug }}"> {% icon p.item.kind|kind_symbol p.item.get_kind_display %} {{ p.item.name }}</label></td>
+      <td>{% for member, state, finish in p.entries %}<span class="who">{% avatar member %}<span>{{ member.username }} <small>{% if state.goal.item.kind != "research" %}{% if state.levels %}Stufe {% endif %}{{ state.have|de_number }}/{{ state.goal.amount|de_number }}{% if finish %} · {% endif %}{% endif %}{% if finish %}fertig {{ finish|moment }}{% endif %}</small></span></span>{% endfor %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<button type="submit" class="small-button primary">{% icon "flag" %}Daraus ein Teamziel machen</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -32,7 +32,7 @@ When a docstring quotes game text, keep the quote in German, e.g.
 | Path | Contents |
 |---|---|
 | `config/` | settings (environment-based), URLs, WSGI; `settings_test.py` for pytest |
-| `core/` | site settings singleton, base layout, template tags, CSS, vendored JS, `cleanup`, `backup` and `copy_database` |
+| `core/` | site settings singleton, base layout, menu (`navigation.py`: add new pages there), search, start page, template tags, CSS, vendored JS, `cleanup`, `backup` and `copy_database` |
 | `accounts/` | user model with roles admin/member/guest, invites, audit log, permissions |
 | `ingest/` | `Paste` model (raw text), parser registry, handler registry, paste views, `reparse` |
 | `ingest/parsers/` | one module per game page; shared helpers in `util.py` and `tech_common.py` |
@@ -40,10 +40,10 @@ When a docstring quotes game text, keep the quote in German, e.g.
 | `techtree/` | tech items, costs, requirements, revisions, owned items, graph and path planner |
 | `universe/` | solar systems, players, alliances, diplomacy, planet owners and history, reservations |
 | `fleet/` | members' ships per planet and active flights from the fleet overview, joint defense, attack plans |
-| `planning/` | build plans of the members and team goals, evaluated against tech tree, buildings and stock |
+| `planning/` | build plans of the members with a forecast of dates, and team goals made of parts, evaluated against tech tree, buildings, build queues and stock (see `docs/planning.md`) |
 | `mcp/` | MCP server for AI assistants: JSON-RPC endpoint, read-only tools, OAuth authorization server (see `docs/mcp.md`) |
 | `tests/` | pytest suite; `tests/fixtures/` holds anonymized game copies |
-| `docs/` | installation, operations, parser guide, MCP server |
+| `docs/` | installation, operations, parser guide, planning, design, MCP server |
 | `PLAN.md` | ideas, user feedback and open topics; add new ones there, update status when done |
 
 ## Core design rules

@@ -1,22 +1,34 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import datetime
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Count, Max
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from accounts.permissions import submit_required
+from accounts.permissions import manager_required, submit_required
 from logistics.models import Order
-from techtree.models import MemberPlanet, TechItem
-from techtree.views import group_items, queue_state
+from techtree.models import TechItem
+from techtree.views import group_items
 
-from .evaluate import evaluate
+from .advice import advice
+from .catalog import Catalog, has_levels
+from .evaluate import GoalState, Step
+from .forecast import Run
 from .forms import GoalForm, NewGoalForm, PlanForm
-from .models import BuildPlan, PlanGoal
+from .holdings import Holdings, MemberState
+from .models import BuildPlan, PlanGoal, TeamGoal
 from .orders import order_url
+from .outlook import Outlook, look, with_goals
+from .team import Team, own_open_parts, team_members
+from .timeline import timeline
 
 MAX_PLANS = 20
 MAX_GOALS = 60
@@ -40,63 +52,151 @@ def _to_goals(plan: BuildPlan):
     return redirect(plan.get_absolute_url() + "#ziele")
 
 
-def _planets(user):
-    return MemberPlanet.objects.filter(user=user).prefetch_related("constructions")
+def _room_for_a_plan(request) -> bool:
+    if BuildPlan.objects.filter(user=request.user).count() < MAX_PLANS:
+        return True
+    messages.error(request, f"Mehr als {MAX_PLANS} Pläne gehen nicht. Lösche zuerst einen alten.")
+    return False
+
+
+def _error_messages(request, form) -> None:
+    for errors in form.errors.values():
+        for error in errors:
+            messages.error(request, error)
+
+
+def target_groups(catalog: Catalog, have: Holdings | None = None) -> list[dict]:
+    """What a goal can be, grouped for a select, with what the member has of each."""
+    items = [item for item in catalog.items.values() if not item.is_placeholder]
+    for item in items:
+        item.has_levels = has_levels(item)
+        if have is None:
+            item.have = 0
+        elif item.has_levels:
+            item.have = max((counts[item.pk] for counts in have.at.values()), default=0)
+        elif item.kind == TechItem.Kind.SHIP:
+            item.have = sum(counts[item.pk] for counts in have.ships_at.values())
+        else:
+            item.have = have.counts[item.pk] or int(item.pk in have.owned)
+    return group_items(sorted(items, key=lambda i: (i.kind, i.category, i.name.casefold())), set())
+
+
+# --- The member's own plans -------------------------------------------------------------------------
 
 
 @submit_required
 def plan_list(request):
-    """The member's own plans; admins, HP and HC also see those of the others. ``?ziel=<slug>``
-    (from the path planner or a team goal, there with ``anzahl``) offers to put it on one of the plans."""
+    """ "Meine Planung": the active plan with what is next, the member's part of the team goals and
+    their other plans. ``?ziel=<slug>`` (with ``anzahl``) offers to put something on one of the plans."""
     target = TechItem.objects.filter(slug=request.GET.get("ziel", ""), is_placeholder=False).first()
     query = ""
     if target:
         amount = {"anzahl": request.GET["anzahl"]} if request.GET.get("anzahl", "").isdecimal() else {}
         query = f"?{urlencode({'ziel': target.slug} | amount)}"
-    plans = BuildPlan.objects.annotate(goal_count=Count("goals"))
-    own = list(plans.filter(user=request.user))
     form = PlanForm(request.POST or None)
-    if request.method == "POST":
-        if len(own) >= MAX_PLANS:
-            messages.error(request, f"Mehr als {MAX_PLANS} Pläne gehen nicht. Lösche zuerst einen alten.")
-        elif form.is_valid():
-            plan = form.save(commit=False)
-            plan.user = request.user
-            plan.save()
-            return redirect(plan.get_absolute_url() + query)
-    others = []
-    if request.user.can_manage_members:
-        others = plans.filter(user__is_active=True).exclude(user=request.user).select_related("user")
-    context = {"form": form, "own": own, "others": others, "target": target, "query": query}
+    if request.method == "POST" and _room_for_a_plan(request) and form.is_valid():
+        plan = form.save(commit=False)
+        plan.user = request.user
+        plan.save()
+        BuildPlan.objects.activate_newest(request.user)  # the first plan is the active one
+        return redirect(plan.get_absolute_url() + query)
+
+    now = timezone.now()
+    team = Team([request.user], now)
+    member = team.states[request.user.pk]
+    active, others = None, []
+    for plan in with_goals(BuildPlan.objects.filter(user=request.user)):
+        state = None if plan.from_scratch else member
+        outlook = look(plan, list(plan.goals.all()), state, team.catalog, now)
+        if plan.is_active and active is None:
+            active = outlook
+        else:
+            others.append(outlook)
+    templates = BuildPlan.objects.filter(is_template=True, user__is_active=True).exclude(user=request.user)
+    context = {
+        "form": form,
+        "active": active,
+        "others": others,
+        "templates": with_goals(templates.select_related("user")),
+        "parts": own_open_parts(team, request.user),
+        "target": target,
+        "query": query,
+        "target_groups": target_groups(team.catalog, member.have),
+        "planets": member.planets,
+    }
     return render(request, "planning/plan_list.html", context)
+
+
+@dataclass
+class GoalRow:
+    """A goal as the plan page shows it."""
+
+    number: int
+    state: GoalState
+    finish: datetime | None = None
+    split: list = field(default_factory=list)  # what the time until then goes into
+    steps: list[tuple[Step, Run | None]] = field(default_factory=list)
+    teams: list[TeamGoal] = field(default_factory=list)  # team goals it counts for
+
+
+def _rows(outlook: Outlook, teams: dict[int, list[TeamGoal]]) -> list[GoalRow]:
+    forecast = outlook.forecast
+    runs = {id(run.step): run for lane in forecast.lanes for run in lane.runs} if forecast else {}
+    rows = []
+    for index, state in enumerate(outlook.result.goals):
+        row = GoalRow(index + 1, state, teams=teams.get(state.goal.item_id, []))
+        row.steps = [(step, runs.get(id(step))) for step in state.steps]
+        if forecast and not state.done:
+            row.finish, row.split = forecast.finish_of(index), forecast.split(index)
+        rows.append(row)
+    return rows
+
+
+def _page(request, outlook: Outlook, team: Team, member: MemberState | None, **context):
+    teams = defaultdict(list)
+    if member is not None:
+        for entry in own_open_parts(team, member.user):
+            teams[entry.part.item_id].append(entry.goal)
+    context |= {
+        "plan": outlook.plan,
+        "outlook": outlook,
+        "result": outlook.result,
+        "forecast": outlook.forecast,
+        "timeline": timeline(outlook.forecast),
+        "rows": _rows(outlook, teams),
+        "planets": member.planets if member else [],
+    }
+    return render(request, "planning/plan_detail.html", context)
 
 
 @submit_required
 def plan_detail(request, pk):
     plan = get_object_or_404(BuildPlan.objects.select_related("user"), pk=pk)
+    now, goals = timezone.now(), list(plan.goals.select_related("item"))
     if not plan.visible_to(request.user):
-        raise PermissionDenied("Diesen Ausbauplan sehen nur das Mitglied selbst, HC, HP und Admins.")
-    now = timezone.now()
-    may_change = plan.user_id == request.user.pk
-    result = evaluate(plan, now)
-    planets = [] if plan.from_scratch else list(_planets(plan.user))
+        if not plan.is_template:
+            raise PermissionDenied("Diesen Ausbauplan sehen nur das Mitglied selbst, HC, HP und Admins.")
+        # the goals only, worked out for the member who looks at them
+        goals = [PlanGoal(pk=goal.pk, item=goal.item, amount=goal.amount) for goal in goals]
+        team = Team([request.user], now)
+        member = None if plan.from_scratch else team.states[request.user.pk]
+        return _page(request, look(plan, goals, member, team.catalog, now), team, member, as_template=True)
+    team = Team([plan.user], now)
+    member = None if plan.from_scratch else team.states[plan.user_id]
+    outlook = look(plan, goals, member, team.catalog, now)
+    if plan.user_id != request.user.pk:
+        return _page(request, outlook, team, member)
+    amount = request.GET.get("anzahl", "")
     context = {
-        "plan": plan,
-        "result": result,
-        "finish": result.research_finish(now),
-        "may_change": may_change,
-        "planets": planets,
-        "queues": [queue_state(planet, now) for planet in planets if planet.queue_seen_at],
+        "may_change": True,
+        "advice": advice(outlook, goals, team.catalog, now),
+        "target_groups": target_groups(team.catalog, member.have if member else None),
+        "selected": request.GET.get("ziel", ""),
+        "amount": amount if amount.isdecimal() else 1,
+        "order_url": order_url(outlook.result, plan.name),
+        "open_orders": Order.objects.filter(requester=request.user, status=Order.Status.OPEN).count(),
     }
-    if may_change:
-        items = TechItem.objects.filter(is_placeholder=False).order_by("kind", "category", "name")
-        context["target_groups"] = group_items(items, set())
-        context["selected"] = request.GET.get("ziel", "")
-        amount = request.GET.get("anzahl", "")
-        context["amount"] = amount if amount.isdecimal() else 1
-        context["order_url"] = order_url(result, plan.name)
-        context["open_orders"] = Order.objects.filter(requester=request.user, status=Order.Status.OPEN).count()
-    return render(request, "planning/plan_detail.html", context)
+    return _page(request, outlook, team, member, **context)
 
 
 @submit_required
@@ -104,7 +204,10 @@ def plan_edit(request, pk):
     plan = _own_plan(request, pk)
     form = PlanForm(request.POST or None, instance=plan)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        plan = form.save(commit=False)
+        plan.is_active = plan.is_active and not plan.from_scratch
+        plan.save()
+        BuildPlan.objects.activate_newest(request.user)
         messages.success(request, "Gespeichert.")
         return redirect(plan)
     return render(request, "planning/form.html", {"form": form, "plan": plan, "title": "Plan bearbeiten"})
@@ -112,31 +215,115 @@ def plan_edit(request, pk):
 
 @require_POST
 @submit_required
+def plan_activate(request, pk):
+    """Make this the plan the start page, the leaders and the team goals look at."""
+    plan = _own_plan(request, pk)
+    if plan.from_scratch:
+        messages.error(request, "Ein Neustart-Plan rechnet ab null. Nimm zuerst das Häkchen „Neustart“ weg.")
+    else:
+        plan.activate()
+        messages.success(request, f"„{plan.name}“ ist jetzt dein aktiver Plan.")
+    return redirect(plan)
+
+
+@require_POST
+@submit_required
+def plan_copy(request, pk):
+    """Copy an own plan, or one that somebody shares as a template."""
+    plan = get_object_or_404(BuildPlan, pk=pk)
+    if plan.user_id != request.user.pk and not plan.is_template:
+        raise PermissionDenied("Dieser Plan ist keine Vorlage.")
+    if not _room_for_a_plan(request):
+        return redirect("plan_list")
+    copy = plan.copy_for(request.user)
+    BuildPlan.objects.activate_newest(request.user)
+    messages.success(request, f"„{copy.name}“ angelegt.")
+    return redirect(copy)
+
+
+@require_POST
+@submit_required
+def plan_share(request, pk):
+    """Offer the plan to all members as a template, or take it back."""
+    plan = _own_plan(request, pk)
+    plan.is_template = not plan.is_template
+    plan.save(update_fields=["is_template"])
+    if plan.is_template:
+        messages.success(
+            request, "Alle Mitglieder können die Ziele jetzt sehen und übernehmen, ohne deinen Fortschritt."
+        )
+    else:
+        messages.success(request, "Der Plan ist keine Vorlage mehr.")
+    return redirect(plan)
+
+
+@require_POST
+@submit_required
 def plan_delete(request, pk):
     plan = _own_plan(request, pk)
     plan.delete()
+    BuildPlan.objects.activate_newest(request.user)
     messages.success(request, f"Plan „{plan.name}“ gelöscht.")
     return redirect("plan_list")
+
+
+# --- Goals ------------------------------------------------------------------------------------------
+
+
+def _back(request, plan: BuildPlan):
+    """To the page the form was on, if it names one, otherwise to the plan."""
+    target = request.POST.get("zurueck", "")
+    if url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(target)
+    return _to_goals(plan)
 
 
 @require_POST
 @submit_required
 def goal_add(request, pk):
+    """Add a goal at the end, or in front of all others (``vorne``)."""
     plan = _own_plan(request, pk)
     form = NewGoalForm(request.POST)
     if plan.goals.count() >= MAX_GOALS:
         messages.error(request, f"Mehr als {MAX_GOALS} Ziele pro Plan gehen nicht.")
     elif form.is_valid():
-        goal = form.save(commit=False)
-        goal.plan = plan
-        goal.order = (plan.goals.aggregate(last=Max("order"))["last"] or 0) + 1
-        goal.save()
-        plan.save(update_fields=["updated_at"])
+        data = form.cleaned_data
+        plan.add(data["item"], data["amount"], data["planet"], first=bool(request.POST.get("vorne")))
     else:
-        for errors in form.errors.values():
-            for error in errors:
-                messages.error(request, error)
+        _error_messages(request, form)
     return _to_goals(plan)
+
+
+def add_to_active_plan(request, item: TechItem, amount: int, planet: str = "") -> BuildPlan:
+    """Put something on the member's active plan; a member without a plan gets a first one. A goal
+    that is there already only grows."""
+    plan = BuildPlan.objects.active_or_new(request.user)
+    goal = plan.goals.filter(item=item, planet=planet, done_at=None).first()
+    if goal is None and plan.goals.count() >= MAX_GOALS:
+        messages.error(request, f"Mehr als {MAX_GOALS} Ziele pro Plan gehen nicht.")
+    elif goal is None:
+        plan.add(item, amount, planet)
+        messages.success(request, f"„{item.name}“ steht jetzt in deinem Plan „{plan.name}“.")
+    elif goal.amount < amount:
+        goal.amount = amount
+        goal.save(update_fields=["amount"])
+        plan.save(update_fields=["updated_at"])
+        messages.success(request, f"„{item.name}“ steht schon in deinem Plan, jetzt mit {amount}.")
+    else:
+        messages.info(request, f"„{item.name}“ steht schon in deinem Plan „{plan.name}“.")
+    return plan
+
+
+@require_POST
+@submit_required
+def plan_quick_add(request):
+    """ "In meinen Plan" on any page."""
+    form = NewGoalForm(request.POST)
+    if form.is_valid():
+        data = form.cleaned_data
+        return _back(request, add_to_active_plan(request, data["item"], data["amount"], data["planet"]))
+    _error_messages(request, form)
+    return redirect("plan_list")
 
 
 @submit_required
@@ -147,26 +334,38 @@ def goal_edit(request, pk):
         form.save()
         goal.plan.save(update_fields=["updated_at"])
         return _to_goals(goal.plan)
-    context = {"form": form, "plan": goal.plan, "title": goal.item.name, "planets": _planets(request.user)}
+    planets = request.user.game_planets.all()
+    context = {"form": form, "plan": goal.plan, "title": goal.item.name, "planets": planets}
     return render(request, "planning/form.html", context)
 
 
 @require_POST
 @submit_required
 def goal_move(request, pk):
-    """Swap a goal with the one before ("hoch") or after it."""
+    """Swap a goal with the one before ("hoch") or after it, or put it first ("anfang")."""
     goal = _own_goal(request, pk)
     with transaction.atomic():
         goals = list(goal.plan.goals.all())
         index = goals.index(goal)
-        other = index - 1 if request.POST.get("richtung") == "hoch" else index + 1
+        direction = request.POST.get("richtung")
+        other = {"anfang": 0, "hoch": index - 1}.get(direction, index + 1)
         if 0 <= other < len(goals):
-            goals[index], goals[other] = goals[other], goals[index]
-            for order, entry in enumerate(goals, start=1):
-                entry.order = order
-            PlanGoal.objects.bulk_update(goals, ["order"])
-            goal.plan.save(update_fields=["updated_at"])
+            goals.insert(other, goals.pop(index))
+            goal.plan.sort(goals)
     return _to_goals(goal.plan)
+
+
+@require_POST
+@submit_required
+def goal_order(request, pk):
+    """Store the order after a goal was dragged: ``ziele`` is a list of goal ids."""
+    plan = _own_plan(request, pk)
+    wanted = {pk: index for index, pk in enumerate(request.POST.get("ziele", "").split(","))}
+    with transaction.atomic():
+        goals = list(plan.goals.all())
+        # a goal the page did not know yet stays behind the others
+        plan.sort(sorted(goals, key=lambda goal: wanted.get(str(goal.pk), len(wanted))))
+    return _to_goals(plan)
 
 
 @require_POST
@@ -187,3 +386,41 @@ def goal_delete(request, pk):
     goal.delete()
     goal.plan.save(update_fields=["updated_at"])
     return _to_goals(goal.plan)
+
+
+# --- For HP, HC and admins --------------------------------------------------------------------------
+
+
+@dataclass
+class Planned:
+    """Something members have on their active plans."""
+
+    item: TechItem
+    entries: list[tuple[object, GoalState, datetime | None]] = field(default_factory=list)
+
+
+@manager_required
+def member_plans(request):
+    """Who plans what, who is stuck, and what several members plan at the same time."""
+    now = timezone.now()
+    team = Team(team_members(), now)
+    plans = defaultdict(list)
+    for plan in BuildPlan.objects.filter(user__in=team.members, is_active=False):
+        plans[plan.user_id].append(plan)
+    rows, idle, planned = [], [], {}
+    for user in team.members:
+        outlook = team.outlooks[user.pk]
+        if outlook.plan is None:
+            idle.append((user, plans[user.pk]))
+            continue
+        rows.append((user, outlook, plans[user.pk]))
+        for index, state in enumerate(outlook.result.goals):
+            if not state.done:
+                entry = planned.setdefault(state.goal.item_id, Planned(state.goal.item))
+                entry.entries.append((user, state, outlook.forecast.finish_of(index)))
+    context = {
+        "rows": rows,
+        "idle": idle,
+        "planned": sorted(planned.values(), key=lambda p: (-len(p.entries), p.item.name.casefold())),
+    }
+    return render(request, "planning/member_plans.html", context)

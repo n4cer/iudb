@@ -3,9 +3,8 @@
 {% block content %}
 <div class="page-head">
   <h2>Gebäude der Mitglieder</h2>
-  <nav><a href="{% url 'member_list' %}">Mitglieder</a><a href="{% url 'member_planets' %}">Planeten der Mitglieder</a>{% if user.can_see_economy %}<a href="{% url 'member_constructions' %}">Bauschleifen</a>{% endif %}</nav>
 </div>
-<p class="muted"><small>Zahl = Anzahl auf allen Planeten zusammen, aus dem eingefügten Gebäude-JSON des Mitglieds. ✓ = vorhanden, Anzahl unbekannt (Textkopie oder von Hand markiert). Die Gebäude einzelner Planeten stehen unten, sobald das Userscript die Gebäudeseite eines Planeten mitgeschickt hat.</small></p>
+<details class="help"><summary>Zahl = Anzahl auf allen Planeten zusammen, aus dem eingefügten Gebäude-JSON des Mitglieds.</summary><p>✓ = vorhanden, Anzahl unbekannt (Textkopie oder von Hand markiert). Die Gebäude einzelner Planeten stehen unten, sobald das Userscript die Gebäudeseite eines Planeten mitgeschickt hat.</p></details>
 {% if rows %}
 <div class="overflow-auto">
 <table class="compact striped">

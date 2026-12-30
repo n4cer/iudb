@@ -11,7 +11,7 @@
     <span class="sub">{{ item.get_kind_display }}{% if item.category %} · {{ item.category }}{% endif %}{% if item.attributes.evo is not None %} · EVO {{ item.attributes.evo }}{% endif %}{% if item.last_confirmed %} · Stand {{ item.last_confirmed|date:"d.m.Y" }}{% endif %}</span>
   </div>
   {% if is_buildable %}<span class="buildable-mark" title="Alle bekannten Voraussetzungen vorhanden (Mindeststufen nicht geprüft)">baubar</span>{% endif %}
-  {% if user.can_submit %}<div class="actions">{% include "techtree/_owned_button.html" %}</div>{% endif %}
+  {% if user.can_submit %}<div class="actions">{% include "techtree/_owned_button.html" %}{% if not item.is_placeholder %}{% include "planning/_into_plan.html" with ask=1 %}{% endif %}</div>{% endif %}
 </header>
 
 {% if item.attributes.api_import %}

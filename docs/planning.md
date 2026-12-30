@@ -1,0 +1,88 @@
+# Planning: build plans and team goals
+
+The area "Planung" (`/ausbauplan/`, app `planning`) answers two questions: *What do I do next, and
+when am I done?* and *What do we want to reach together, and who takes care of it?* This page
+explains what the pages show and how the dates come about.
+
+## Build plans ("Meine Planung")
+
+A plan is an ordered list of goals: a research, "20 × Mine auf 3:42:3", a storage of level 5, ten
+ships. The number is the wanted total, not what is added. Only the goals are stored. Everything else
+is worked out on every view from the tech tree and the member's newest pasted pages, so a plan
+ticks itself off.
+
+- **Prerequisites** are added in front of the first goal that needs them. A required building has to
+  stand on the same planet, except for research and for buildings allowed once per player.
+- **One plan is active.** The start page, the overview for the leaders and the team goals look at it.
+  Other plans are for comparing: copy one ("Kopieren und variieren"), change the order and compare
+  the dates.
+- **A template** ("Als Vorlage teilen") shows its goals to all members, without planets and progress.
+  Whoever takes it over gets a plan of their own.
+- **A new start** ("Neustart") plans from nothing with neutral costs. It has no dates and is never
+  active.
+- **"in meinen Plan"** on a tech item, in the path planner and at a team goal adds to the active plan.
+
+### How the dates come about
+
+`planning/forecast.py` builds a schedule from now on. What it knows of the game:
+
+- Research runs one after the other, with the member's research points per hour.
+- A planet builds one building after the other, after what is in its queue already. The number of
+  build slots only says how many orders may wait.
+- Ships are built next to that, as many at a time as the yards of the planet have slots.
+- A step is paid when it starts, and its requirements have to be finished by then.
+
+What it assumes:
+
+- The stock has grown since the last pasted page, for at most 72 hours and up to the storage.
+- Production stays as it is and grows by the base values of what the plan builds
+  (`techtree/effects.py` reads them from the effect texts of the buildings).
+- Resources of all planets count together: they are sent where they are needed.
+- What a member does not produce at all is delivered in time. The page names the amounts.
+
+The order of the goals is their priority. A later goal may start earlier if it is in nobody's way,
+but it never takes resources an earlier one is waiting for.
+
+Left out, because the rules are not known well enough: costs that rise with the number of a
+building, bonuses of a planet and the government on production, population growth, and steel works
+as a conversion of iron. A storage that is too small and missing inhabitants are named as a hint.
+
+"Was bremst?" follows the schedule back from its end: how much of the time goes into building, into
+research and into waiting for which resource. The suggestions below it are tried out, not guessed:
+the plan is worked out again with one change (a goal moved to the front, some more mines, everything
+missing delivered), and only what saves at least three hours and three percent is shown.
+
+## Team goals ("Teamziele")
+
+A team goal is something the alliance wants to reach together, e.g. "Erste Kolonien" until the end
+of January. It consists of parts, and each part is for
+
+| Für wen | Meaning | Reached when |
+|---|---|---|
+| Jeder | every member needs it | all have it |
+| Einige | a number of members take it on | that many have it |
+| Alle zusammen | the sum of the alliance counts, e.g. 200 transporters | the sum is there |
+
+- **Taking on a part** ("Ich übernehme das") puts it on the member's active plan. For "Alle zusammen"
+  members say how many they want to have in the end.
+- **Dates** come from the active plans: when the last member, the last of the wanted number, or the
+  sum gets there. A part nobody has planned has no date.
+- **A reached part is done for everybody.** If two members were wanted and two have it, or the sum is
+  there, it leaves the lists of all others who took it on.
+- **Own goals become part of it:** "Eigenes Ziel beitragen" adds a goal of the active plan to the
+  team goal. If several members bring the same one, they share a part.
+- **From plans to a team goal:** leaders see under "Mitgliederpläne" what is planned by whom, tick
+  several goals and turn them into one team goal. Whoever plans a part already takes part at once.
+- **"Bedarf"** adds up what all members lack for their parts, and names who has something to spare.
+
+Progress comes from the pasted pages. Who does not paste can tick a part off by hand.
+
+## Who may do what
+
+| | Guests | Members | HC, HP, admins |
+|---|---|---|---|
+| Own plans, templates | no | yes | yes |
+| Plans of others | no | templates only | yes, read-only |
+| See team goals, take on parts, contribute | no | yes | yes |
+| Create, change and close team goals, assign others | no | no | yes |
+| "Mitgliederpläne", "Bedarf" | no | no | yes |

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h2>Techtree-Karte{% if focus %}: {{ focus.name }}{% endif %}</h2>
-  <nav>{% if focus %}<a href="{% url 'tech_graph' %}">Ganzer Techtree</a>{% endif %}<a href="{% url 'tech_list' %}{% if evo %}?evo={{ evo|urlencode }}{% endif %}" id="tm-list-link">Liste</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+  <nav>{% if focus %}<a href="{% url 'tech_graph' %}">Ganzer Techtree</a>{% endif %}<a href="{% url 'tech_list' %}{% if evo %}?evo={{ evo|urlencode }}{% endif %}" id="tm-list-link">als Liste</a></nav>
 </div>
 
 <div class="graph-toolbar">

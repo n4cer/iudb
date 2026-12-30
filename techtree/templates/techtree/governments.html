@@ -3,10 +3,9 @@
 {% block content %}
 <div class="page-head">
   <h2>Staatsformen</h2>
-  <nav><a href="{% url 'tech_list' %}">Techtree</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
 </div>
-<p class="muted"><small>{% if mine %}Deine Staatsform: <strong>{{ mine.name }}</strong> (laut {{ mine.source }} vom {{ mine.observed_at|date:"d.m.Y" }}).{% else %}Deine Staatsform ist noch unbekannt.{% endif %}
-Im Spiel Herrscherinfo → Staatsform kopieren und <a href="{% url 'paste_new' %}">einfügen</a>. Der Techtree speichert neutrale Kosten; Detailseite und Pfadplaner rechnen deine Staatsform ein. Welche Gebäude sie wie stark verbilligt, lernt iudb aus dem Gebäude-JSON eines Mitglieds mit dieser Staatsform.</small></p>
+<details class="help"><summary>{% if mine %}Deine Staatsform: <strong>{{ mine.name }}</strong> (laut {{ mine.source }} vom {{ mine.observed_at|date:"d.m.Y" }}).{% else %}Deine Staatsform ist noch unbekannt.{% endif %}
+Im Spiel Herrscherinfo → Staatsform kopieren und <a href="{% url 'paste_new' %}">einfügen</a>.</summary><p>Der Techtree speichert neutrale Kosten; Detailseite und Pfadplaner rechnen deine Staatsform ein. Welche Gebäude sie wie stark verbilligt, lernt iudb aus dem Gebäude-JSON eines Mitglieds mit dieser Staatsform.</p></details>
 {% for row in rows %}
 <article>
   <header>

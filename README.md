@@ -7,9 +7,13 @@ iudb, which parses them and makes the data available to all members.
 The user interface is in German, like the game. Code, comments and documentation are in English
 (see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-![Start page of iudb with demo data: stats, best free planets, latest geo scans and recent pastes](docs/images/home.png)
+![Start page of iudb with demo data: what waits for the member, their plan, key figures, best free planets, latest geo scans and recent pastes](docs/images/home.png)
 
-*Start page with demo data from the anonymized test fixtures.*
+*Start page with demo data from the anonymized test fixtures; members and alliance are invented.*
+
+| A member's build plan | A team goal |
+|---|---|
+| ![Build plan with the next steps, what slows it down, a timeline and the goals with their dates](docs/images/plan.png) | ![Team goal with three parts: for everyone, for two members and for all together](docs/images/team-goal.png) |
 
 > **Status: early version.** The game is in alpha and its pages still change. That is why iudb
 > stores every pasted text raw and can parse it again after a parser update.
@@ -41,6 +45,10 @@ The user interface is in German, like the game. Code, comments and documentation
   goal in the right order, with the total research points and resources, and the research
   duration from the member's FP per hour. Changes after game updates are kept as history and
   listed per pasted text on a "Techtree-Änderungen" page.
+- **Planning:** members collect goals in a build plan. iudb adds the prerequisites and works out what to
+  build next, when each goal is done and what slows it down, from stock, production, research points and
+  build queues. Several goals of several members become a **team goal** with a date, parts for everyone, for
+  some or for all together, and a view of who is how far (see [docs/planning.md](docs/planning.md)).
 - **Universe:** paste galaxy maps, solar systems, rankings and the diplomacy page. Overview of
   all galaxies coloured by the age of the last system view, by scan progress (how many free
   planets that can be scanned have a geo scan) or, as a political map, by diplomacy status, or by the members' visibility range, a list of systems in sight whose view is old or missing, statistics per galaxy and alliance (coverage, colonies, shares), system
@@ -76,10 +84,12 @@ The user interface is in German, like the game. Code, comments and documentation
   reserve planets and book deliveries and claims (see [docs/mcp.md](docs/mcp.md)).
 - **Monitoring (optional):** Prometheus metrics at `/metrics` behind a token, and logfmt lines
   for logins, failed logins and other audit events (see [docs/operations.md](docs/operations.md)).
-- **Start page:** key figures (new geo scans this week, own tech tree progress, open orders), the
-  best free and unreserved planets by score with a mark when their gravity suits the member, the
-  newest geo scans, recent pastes and the member's own reservations.
-- **Phone friendly:** collapsible menu, sideways scrolling tables, foldable filters, pinch zoom
+- **Start page:** what waits for the member (attacks, parts of team goals, free building slots, systems
+  to refresh), the next steps of their plan, key figures (new geo scans this week, own tech tree
+  progress, open orders), the best free and unreserved planets by score with a mark when their gravity
+  suits the member, the newest geo scans, recent pastes and the member's own reservations.
+- **Search:** `Strg+K` finds pages, coordinates, players, alliances, planets, tech items and plans.
+- **Phone friendly:** menu bar at the bottom, sideways scrolling tables, foldable filters, pinch zoom
   on the tech tree map and pasting from the clipboard (see [docs/mobile.md](docs/mobile.md)).
   The look (colours, components) is described in [docs/design.md](docs/design.md).
 - **Database of your choice:** SQLite (default), PostgreSQL or MariaDB/MySQL.

@@ -1,0 +1,13 @@
+{% load iudb %}<fieldset class="part-row" data-part>
+  {% for hidden in part.hidden_fields %}{{ hidden }}{% endfor %}
+  <label>Für wen {{ part.mode }}</label>
+  <label data-part-wanted>Wie viele Mitglieder {{ part.wanted }}</label>
+  {% if part.instance.pk %}
+  <span class="what">{% icon part.instance.item.kind|kind_symbol %} {{ part.instance.item.name }}</span>
+  {% else %}
+  <label class="wide">Was <select name="{{ part.item.html_name }}" id="{{ part.item.id_for_label }}" data-search="Forschung, Gebäude oder Schiff suchen …" data-goal-item>{% include "planning/_targets.html" with selected=part.item.value %}</select></label>
+  {% endif %}
+  <label data-goal-amount{% if part.instance.pk and part.instance.item.kind == "research" %} hidden{% endif %}><span>Anzahl oder Stufe</span> {{ part.amount }}</label>
+  {% if part.instance.pk %}<label class="check">{{ part.DELETE }} entfernen</label>{% endif %}
+  {% for field in part.visible_fields %}{% for error in field.errors %}<small class="error">{{ error }}</small>{% endfor %}{% endfor %}{% for error in part.non_field_errors %}<small class="error">{{ error }}</small>{% endfor %}
+</fieldset>

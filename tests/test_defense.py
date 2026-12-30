@@ -50,13 +50,13 @@ def test_create_a_drill(member_client, member):
     assert "Das ist eine Übung" in page
     assert AuditEvent.objects.filter(action="attack.created").exists()
     home = member_client.get(reverse("home")).content.decode()
-    assert "Übung: gedachter Angriff" in home and "⚠ Angriff" not in home
+    assert "Übung: gedachter Angriff auf 3:42:3" in home and ">Angriff auf 3:42:3<" not in home
 
     # the same planet and time once more leads to the known entry, a real attack is another one
     assert "schon eingetragen" in member_client.post(url, form(is_drill="on"), follow=True).content.decode()
     member_client.post(url, form())
     assert Attack.objects.count() == 2
-    assert "⚠ Angriff" in member_client.get(reverse("home")).content.decode()
+    assert ">Angriff auf 3:42:3<" in member_client.get(reverse("home")).content.decode()
 
 
 def test_the_form_takes_over_an_incoming_fleet(member_client):
@@ -142,7 +142,7 @@ def test_only_the_author_or_a_manager_changes_it(client, member, admin_user, mak
     assert not entry.is_open
     client.force_login(member)
     assert "nicht mehr offen" in promise(client, entry, 1)
-    assert "Angriff" not in client.get(reverse("home")).content.decode()
+    assert "Angriff auf" not in client.get(reverse("home")).content.decode()
     assert "beendet" in client.get(reverse("attack_list")).content.decode()
 
 

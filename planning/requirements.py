@@ -9,22 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 
-from techtree.graph import requirement_maps
-from techtree.models import TechItem
-
-
-class TechRules:
-    """The requirements of the tech tree, to be loaded once for several members."""
-
-    def __init__(self):
-        self.requires, self.alternatives = requirement_maps()
-        self.research: set[int] = set()
-        self.everywhere: set[int] = set()  # items that count for all planets
-        for pk, kind, attributes in TechItem.objects.values_list("pk", "kind", "attributes"):
-            if kind == TechItem.Kind.RESEARCH:
-                self.research.add(pk)
-            if kind == TechItem.Kind.RESEARCH or (attributes or {}).get("limit_scope") == "Spieler":
-                self.everywhere.add(pk)
+from .catalog import Catalog
 
 
 class Requirements:
@@ -32,8 +17,8 @@ class Requirements:
     place. ``unplaced``: the member has them, but nobody knows on which planet. Without
     ``by_planet`` (no planet's buildings are known) every building counts wherever it is."""
 
-    def __init__(self, rules: TechRules, there: dict[str, set[int]], unplaced: set[int], by_planet: bool):
-        self.rules = rules
+    def __init__(self, catalog: Catalog, there: dict[str, set[int]], unplaced: set[int], by_planet: bool):
+        self.catalog = catalog
         self.by_planet = by_planet
         self.there: dict[str, set[int]] = defaultdict(set)
         for place, ids in there.items():
@@ -44,19 +29,28 @@ class Requirements:
         self.there[place] |= ids
         self.anywhere |= ids
 
+    def counts_everywhere(self, item_id: int) -> bool:
+        """Whether it does not matter on which planet the item is."""
+        return not self.by_planet or item_id in self.catalog.everywhere
+
     def has(self, item_id: int, place: str) -> bool:
         if item_id in self.there.get(place, ()) or item_id in self.there.get("", ()):
             return True
-        return item_id in self.anywhere and (item_id in self.rules.everywhere or not self.by_planet)
+        return item_id in self.anywhere and self.counts_everywhere(item_id)
 
     def _met(self, item_id: int, required_id: int, place: str) -> bool:
-        options = {required_id} | self.rules.alternatives.get((item_id, required_id), set())
-        if item_id in self.rules.research:
+        options = self.catalog.options(item_id, required_id)
+        if item_id in self.catalog.research:
             return bool(options & self.anywhere)
         return any(self.has(option, place) for option in options)
 
+    def open(self, item_id: int, place: str) -> list[int]:
+        """The direct requirements that are not met."""
+        needed = self.catalog.requires.get(item_id, {})
+        return [r for r in needed if r != item_id and not self._met(item_id, r, place)]
+
     def met(self, item_id: int, place: str) -> bool:
-        return all(self._met(item_id, r, place) for r in self.rules.requires.get(item_id, {}) if r != item_id)
+        return not self.open(item_id, place)
 
     def missing(self, item_id: int, place: str) -> set[int]:
         """All (also indirect) requirements still to be done to build the item at ``place``."""
@@ -65,9 +59,8 @@ class Requirements:
         seen: set[int] = set()
         queue = deque([item_id])
         while queue:
-            current = queue.popleft()
-            for required_id in self.rules.requires.get(current, {}):
-                if required_id not in seen and required_id != item_id and not self._met(current, required_id, place):
+            for required_id in self.open(queue.popleft(), place):
+                if required_id not in seen and required_id != item_id:
                     seen.add(required_id)
                     queue.append(required_id)
         return seen

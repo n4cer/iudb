@@ -1,0 +1,21 @@
+{% load iudb %}{# Rows of bars over a time axis. All values are in the list of steps below it as well. #}
+<div class="gantt-scroll">
+  <div class="gantt">
+    <div class="gantt-ticks" aria-hidden="true">{% for left, label in timeline.ticks %}<span style="left: {{ left|floatformat:'2u' }}%">{{ label }}</span>{% endfor %}</div>
+    {% if timeline.marks %}
+    <div class="gantt-row">
+      <span class="lane">{% icon "flag" %}Ziele</span>
+      <div class="track">{% for mark in timeline.marks %}<a href="#ziel-{{ mark.numbers.0 }}" class="goal-mark" style="left: {{ mark.left|floatformat:'2u' }}%" data-tip="{{ mark.title }}" data-tip-more="{{ mark.details|join:' · ' }}">{{ mark.label }}</a>{% endfor %}</div>
+    </div>
+    {% endif %}
+    {% for row in timeline.rows %}
+    <div class="gantt-row">
+      <span class="lane">{% icon row.icon %}{{ row.label }}</span>
+      <div class="track">{% for bar in row.bars %}<a{% if bar.url %} href="{{ bar.url }}"{% else %} tabindex="0"{% endif %} class="bar {{ bar.css }}" style="left: {{ bar.left|floatformat:'2u' }}%; width: {{ bar.width|floatformat:'2u' }}%" data-tip="{{ bar.title }}" data-tip-more="{{ bar.detail }}{% if bar.goal %} · Ziel {{ bar.goal }}{% endif %}"><span>{{ bar.title }}</span></a>{% endfor %}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+<ul class="legend">
+  <li><i class="kind-research"></i>Forschung</li><li><i class="kind-building"></i>Gebäude</li>{% if timeline.has_ships %}<li><i class="kind-ship"></i>Schiffe</li>{% endif %}<li><i class="busy"></i>läuft schon</li><li><i class="wait"></i>wartet auf Rohstoffe</li>{% if timeline.marks %}<li><i class="goal-mark"></i>Ziel erreicht</li>{% endif %}
+</ul>

@@ -1,16 +1,21 @@
-"""Start page, navigation marks and display helpers of the layout."""
+"""Start page and display helpers of the layout. The menu has its own tests in test_navigation.py."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from core.context_processors import nav_section
-from core.templatetags.iudb import parser_label, specials_text
+from core.models import SiteSettings
+from core.templatetags.iudb import avatar, day_text, icon, moment, parser_label, ring, specials_text
+from core.todo import ALARM, SOON, todos
+from fleet.models import Attack, ForeignFleet, PlanetWatch
 from ingest.services import submit
+from planning.models import BuildPlan, PlanGoal, TeamGoal, TeamPart
+from planning.team import Team
 from scans.models import Planet
 from scans.queries import best_free_planets
+from techtree.models import Construction, MemberPlanet, TechItem
 from tests.helpers import fixture_text
 from universe.models import Reservation
 
@@ -60,20 +65,111 @@ def test_planet_page_shows_resource_meters(member_client, scans):
     assert 'class="orb big t-steinplanet"' in html
 
 
-def test_nav_section_marks_the_main_entry():
-    assert nav_section("/sondierungen/planet/2/99/7/") == "scans"
-    assert nav_section("/techtree/planer/") == "planner"
-    assert nav_section("/techtree/mitglieder/") == "members"
-    assert nav_section("/techtree/biosphaeren/") == "tech"
-    assert nav_section("/universum/spieler/3/") == "players"
-    assert nav_section("/universum/system/3/42/") == "universe"
-    assert nav_section("/bestellungen/transfers/") == "economy"
-    assert nav_section("/") == ""
+# --- "Was steht an?" --------------------------------------------------------------------------------
 
 
-def test_main_navigation_marks_current_section(member_client):
-    html = member_client.get(reverse("scan_list")).content.decode()
-    assert f'<a href="{reverse("scan_list")}" aria-current="page">Sondierungen</a>' in html
+def todo_list(user):
+    now = timezone.now()
+    return todos(user, now, Team([user], now) if user.can_submit else None)
+
+
+def test_what_is_urgent_comes_first(member, make_user):
+    now, here = timezone.now(), {"galaxy": 3, "system": 42, "position": 3}
+    mine = TechItem.objects.create(name="Mine", slug="mine", kind="building")
+    for title, days in (("Später", 9), ("Bald", 2), ("Irgendwann", None), ("Überfällig", -1)):
+        due = None if days is None else timezone.localdate() + timedelta(days=days)
+        TeamPart.objects.create(goal=TeamGoal.objects.create(title=title, due=due), item=mine)
+    Attack.objects.create(arrival_at=now + timedelta(hours=5), **here)
+    Attack.objects.create(arrival_at=now + timedelta(hours=1), is_drill=True, **here)
+    watch = PlanetWatch.objects.create(user=make_user("anderer"), observed_at=now, **here)
+    ForeignFleet.objects.create(watch=watch, arrival_at=now + timedelta(hours=2), diplomacy="war")
+    ForeignFleet.objects.create(watch=watch, arrival_at=now + timedelta(hours=1), diplomacy="ally")
+    assert [(todo.text, todo.tone) for todo in todo_list(member)] == [
+        ("Fremde Flotte im Anflug auf anderer", ALARM),
+        ("Angriff auf 3:42:3", ALARM),
+        ("Teamziel: Überfällig", SOON),
+        ("Übung: gedachter Angriff auf 3:42:3", ""),
+        ("Teamziel: Bald", ""),
+        ("Teamziel: Später", ""),
+        ("Teamziel: Irgendwann", ""),
+    ]
+
+
+def test_a_free_building_slot_names_what_the_plan_says(member):
+    now = timezone.now()
+    mine = TechItem.objects.create(name="Mine", slug="mine", kind="building", duration="1 Std.")
+    planet = MemberPlanet.objects.create(
+        user=member, game_id=1, name="Heimat", galaxy=3, system=42, position=3, slots=2, buildings_seen_at=now
+    )
+    assert todo_list(member) == []  # the queue is not known
+    planet.queue_seen_at = now
+    planet.save()
+    (todo,) = todo_list(member)
+    assert (todo.text, todo.detail) == ("Heimat: 2 freie Bauplätze", "In deinem Plan steht dafür nichts.")
+    assert todo.url == reverse("plan_list")
+    plan = BuildPlan.objects.create(user=member, name="Ausbau", is_active=True)
+    PlanGoal.objects.create(plan=plan, item=mine, amount=1, planet="3:42:3")
+    Construction.objects.create(planet=planet, game_id="x", name="Lager", completes_at=now + timedelta(hours=2))
+    (todo,) = todo_list(member)
+    assert (todo.text, todo.detail) == ("Heimat: 1 freier Bauplatz", "Laut Plan jetzt dran: Mine")
+    assert todo.url == plan.get_absolute_url()
+    planet.queue_seen_at = now - timedelta(days=3)
+    planet.save()
+    assert todo_list(member) == []  # too long ago to say anything
+
+
+def test_a_free_building_slot_is_not_for_ships(member):
+    """The yard builds next to the building queue; of several buildings the first one is named."""
+    now = timezone.now()
+    kinds = {"Scout": "ship", "Mine": "building", "Lager": "building"}
+    MemberPlanet.objects.create(
+        user=member, game_id=1, name="Heimat", galaxy=3, system=42, position=3, slots=3, queue_seen_at=now
+    )
+    plan = BuildPlan.objects.create(user=member, name="Ausbau", is_active=True)
+    for order, (name, kind) in enumerate(kinds.items()):
+        item = TechItem.objects.create(name=name, slug=name.lower(), kind=kind, duration="1 Std.")
+        PlanGoal.objects.create(plan=plan, item=item, amount=1, planet="3:42:3", order=order)
+    (todo,) = todo_list(member)
+    assert (todo.text, todo.detail) == ("Heimat: 3 freie Bauplätze", "Laut Plan jetzt dran: Mine")
+
+
+def test_guests_are_not_asked_for_ships(member, guest):
+    SiteSettings.objects.update_or_create(pk=1, defaults={"guests_see_economy": True})
+    Attack.objects.create(arrival_at=timezone.now() + timedelta(hours=5), galaxy=3, system=42, position=3)
+    assert [todo.detail for todo in todo_list(member)] == ["Kannst du Schiffe zusagen?"]
+    assert [todo.detail for todo in todo_list(guest)] == [""]
+
+
+def test_guests_see_no_list_of_their_own(client, guest):
+    TeamPart.objects.create(
+        goal=TeamGoal.objects.create(title="Mine für alle"),
+        item=TechItem.objects.create(name="Mine", slug="mine", kind="building"),
+    )
+    client.force_login(guest)
+    page = client.get(reverse("home")).content.decode()
+    assert "Gerade nichts." in page and "Mine für alle" not in page and "Dein Plan" not in page
+
+
+# --- display helpers --------------------------------------------------------------------------------
+
+
+def test_days_and_times_as_people_say_them(monkeypatch):
+    now = datetime(2026, 12, 30, 10, 20, tzinfo=timezone.get_current_timezone())
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    days = {0: "heute", 1: "morgen", 2: "Fr 01.01.", 12: "Mo 11.01.", 400: "Do 03.02.2028", -1: "Di 29.12."}
+    assert {offset: day_text((now + timedelta(days=offset)).date()) for offset in days} == days
+    assert moment(now + timedelta(hours=4)) == "heute 14:20"
+    assert moment(now + timedelta(hours=20)) == "morgen 06:20"
+    assert moment(now + timedelta(hours=60)) == "Fr 01.01."  # more would be a guess
+    assert day_text(None) == moment(None) == "–"
+
+
+def test_icon_avatar_and_ring_are_safe_and_readable():
+    assert 'aria-hidden="true"' in icon("flag") and "#flag" in icon("flag")
+    assert 'aria-label="Forschung"' in icon("flask", "Forschung")
+    assert "<b>" not in avatar("<b>x")
+    assert "--p: 100" in ring(250) and " full" in ring(100) and " full" not in ring(99)
+    assert 'aria-label="Fortschritt 0 %"' in ring(None, "", "Fortschritt")
 
 
 def test_display_filters():

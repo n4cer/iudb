@@ -22,6 +22,15 @@ def admin_user(make_user):
 
 
 @pytest.fixture
+def leader(make_user):
+    """A member with an in-game rank that may lead: they see everybody's plans and set team goals."""
+    user = make_user("hc", "member")
+    user.game_rank = user.GameRank.HC
+    user.save()
+    return user
+
+
+@pytest.fixture
 def guest(make_user):
     return make_user("gast", "guest")
 

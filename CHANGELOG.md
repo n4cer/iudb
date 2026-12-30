@@ -16,30 +16,43 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   login lockout. Both steps are logged. HP and HC cannot create such links, and neither can an
   admin acting for a member; links for superusers need a superuser. Needs a migration.
 
-- **Joint defense:** the new page "Abwehr" (from "Anflüge" and "Schiffe der Mitglieder"): a member
-  enters an expected attack, or a drill to try it out, with planet, arrival, attacker and note. The
-  others promise ships from their planets, and iudb shows who has to leave by when and who is
-  already on the way. The start page reminds everyone and names the member's own latest departure.
+- **Joint defense:** the new page "Abwehr" in the area "Flotte": a member enters an expected attack,
+  or a drill to try it out, with planet, arrival, attacker and note. The others promise ships from
+  their planets, and iudb shows who has to leave by when and who is already on the way. The start
+  page reminds everyone and names the member's own latest departure.
   An incoming fleet can be taken over with one click. New MCP tool `defense_plans`. Combat values
   are not known yet, so iudb does not say whether the defense is enough.
-- **Attack plans:** the new page "Angriffspläne" (from "Abwehr" and "Schiffe der Mitglieder"): a member
-  plans an attack on a planet in one or more waves, each with its own arrival. The others promise ships
-  per wave, and iudb shows between which times each has to leave so that all arrive within the plan's
-  window (15 minutes by default), and marks flights that miss it. The page also shows what is known of
+- **Attack plans:** the new page "Angriffspläne" in the area "Flotte": a member plans an attack on a
+  planet in one or more waves, each with its own arrival. The others promise ships per wave, and iudb
+  shows between which times each has to leave so that all arrive within the plan's window (15 minutes
+  by default), and marks flights that miss it. The page also shows what is known of
   the target: owner, age of the data, who has it in sight, which telescope would help if nobody has, and
   other planets of the owner and the alliance nearby. The start page names the member's own latest
   departure. All members see the plans, guests never. iudb only plans and does not judge the strength.
-- **Build plans:** the new page "Ausbaupläne" (from "Planer"). A member collects several goals in an
-  order, e.g. a research, then "3 × building Y on 3:42:3" or a storage of level 5. iudb adds the missing
+- **Build plans:** the new page "Meine Planung" in the area "Planung". A member collects several goals in
+  an order, e.g. a research, then "3 × building Y on 3:42:3" or a storage of level 5. iudb adds the missing
   prerequisites, leaves out what is there or under construction, and sums costs, research points and
   build time, next to stock and production of all planets. Goals are ticked off by the pasted pages or by
-  hand. A plan marked "Neustart" starts from nothing. Only the member, HC, HP and admins see a plan.
-- **Team goals:** the new page "Teamziele" (from "Planer"). Admins, HP and HC set a goal for all members or
-  for a number of them ("2 members with a shipyard"), with a date. Members take one on or are assigned;
-  everyone sees who is how far, and the start page lists the member's own open goals. The page shows
-  which resources are missing, for admins, HP and HC for all members together.
+  hand, sorted by dragging, and added from any tech item with "in meinen Plan". Of several plans one is
+  active: the start page and the team goals look at it. A plan can be copied to compare two ways, or shared
+  as a template, without planets and progress. A plan marked "Neustart" starts from nothing. Only the
+  member, HC, HP and admins see a plan. Needs migrations; the plan changed last becomes the active one.
+- **When a plan is done:** a plan is a schedule now. It says what can be started right now, when each goal is
+  reached and what takes the longest: building, research or waiting for a resource. It counts with stock,
+  production, research points, the running build queues and what finished buildings will bring. A
+  timeline shows research and every planet, and iudb suggests what would make the plan faster, e.g. three
+  more mines first, with the hours saved. How it is worked out: [docs/planning.md](docs/planning.md).
+- **Team goals:** the new page "Teamziele". A team goal like "Erste Kolonien" has a date and several parts,
+  each for every member, for a number of them ("2 members with a shipyard") or for all together ("200
+  transporters"). Members take on a part, which puts it on their active plan, or add a goal of their own plan
+  to the team goal. The date comes from the plans of all who take part, and everyone sees who is how far. The
+  start page lists the member's own open parts. Admins, HP and HC create team goals, also from what several
+  members already plan ("Mitgliederpläne"), and see what is missing over all members ("Bedarf"). Team goals
+  created before this version become goals with one part.
 - **Order what is missing:** a build plan and the team goals open a new order with the missing
   resources filled in.
+- **Search:** `Strg+K`, `/` or the magnifier in the top bar finds pages, coordinates, players, alliances,
+  planets, tech items, plans and team goals from everywhere.
 - **Userscript in the member list:** the new column "Script" shows who uses the userscript and in
   which version; outdated versions are highlighted, the tooltip names the last delivery. The script
   reports its version from 1.7.0 on, older ones appear as "≤ 1.6.1". Members should update it.
@@ -47,8 +60,24 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   galaxies: from 500 points, adjustable in the settings. The filter "sehr gut" is now "sehr gut+"
   and includes it. If you raised the threshold for "sehr gut" to 500 or more, raise the new one too.
 
+### Changed
+
+- **New menu:** every page now belongs to one of seven areas (Sondierungen, Universum, Techtree, Planung,
+  Flotte, Wirtschaft, Mitglieder). The top bar opens the pages of an area, tabs below it show where you are,
+  and pages no longer hide behind links on other pages. On phones a bar at the bottom has start page,
+  search, "Einfügen", planning and the menu with everything. The menu shows only what somebody may open, with
+  the number of open orders and offers and a warning for foreign fleets. No address has changed.
+- **Start page:** "Was steht an?" collects what waits for the member, the urgent first: attacks and fleets
+  under way, promised ships, parts of team goals, free building slots with what the plan says, systems to
+  refresh. Next to it the active plan with its next steps.
+- **Quieter pages:** line icons instead of emoji, and long explanations fold behind their first sentence
+  ("mehr").
+
 ### Fixed
 
+- **Path planner:** the steps were numbered wrongly, because the costs of a step were counted as well.
+- **Phones:** the pages "Schiffe der Mitglieder", a pasted text (for admins) and tech items with long
+  names were wider than the screen.
 - **Tech tree keeps the newest values:** processing an older text again (`reparse`) no longer
   overwrites costs, durations, requirements and other values from a newer text; it only fills gaps.
 - **Costs of buildings with levels** (storages, bunkers, Kolonisationszentrum) are those of level 1.

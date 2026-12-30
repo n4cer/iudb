@@ -1,45 +1,50 @@
 {% extends "core/base.html" %}{% load iudb %}
 {% block content %}
-<section class="hero">
-  {% include "core/_logo.html" %}
+<section class="hello">
   <div>
     <p class="eyebrow">{% if alliance.alliance_tag %}[{{ alliance.alliance_tag }}] {% endif %}{{ alliance.alliance_name }}</p>
     <h1>Hallo {{ user.username }}</h1>
-    <p>{% if last_paste %}Zuletzt eingefügt vor {{ last_paste.submitted_at|timesince }}{% if last_paste.submitted_by %} von {{ last_paste.submitted_by }}{% endif %}.{% else %}Noch keine Daten: Füge die erste Spielseite ein.{% endif %}{% if stale_systems %} <a href="{% url 'system_refresh' %}">{{ stale_systems|de_number }} System{{ stale_systems|pluralize:"e" }} in deiner Sichtweite auffrischen</a>{% endif %}</p>
   </div>
-  <div class="hero-actions">
-    {% if user.can_submit %}<a href="{% url 'paste_new' %}" role="button">Bericht einfügen</a>{% endif %}
-    <a href="{% url 'planner' %}" role="button" class="secondary">Pfadplaner</a>
-    <a href="{% url 'universe_overview' %}" role="button" class="secondary">Karte</a>
-  </div>
+  <p>{% if last_paste %}Zuletzt eingefügt vor {{ last_paste.submitted_at|timesince }}{% if last_paste.submitted_by %} von {{ last_paste.submitted_by }}{% endif %}.{% else %}Noch keine Daten: Füge die erste Spielseite ein.{% endif %}</p>
 </section>
 
-{% if threats %}
-<article class="flash flash-warning">⚠ Fremde Flotte im Anflug: {% for f in threats %}{{ f.watch.user.username }} {{ f.watch.coords }}, Ankunft {{ f.arrival_at|date:"d.m. H:i" }}{% if not forloop.last %}; {% endif %}{% endfor %}. <a href="{% url 'incoming_fleets' %}">Anflüge ansehen</a></article>
-{% endif %}
-{% for a in attacks %}
-<article class="flash {% if a.attack.is_drill %}flash-info{% else %}flash-warning{% endif %}">{% if a.attack.is_drill %}Übung: gedachter Angriff{% else %}⚠ Angriff{% endif %} auf {{ a.attack.coords }}, Ankunft {{ a.attack.arrival_at|date:"d.m. H:i" }}.{% if a.departure %} <strong>Deine zugesagten Schiffe {% if a.attack.is_drill %}müssten{% else %}müssen{% endif %} spätestens {{ a.departure|date:"d.m. H:i" }} los.</strong>{% elif a.pledged %} Du hast Schiffe zugesagt.{% endif %} <a href="{{ a.attack.get_absolute_url }}">{% if a.pledged %}Ansehen{% else %}Schiffe zusagen{% endif %}</a></article>
-{% endfor %}
-{% for s in strikes %}
-<article class="flash flash-info">{% if s.strike.is_drill %}Übung: {% endif %}Gemeinsamer Angriff auf {{ s.strike.coords }}{% if s.arrival %}, nächste Ankunft {{ s.arrival|date:"d.m. H:i" }}{% endif %}.{% if s.departure %} <strong>Deine zugesagten Schiffe {% if s.strike.is_drill %}müssten{% else %}müssen{% endif %} spätestens {{ s.departure|date:"d.m. H:i" }} los.</strong>{% elif s.pledged %} Du hast Schiffe zugesagt.{% endif %} <a href="{{ s.strike.get_absolute_url }}">{% if s.pledged %}Ansehen{% else %}Schiffe zusagen{% endif %}</a></article>
-{% endfor %}
-{% if team_goals %}
-<article class="flash flash-info">Teamziele, die für dich offen sind: {% for s in team_goals %}{{ s.goal.item.name }}{% if s.goal.due %} (bis {{ s.goal.due|date:"d.m." }}{% if s.overdue %}, überfällig{% endif %}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}. <a href="{% url 'team_goals' %}">Ansehen</a></article>
-{% endif %}
-{% if acted_for_me %}
-<article class="flash flash-info">{% for event in acted_for_me %}{{ event.acting_admin|default:"Ein Admin" }} hat am {{ event.created_at|date:"d.m. \u\m H:i" }} Uhr in iudb für dich gehandelt.{% if not forloop.last %}<br>{% endif %}{% endfor %}</article>
-{% endif %}
+<div class="home-top">
+  <section class="panel">
+    <header><h3>Was steht an?</h3></header>
+    {% if todos %}
+    <ul class="tasks">
+      {% for t in todos %}
+      <li class="{{ t.tone }}"><span class="mark">{% icon t.icon %}</span>
+        <span class="main"><a href="{{ t.url }}">{{ t.text }}</a>{% if t.detail %}<small>{{ t.detail }}</small>{% endif %}</span>
+        {% if t.when %}<span class="end">{% if t.before == "bis" %}{{ t.when.date|day_text }}{% else %}{{ t.when|date:"d.m. H:i" }}{% endif %}<small>{% if t.before == "los" %}Abflug{% elif t.before == "an" %}Ankunft{% else %}Termin{% endif %}</small></span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="empty">Gerade nichts. Alles ruhig, alles erledigt.</p>{% endif %}
+  </section>
+  {% if outlook %}
+  <section class="panel">
+    <header><h3>Dein Plan</h3><a href="{% url 'plan_list' %}">Meine Planung</a></header>
+    {% if outlook.plan %}
+    <a class="plan-line" href="{{ outlook.plan.get_absolute_url }}">{% ring outlook.percent "" "Fortschritt" %}<span><strong>{{ outlook.plan.name }}</strong><small>{{ outlook.result.done_count }} von {{ outlook.result.goals|length }} Zielen erreicht{% if outlook.finish %} · alles fertig {{ outlook.finish|moment }}{% endif %}</small></span></a>
+    {% include "planning/_runs.html" %}
+    {% else %}
+    <p class="empty">Nimm dir etwas vor, und iudb sagt dir, was als Nächstes dran ist und wann du fertig bist.</p>
+    <p><a href="{% url 'plan_list' %}" class="small-button primary">{% icon "route" %}Plan anlegen</a></p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
 <div class="stats">
-  <a class="tile" href="{% url 'scan_list' %}"><span class="icon" aria-hidden="true">🛰️</span>
+  <a class="tile" href="{% url 'scan_list' %}"><span class="icon">{% icon "radar" %}</span>
     <span class="num">{{ geoscan_count|de_number }}</span>Geoscans
     <span class="sub">{% if geoscans_week %}<span class="up">+{{ geoscans_week|de_number }}</span> in 7 Tagen{% else %}keine neuen in 7 Tagen{% endif %}</span></a>
-  <a class="tile" href="{% url 'universe_overview' %}"><span class="icon" aria-hidden="true">🪐</span>
+  <a class="tile" href="{% url 'universe_overview' %}"><span class="icon">{% icon "planet" %}</span>
     <span class="num">{{ planet_count|de_number }}</span>Planeten bekannt
     <span class="sub">{{ player_count|de_number }} Spieler · {{ alliance_count|de_number }} Allianzen</span></a>
-  <a class="tile" href="{% url 'tech_list' %}"><span class="icon" aria-hidden="true">🔬</span>
+  <a class="tile" href="{% url 'tech_list' %}"><span class="icon">{% icon "tree" %}</span>
     <span class="num">{{ owned_count|de_number }}<small class="muted"> / {{ techitem_count|de_number }}</small></span>Techtree: bei dir vorhanden
     <span class="progress" aria-hidden="true"><span style="width: {{ owned_percent }}%"></span></span></a>
-  <a class="tile" href="{% url 'order_list' %}"><span class="icon" aria-hidden="true">📦</span>
+  <a class="tile" href="{% url 'order_list' %}"><span class="icon">{% icon "truck" %}</span>
     <span class="num">{{ open_orders|de_number }}</span>offene Bestellungen
     <span class="sub">Rohstoffe und Schiffe für Mitglieder</span></a>
 </div>
@@ -87,7 +92,7 @@
       <li>
         <span class="status-dot status-{{ paste.status }}" title="{{ paste.get_status_display }}"></span>
         <span class="main">{{ paste.parser_key|parser_label }}
-          <small>{{ paste.submitted_by|default:"?" }} · {{ paste.record_count|de_number }} Datensätze</small></span>
+          <small>{{ paste.submitted_by|default:"?" }} · {{ paste.record_count|de_number }} {{ paste.record_count|pluralize:"Datensatz,Datensätze" }}</small></span>
         <span class="end"><small>vor {{ paste.submitted_at|timesince }}</small></span>
       </li>
     {% empty %}

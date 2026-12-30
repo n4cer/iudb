@@ -1,92 +1,149 @@
-{% extends "core/base.html" %}{% load iudb %}
+{% extends "core/base.html" %}{% load iudb static %}
 {% block title %}{{ plan.name }} · {% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'iudb/css/planning.css' %}">{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h2>{{ plan.name }}{% if not may_change %} <small class="muted">von {{ plan.user.username }}</small>{% endif %}</h2>
-  <nav><a href="{% url 'plan_list' %}">Alle Pläne</a><a href="{% url 'team_goals' %}">Teamziele</a><a href="{% url 'planner' %}">Pfadplaner</a>{% if may_change %}<a href="{% url 'plan_edit' plan.pk %}">bearbeiten</a>{% endif %}</nav>
-</div>
-{% if plan.from_scratch %}<p class="muted">Neustart: ab null geplant, mit neutralen Kosten. Vorhandenes und Vorräte zählen nicht; hake Ziele von Hand ab.</p>{% endif %}
-{% if result.cycle %}<article class="flash flash-warning">Im Techtree gibt es einen Kreis. Die Reihenfolge ist deshalb nicht ganz sicher.</article>{% endif %}
-
-{% if result.goals %}
-<div class="facts">
-  <div class="fact"><small>Ziele erreicht</small><strong>{{ result.done_count }} von {{ result.goals|length }}</strong></div>
-  <div class="fact"><small>Offene Schritte</small><strong>{{ result.step_count }}</strong></div>
-  {% if result.fp %}<div class="fact fp"><small>Forschungspunkte</small><strong>{{ result.fp|de_number }}</strong></div>{% endif %}
-  {% if result.research_hours %}<div class="fact fp"><small>Forschungsdauer</small><strong>{{ result.research_hours|hours_text }}</strong></div>{% endif %}
-  {% if finish %}<div class="fact"><small>erforscht etwa</small><strong>{{ finish|date:"d.m.Y H:i" }}</strong></div>{% endif %}
-  {% if result.build_hours %}<div class="fact"><small>Bauzeit nacheinander</small><strong>{{ result.build_hours|hours_text }}</strong></div>{% endif %}
-</div>
-<div class="progress plan-progress"><span style="width: {{ result.percent }}%"></span></div>
-{% endif %}
-
-<h4 id="ziele">Ziele</h4>
-{% if result.goals %}
-<ol class="plan-goals">
-  {% for s in result.goals %}
-  <li class="kind-{{ s.goal.item.kind }}{% if s.done %} done{% endif %}">
-    <div class="plan-goal">
-      <div>
-        {% if s.done %}✓ {% endif %}{% if s.goal.item.kind != "research" %}{% if s.levels %}{% else %}{{ s.goal.amount|de_number }} × {% endif %}{% endif %}<a href="{{ s.goal.item.get_absolute_url }}">{{ s.goal.item.name }}</a>{% if s.levels %} Stufe {{ s.goal.amount }}{% endif %}{% if s.goal.planet %} auf {{ s.goal.planet }}{% endif %}
-        <small class="muted">{{ s.goal.item.kind|kind_icon }} {% if s.goal.done_at %}von Hand abgehakt{% elif s.done %}erledigt{% elif s.goal.item.kind == "research" %}{% if s.missing %}offen{% else %}durch ein früheres Ziel abgedeckt{% endif %}{% else %}{% if s.levels %}Stufe {{ s.have }}{% else %}{{ s.have|de_number }} vorhanden{% endif %}{% if s.running %}, {{ s.running }} im Bau{% endif %}{% if s.covered %}, {{ s.covered|de_number }} durch frühere Ziele{% endif %}{% if s.missing %}, {{ s.missing|de_number }} offen{% endif %}{% endif %}</small>
-        {% for note in s.notes %}<br><small>⚠ {{ note }}</small>{% endfor %}
-      </div>
-      {% if may_change %}
-      <div class="plan-actions">
-        {% if not forloop.first %}<form method="post" action="{% url 'goal_move' s.goal.pk %}">{% csrf_token %}<input type="hidden" name="richtung" value="hoch"><button type="submit" class="linklike" aria-label="{{ s.goal.item.name }} nach oben" title="nach oben">▲</button></form>{% endif %}
-        {% if not forloop.last %}<form method="post" action="{% url 'goal_move' s.goal.pk %}">{% csrf_token %}<input type="hidden" name="richtung" value="runter"><button type="submit" class="linklike" aria-label="{{ s.goal.item.name }} nach unten" title="nach unten">▼</button></form>{% endif %}
-        {% if s.goal.done_at or not s.done %}<form method="post" action="{% url 'goal_done' s.goal.pk %}">{% csrf_token %}<button type="submit" class="linklike">{% if s.goal.done_at %}wieder öffnen{% else %}abhaken{% endif %}</button></form>{% endif %}
-        {% if s.goal.item.kind != "research" %}<a href="{% url 'goal_edit' s.goal.pk %}">ändern</a>{% endif %}
-        <form method="post" action="{% url 'goal_delete' s.goal.pk %}">{% csrf_token %}<button type="submit" class="linklike">entfernen</button></form>
-      </div>
-      {% endif %}
-    </div>
-    {% if s.steps %}
-    <details{% if s.prerequisites|length < 6 %} open{% endif %}>
-      <summary>{% if s.prerequisites %}{{ s.prerequisites|length }} {{ s.prerequisites|length|pluralize:"Voraussetzung,Voraussetzungen" }} und das Ziel{% else %}Kosten{% endif %}</summary>
-      <ul class="plan-steps">
-        {% for step in s.steps %}
-        <li>
-          {% if step.count > 1 and not step.level_to %}{{ step.count|de_number }} × {% endif %}<span title="{{ step.item.get_kind_display }}">{{ step.item.kind|kind_icon }}</span> <a href="{{ step.item.get_absolute_url }}">{{ step.item.name }}</a>{% if step.level_to %} Stufe {% if step.level_from != step.level_to %}{{ step.level_from }}–{% endif %}{{ step.level_to }}{% endif %}
-          {% if step.ready and not plan.from_scratch %}<span class="chip small ready">Voraussetzungen erfüllt</span>{% endif %}
-          {% if step.fp %}<span class="chip small kind-research">FP <span class="amount">{{ step.fp|de_number }}</span></span>{% endif %}
-          {% for name, amount in step.costs %}<span class="chip small">{{ name }} <span class="amount">{{ amount|de_number }}</span></span>{% endfor %}
-          {% if step.hours %}<small class="muted">{{ step.hours|hours_text }}</small>{% endif %}
-          {% if step.unknown %}<small class="muted">Kosten nicht vollständig bekannt</small>{% endif %}
-        </li>
-        {% endfor %}
+{# Every form in here replaces the whole plan with htmx, because one change moves all dates. #}
+<div id="plan" hx-target="#plan" hx-select="#plan" hx-swap="outerHTML" hx-select-oob="#messages">
+<section class="plan-hero">
+  {% ring result.percent "big" "Fortschritt" %}
+  <div class="about">
+    <p class="tags">{% if not may_change %}<span class="tag">{% if as_template %}Vorlage{% else %}Plan{% endif %} von {{ plan.user.username }}</span>{% endif %}{% if plan.is_active and not as_template %}<span class="tag on">{% icon "star" %}aktiver Plan</span>{% endif %}{% if plan.is_template and not as_template %}<span class="tag">{% icon "share" %}Vorlage für alle</span>{% endif %}{% if plan.from_scratch %}<span class="tag">Neustart</span>{% endif %}</p>
+    <h2>{{ plan.name }}</h2>
+    {% if result.goals %}<p>{{ result.done_count }} von {{ result.goals|length }} Zielen erreicht{% if outlook.finish %} · alles fertig <strong>{{ outlook.finish|moment }}</strong> <small class="muted">in {{ outlook.finish|timeuntil }}</small>{% endif %}</p>{% endif %}
+  </div>
+  <div class="actions">
+    {% if may_change %}
+    {% if not plan.is_active and not plan.from_scratch %}<form method="post" action="{% url 'plan_activate' plan.pk %}">{% csrf_token %}<button type="submit" class="small-button primary">{% icon "star" %}Aktiv machen</button></form>{% endif %}
+    <details class="more">
+      <summary class="small-button">Mehr{% icon "chevron" %}</summary>
+      <ul>
+        <li><a href="{% url 'plan_edit' plan.pk %}">{% icon "edit" %}Name oder Neustart ändern</a></li>
+        <li><form method="post" action="{% url 'plan_copy' plan.pk %}">{% csrf_token %}<button type="submit">{% icon "copy" %}Kopieren und variieren</button></form></li>
+        <li><form method="post" action="{% url 'plan_share' plan.pk %}">{% csrf_token %}<button type="submit">{% icon "share" %}{% if plan.is_template %}Nicht mehr teilen{% else %}Als Vorlage teilen{% endif %}</button></form></li>
+        <li><form method="post" action="{% url 'plan_delete' plan.pk %}" onsubmit="return confirm('Diesen Plan mit allen Zielen löschen?')">{% csrf_token %}<button type="submit" class="danger">{% icon "trash" %}Plan löschen</button></form></li>
       </ul>
     </details>
+    {% elif as_template %}
+    <form method="post" action="{% url 'plan_copy' plan.pk %}">{% csrf_token %}<button type="submit" class="small-button primary">{% icon "copy" %}Als eigenen Plan übernehmen</button></form>
     {% endif %}
-  </li>
-  {% endfor %}
-</ol>
-{% else %}<p class="muted">Noch keine Ziele.</p>{% endif %}
+  </div>
+</section>
+{% if as_template %}<p class="muted">Du siehst nur die Ziele, nicht den Fortschritt von {{ plan.user.username }}. Gerechnet ist alles mit deinen eigenen Planeten.</p>{% endif %}
+{% if plan.from_scratch %}<p class="muted">Neustart: ab null geplant, mit neutralen Kosten. Vorhandenes und Vorräte zählen nicht, deshalb gibt es keine Termine; hake Ziele von Hand ab.</p>{% endif %}
+{% if result.cycle %}<article class="flash flash-warning">Im Techtree gibt es einen Kreis. Die Reihenfolge ist deshalb nicht ganz sicher.</article>{% endif %}
 
-{% if may_change %}
-<form method="post" action="{% url 'goal_add' plan.pk %}" class="plan-add">
-  {% csrf_token %}
-  <label>Neues Ziel
-    <select name="item" required>
-      {% include "planning/_targets.html" %}
-    </select>
-  </label>
-  <label>Anzahl oder Stufe <input type="number" name="amount" min="1" max="100000" value="{{ amount|default:1 }}" required></label>
-  <label>Planet <input type="text" name="planet" maxlength="100" list="eigene-planeten" placeholder="egal"></label>
-  <button type="submit">Hinzufügen</button>
-</form>
-{% include "planning/_planets.html" %}
-<p class="muted"><small>Die Anzahl ist die gewünschte Gesamtzahl, nicht der Zubau; bei Gebäuden mit Stufen (z. B. Lager) ist sie die Stufe. Bei Forschungen zählen Anzahl und Planet nicht. Vorausgesetzte Gebäude müssen auf demselben Planeten stehen; ohne Planet rechnet iudb mit dem, auf dem am wenigsten fehlt.</small></p>
+{% if forecast and result.open_goals %}
+<div class="plan-columns">
+  <section class="panel">
+    <header><h3>Jetzt dran</h3></header>
+    {% include "planning/_runs.html" %}
+  </section>
+  <section class="panel">
+    <header><h3>Was bremst?</h3></header>
+    {% with parts=forecast.split %}{% if parts %}
+    <div class="time-parts" aria-hidden="true">{% for css, label, hours in parts %}<span class="{{ css }}" style="flex-grow: {{ hours|floatformat:'2u' }}"></span>{% endfor %}</div>
+    <ul class="time-legend">{% for css, label, hours in parts %}<li><i class="{{ css }}"></i>{{ label }} <strong>{{ hours|hours_text }}</strong></li>{% endfor %}</ul>
+    {% endif %}{% endwith %}
+    {% if advice or forecast.hints %}
+    <ul class="tasks tips">
+      {% for tip in advice %}
+      <li class="soon"><span class="mark">{% icon "bulb" %}</span>
+        <span class="main"><strong>{{ tip.text }}</strong><small>etwa {{ tip.saves|hours_text }} früher fertig</small></span>
+        <span class="end">{% if tip.kind == "move" %}<form method="post" action="{% url 'goal_move' tip.goal.pk %}" hx-post="{% url 'goal_move' tip.goal.pk %}">{% csrf_token %}<input type="hidden" name="richtung" value="anfang"><button type="submit" class="small-button">umsetzen</button></form>{% elif tip.kind == "add" %}<form method="post" action="{% url 'goal_add' plan.pk %}" hx-post="{% url 'goal_add' plan.pk %}">{% csrf_token %}<input type="hidden" name="vorne" value="1"><input type="hidden" name="item" value="{{ tip.goal.item.slug }}"><input type="hidden" name="amount" value="{{ tip.goal.amount }}"><input type="hidden" name="planet" value="{{ tip.goal.planet }}"><button type="submit" class="small-button">in den Plan</button></form>{% elif order_url %}<a href="{{ order_url }}" class="small-button">bestellen</a>{% endif %}</span></li>
+      {% endfor %}
+      {% for hint in forecast.hints %}<li><span class="mark">{% icon hint.icon %}</span><span class="main">{{ hint.text }}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+</div>
 {% endif %}
 
-{% if result.resources %}<h4>Rohstoffe für alles Offene</h4>{% endif %}
-{% include "planning/_resources.html" with neutral=plan.from_scratch %}
-
-{% if queues %}
-<h4>Bauplätze</h4>
-<ul>{% for q in queues %}<li>{{ q.planet.name }}{% if q.planet.coords %} ({{ q.planet.coords }}){% endif %}: {% if q.free is not None %}{{ q.free }} von {{ q.planet.slots }} frei{% else %}Bauplätze unbekannt{% endif %}{% if q.queue_ends_at %}, letzter Bau fertig am {{ q.queue_ends_at|date:"d.m. H:i" }}{% endif %} <small class="muted">Stand {{ q.planet.queue_seen_at|date:"d.m. H:i" }}</small></li>{% endfor %}</ul>
+{% if timeline %}
+<section class="panel">
+  <header><h3>Zeitplan</h3><small class="muted">geschätzt, wenn du alles gleich weiterbaust</small></header>
+  {% include "planning/_timeline.html" %}
+  <details class="agenda">
+    <summary>Alle Schritte als Liste</summary>
+    <div class="overflow-auto">
+    <table class="compact">
+      <thead><tr><th>Beginn</th><th>Was</th><th>Wo</th><th>Fertig</th><th>Wann genau</th></tr></thead>
+      <tbody>{% for run in forecast.runs %}<tr>{% ifchanged run.day %}<th scope="row">{{ run.day|day_text }}</th>{% else %}<td></td>{% endifchanged %}<td>{{ run.step.item.kind|kind_icon }} {{ run.step.title }}</td><td>{{ run.lane.label }}</td><td>{% if run.end_at %}{{ run.end_at|date:"d.m. H:i" }}{% else %}?{% endif %}</td><td class="muted">{% if run.starts_now %}jetzt{% else %}{{ run.start_at|date:"H:i" }} Uhr{% if run.reason %}, {{ run.reason }}{% endif %}{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </details>
+</section>
 {% endif %}
 
-{% if result.goals %}<p class="muted"><small>{% if result.unknown %}Kosten nicht vollständig bekannt: {% for item in result.unknown %}<a href="{{ item.get_absolute_url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}. {% endif %}Nicht eingerechnet: Kosten, die mit der Anzahl steigen (z. B. Solarplatten, Forschungslabore), Boni des Planeten und die zusätzliche Produktion durch den Plan selbst.</small></p>{% endif %}
-{% if may_change %}<form method="post" action="{% url 'plan_delete' plan.pk %}" class="inline-form" onsubmit="return confirm('Diesen Plan mit allen Zielen löschen?')">{% csrf_token %}<button type="submit" class="linklike">Plan löschen</button></form>{% endif %}
+<section class="panel" id="ziele">
+  <header><h3>Ziele</h3>{% if may_change and result.goals|length > 1 %}<small class="muted">Oben steht das Wichtigste. Zieh ein Ziel am Griff an eine andere Stelle.</small>{% endif %}</header>
+  {% if rows %}
+  <ol class="goals"{% if may_change %} data-sort="{% url 'goal_order' plan.pk %}"{% endif %}>
+    {% for row in rows %}{% with s=row.state goal=row.state.goal %}
+    <li class="kind-{{ goal.item.kind }}{% if s.done %} done{% endif %}" id="ziel-{{ row.number }}" data-goal="{{ goal.pk }}">
+      <div class="goal">
+        {% if may_change %}<span class="grip" aria-hidden="true">{% icon "grip" %}</span>{% endif %}
+        <span class="number">{% if s.done %}{% icon "check" "erledigt" %}{% else %}{{ row.number }}{% endif %}</span>
+        <div class="main">
+          <span class="title">{% icon goal.item.kind|kind_symbol goal.item.get_kind_display %} <a href="{{ goal.item.get_absolute_url }}">{{ goal.title }}</a>{% if s.planet %} <span class="where" title="{{ goal.planet }}">auf {{ s.planet }}</span>{% endif %}{% for team_goal in row.teams %} <a href="{{ team_goal.get_absolute_url }}" class="tag on">{% icon "flag" %}{{ team_goal.title }}</a>{% endfor %}</span>
+          <small>{% if goal.done_at %}von Hand abgehakt{% elif s.done %}erledigt{% elif goal.item.kind == "research" %}{% if s.missing %}offen{% else %}durch ein früheres Ziel abgedeckt{% endif %}{% else %}{% if s.levels %}Stufe {{ s.have }}{% else %}{{ s.have|de_number }} vorhanden{% endif %}{% if s.running %}, {{ s.running }} im Bau{% endif %}{% if s.covered %}, {{ s.covered|de_number }} durch frühere Ziele{% endif %}{% if s.missing %}, {{ s.missing|de_number }} offen{% endif %}{% endif %}</small>
+          {% for note in s.notes %}<small class="note">{% icon "info" %} {{ note }}</small>{% endfor %}
+          {% if not s.done and s.percent %}<span class="progress" aria-hidden="true"><span style="width: {{ s.percent }}%"></span></span>{% endif %}
+        </div>
+        {% if row.finish %}<span class="when"><strong>{{ row.finish|moment }}</strong><small>in {{ row.finish|timeuntil }}</small></span>{% endif %}
+        {% if may_change %}
+        <details class="more">
+          <summary class="small-button" aria-label="Aktionen für {{ goal.title }}">⋯</summary>
+          <ul>
+            {% if not forloop.first %}<li><form method="post" action="{% url 'goal_move' goal.pk %}" hx-post="{% url 'goal_move' goal.pk %}">{% csrf_token %}<input type="hidden" name="richtung" value="anfang"><button type="submit">{% icon "star" %}Ganz nach vorn</button></form></li>
+            <li><form method="post" action="{% url 'goal_move' goal.pk %}" hx-post="{% url 'goal_move' goal.pk %}">{% csrf_token %}<input type="hidden" name="richtung" value="hoch"><button type="submit">{% icon "up" %}Eins nach oben</button></form></li>{% endif %}
+            {% if not forloop.last %}<li><form method="post" action="{% url 'goal_move' goal.pk %}" hx-post="{% url 'goal_move' goal.pk %}">{% csrf_token %}<input type="hidden" name="richtung" value="runter"><button type="submit">{% icon "down" %}Eins nach unten</button></form></li>{% endif %}
+            {% if goal.done_at or not s.done %}<li><form method="post" action="{% url 'goal_done' goal.pk %}" hx-post="{% url 'goal_done' goal.pk %}">{% csrf_token %}<button type="submit">{% icon "check" %}{% if goal.done_at %}Wieder öffnen{% else %}Von Hand abhaken{% endif %}</button></form></li>{% endif %}
+            {% if goal.item.kind != "research" %}<li><a href="{% url 'goal_edit' goal.pk %}">{% icon "edit" %}Anzahl oder Planet ändern</a></li>{% endif %}
+            <li><form method="post" action="{% url 'goal_delete' goal.pk %}" hx-post="{% url 'goal_delete' goal.pk %}">{% csrf_token %}<button type="submit" class="danger">{% icon "trash" %}Entfernen</button></form></li>
+          </ul>
+        </details>
+        {% endif %}
+      </div>
+      {% if row.steps %}
+      <details class="goal-steps">
+        <summary><span>{% if s.prerequisites %}{{ s.prerequisites|length }} {{ s.prerequisites|length|pluralize:"Voraussetzung,Voraussetzungen" }} und das Ziel{% else %}Kosten{% endif %}{% for css, label, hours in row.split|slice:":3" %}{% if forloop.first %} <span class="muted">· {% else %}, {% endif %}{{ label }} {{ hours|hours_text }}{% if forloop.last %}</span>{% endif %}{% endfor %}</span></summary>
+        <ul class="plan-steps">
+          {% for step, run in row.steps %}
+          <li class="kind-{{ step.item.kind }}">
+            <span class="step-head">{% icon step.item.kind|kind_symbol step.item.get_kind_display %} <a href="{{ step.item.get_absolute_url }}">{{ step.title }}</a>
+            {% if run.starts_now or run.queue_now %}<span class="tag go">jetzt möglich</span>{% elif run.start_at %}<small class="muted">{{ run.start_at|moment }}{% if run.end_at %} bis {{ run.end_at|moment }}{% endif %}</small>{% endif %}</span>
+            <span class="chips">{% if step.fp %}<span class="chip small kind-research">FP <span class="amount">{{ step.fp|de_number }}</span></span>{% endif %}{% for name, amount in step.costs %}<span class="chip small">{{ name }} <span class="amount">{{ amount|de_number }}</span></span>{% endfor %}{% if step.hours %}<span class="chip small">{% icon "clock" %}{{ step.hours|hours_text }}</span>{% endif %}{% if step.unknown %}<small class="muted">Kosten nicht vollständig bekannt</small>{% endif %}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </li>
+    {% endwith %}{% endfor %}
+  </ol>
+  {% else %}
+  <div class="blank">{% icon "target" %}<strong>Noch keine Ziele</strong><p>Nimm dir etwas vor, zum Beispiel „Kolonisationszentrum“ oder „20 × kleine Eisenmine“. Fehlende Voraussetzungen, Kosten und Termine rechnet iudb dazu.</p></div>
+  {% endif %}
+  {% if may_change %}
+  <form method="post" action="{% url 'goal_add' plan.pk %}" hx-post="{% url 'goal_add' plan.pk %}" class="goal-form" id="neues-ziel">
+    {% csrf_token %}
+    {% include "planning/_goal_fields.html" with label="Neues Ziel" %}
+    <button type="submit">{% icon "plus" %}Hinzufügen</button>
+  </form>
+  {% include "planning/_planets.html" %}
+  <p class="muted"><small>Die Anzahl ist die gewünschte Gesamtzahl, nicht der Zubau; bei Gebäuden mit Stufen (z. B. Lager) ist sie die Stufe. Vorausgesetzte Gebäude müssen auf demselben Planeten stehen; ohne Planet rechnet iudb mit dem, auf dem am wenigsten fehlt.</small></p>
+  {% endif %}
+</section>
+
+{% if result.resources %}
+<section class="panel">
+  <header><h3>Rohstoffe für alles Offene</h3></header>
+  {% include "planning/_resources.html" with neutral=plan.from_scratch %}
+</section>
+{% endif %}
+
+{% if result.goals %}<div class="plan-foot">{% if result.unknown %}<p class="muted"><small>Kosten nicht vollständig bekannt: {% for item in result.unknown %}<a href="{{ item.get_absolute_url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</small></p>{% endif %}
+<details class="help"><summary>So rechnet iudb die Termine aus.</summary><p>Eine Forschung nach der anderen, auf jedem Planeten ein Gebäude nach dem anderen, bezahlt wird beim Start. Rohstoffe aller Planeten zählen zusammen{% if forecast.delivered %}; was du gar nicht herstellst ({% for name, amount in forecast.delivered %}{{ amount|de_number }} {{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}), gilt als rechtzeitig geliefert{% endif %}. Nicht eingerechnet sind Kosten, die mit der Anzahl steigen, und Boni des Planeten.</p></details></div>{% endif %}
+</div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'iudb/js/planning.js' %}" defer></script>{% endblock %}

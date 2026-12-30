@@ -1,0 +1,8 @@
+{# Fields of a new goal; planning.js hides what does not matter for the chosen item. #}
+  <label class="wide">{{ label|default:"Was willst du erreichen?" }}
+    <select name="item" required data-search="Forschung, Gebäude oder Schiff suchen …" data-goal-item>
+      {% include "planning/_targets.html" %}
+    </select>
+  </label>
+  <label data-goal-amount><span>Wie viele insgesamt?</span> <input type="number" name="amount" min="1" max="100000" value="{{ amount|default:1 }}" required></label>
+  <label data-goal-planet>Auf welchem Planeten? <input type="text" name="planet" maxlength="100" list="eigene-planeten" placeholder="egal"></label>

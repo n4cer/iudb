@@ -1,0 +1,25 @@
+{% load iudb %}{# The next steps of a plan: what can be ordered now, then what comes next on every other lane. #}
+{% if outlook.current or outlook.coming %}
+<ul class="tasks">
+  {% for run in outlook.current %}
+  <li class="kind-{{ run.step.item.kind }}">
+    <span class="mark">{% icon run.step.item.kind|kind_symbol %}</span>
+    <span class="main"><a href="{{ run.step.item.get_absolute_url }}">{{ run.step.title }}</a>
+      <small>{{ run.lane.label }}{% if run.hours %} · dauert {{ run.hours|hours_text }}{% endif %}{% for name, amount in run.first_costs %}{% if forloop.first %} · {% if run.blocks|length > 1 %}zuerst {% endif %}{% else %}, {% endif %}{{ amount|de_number }} {{ name }}{% endfor %}</small></span>
+    <span class="end"><span class="tag go">{% if run.starts_now %}jetzt starten{% else %}jetzt einreihen{% endif %}</span></span>
+  </li>
+  {% endfor %}
+  {% for run in outlook.coming|slice:":6" %}
+  <li class="kind-{{ run.step.item.kind }} later">
+    <span class="mark">{% icon run.step.item.kind|kind_symbol %}</span>
+    <span class="main"><a href="{{ run.step.item.get_absolute_url }}">{{ run.step.title }}</a>
+      <small>{{ run.lane.label }}{% if run.reason %} · {{ run.reason }}{% endif %}</small></span>
+    <span class="end">{{ run.start_at|moment }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% elif outlook.result.open_goals %}
+<p class="muted">Gerade gibt es nichts zu bestellen: Was noch offen ist, läuft schon oder ist nicht bekannt genug für einen Termin.</p>
+{% else %}
+<p class="muted">{% if outlook.result.goals %}Alles erreicht. Zeit für neue Ziele!{% else %}Noch keine Ziele in diesem Plan.{% endif %}</p>
+{% endif %}

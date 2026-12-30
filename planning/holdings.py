@@ -7,14 +7,23 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from economy.models import PLAYER_WIDE, PlanetStatus, player_amounts
-from fleet.models import ShipStock
+from fleet.models import ShipStock, Yard
+from techtree.costs import government_factors, governments_of
 from techtree.models import MemberPlanet, OwnedTech
 
-POPULATION = "bevoelkerung"
+from .catalog import POPULATION
+
+# A stock is worked out for now from its last page, but not further ahead than this.
+MAX_AGE_HOURS = 72
 
 
 def place_key(planet: str) -> str:
     return planet.strip().casefold()
+
+
+def planet_place(planet: MemberPlanet) -> str:
+    """The place of an own planet; its coordinates may not be known yet."""
+    return planet.coords or f"#{planet.game_id}"
 
 
 @dataclass
@@ -57,17 +66,12 @@ def _planet_counts(planet: MemberPlanet, now: datetime) -> tuple[Counter, Counte
     return done + finished, +running
 
 
-def holdings(user, now: datetime) -> Holdings:
-    return holdings_of([user], now)[user.pk]
-
-
-def holdings_of(users, now: datetime) -> dict[int, Holdings]:
-    """Holdings by user id, loaded with the same few queries for any number of members."""
-    marks, planets, ships = defaultdict(list), defaultdict(list), defaultdict(list)
+def holdings_of(users, now: datetime, planets: dict[int, list[MemberPlanet]]) -> dict[int, Holdings]:
+    """Holdings by user id, loaded with the same few queries for any number of members. ``planets``:
+    their planets by user id, with buildings and constructions."""
+    marks, ships = defaultdict(list), defaultdict(list)
     for mark in OwnedTech.objects.filter(user__in=users):
         marks[mark.user_id].append(mark)
-    for planet in MemberPlanet.objects.filter(user__in=users).prefetch_related("buildings", "constructions"):
-        planets[planet.user_id].append(planet)
     stocks = ShipStock.objects.filter(snapshot__user__in=users, item__isnull=False).select_related("snapshot")
     for ship in stocks:
         ships[ship.snapshot.user_id].append(ship)
@@ -79,7 +83,7 @@ def _holdings(marks: list, planets: list, ships: list, now: datetime) -> Holding
     summed = Counter()
     for planet in planets:
         done, running = _planet_counts(planet, now)
-        key = planet.coords or f"#{planet.game_id}"
+        key = planet_place(planet)
         result.running[key] = running
         if planet.buildings_seen_at:
             result.at[key] = done
@@ -110,22 +114,38 @@ def _holdings(marks: list, planets: list, ships: list, now: datetime) -> Holding
 class Stock:
     amounts: dict[str, float] = field(default_factory=dict)
     per_hour: dict[str, float] = field(default_factory=dict)
+    storage: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> room
+    at: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> amount
     oldest: datetime | None = None
     planets: int = 0
 
 
-def stock(user) -> Stock:
+def _amount_now(values: dict, hours: float) -> float:
+    """What a stock has grown to since its page was sent. Most likely nobody was in the game since
+    then, or there would be a newer page. A full storage takes nothing more."""
+    amount, per_hour = values["amount"], values.get("per_hour") or 0
+    grown = amount + int(per_hour * min(hours, MAX_AGE_HOURS))
+    if per_hour > 0 and values.get("storage") and not values.get("unlimited"):
+        grown = min(grown, max(values["storage"], amount))
+    return max(grown, 0)
+
+
+def _stock(statuses: list[PlanetStatus], now: datetime) -> Stock:
     """Resources and production of all planets together, from the newest snapshot of each."""
-    statuses = list(PlanetStatus.objects.filter(user=user, is_latest=True))
     result = Stock(planets=len(statuses), oldest=min((s.seen_at for s in statuses), default=None))
     for status in statuses:
+        here, room = result.at.setdefault(status.coords, {}), result.storage.setdefault(status.coords, {})
+        hours = max((now - status.seen_at).total_seconds() / 3600, 0)
         for key, values in status.resources.items():
             if key == POPULATION:
                 continue  # only the free population counts, see below
             if values.get("amount") is not None and key not in PLAYER_WIDE:
-                result.amounts[key] = result.amounts.get(key, 0) + values["amount"]
+                here[key] = _amount_now(values, hours)
+                result.amounts[key] = result.amounts.get(key, 0) + here[key]
             if values.get("per_hour") is not None:
                 result.per_hour[key] = result.per_hour.get(key, 0) + values["per_hour"]
+            if values.get("storage") and not values.get("unlimited"):
+                room[key] = values["storage"]
         if status.population_free is not None:
             result.amounts[POPULATION] = result.amounts.get(POPULATION, 0) + status.population_free
     for key in PLAYER_WIDE:
@@ -133,3 +153,60 @@ def stock(user) -> Stock:
         if amounts:
             result.amounts[key] = sum(amounts)
     return result
+
+
+@dataclass
+class MemberState:
+    """Everything the planning knows about a member at one time."""
+
+    user: object
+    now: datetime
+    have: Holdings = field(default_factory=Holdings)
+    stock: Stock = field(default_factory=Stock)
+    rate: float | None = None  # research points per hour
+    factors: dict = field(default_factory=dict)  # item id -> CostFactor
+    planets: list[MemberPlanet] = field(default_factory=list)
+    yard_slots: dict[str, int] = field(default_factory=dict)  # place -> ships built at the same time
+
+    def planet_name(self, place: str) -> str:
+        """The name of an own planet, or the place itself."""
+        return next((planet.name for planet in self.planets if planet.name and planet_place(planet) == place), place)
+
+
+def member_states(users, now: datetime) -> dict[int, MemberState]:
+    """The state of each member by user id, with the same number of queries for one member or many."""
+    users = list(users)
+    planets = defaultdict(list)
+    for planet in MemberPlanet.objects.filter(user__in=users).prefetch_related("buildings", "constructions"):
+        planets[planet.user_id].append(planet)
+    have = holdings_of(users, now, planets)
+    statuses: dict[int, list[PlanetStatus]] = {user.pk: [] for user in users}
+    for status in PlanetStatus.objects.filter(user__in=users, is_latest=True):
+        statuses[status.user_id].append(status)
+    slots = defaultdict(int)
+    for user_id, planet_id, count in Yard.objects.filter(snapshot__user__in=users).values_list(
+        "snapshot__user", "planet_game_id", "slots"
+    ):
+        slots[user_id, planet_id] += count or 0
+    rates = PlanetStatus.research_rates(users, statuses)
+    governments = governments_of(users)
+    factors = {info.key: {} for info in governments.values()}
+    for key in factors:
+        factors[key] = government_factors(key)
+    return {
+        user.pk: MemberState(
+            user,
+            now,
+            have[user.pk],
+            _stock(statuses[user.pk], now),
+            rates.get(user.pk),
+            factors[governments[user.pk].key] if user.pk in governments else {},
+            planets[user.pk],
+            {planet_place(p): slots[user.pk, p.game_id] for p in planets[user.pk] if slots[user.pk, p.game_id]},
+        )
+        for user in users
+    }
+
+
+def member_state(user, now: datetime) -> MemberState:
+    return member_states([user], now)[user.pk]

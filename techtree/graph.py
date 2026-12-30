@@ -92,9 +92,10 @@ def descendants(item: TechItem) -> set[int]:
     return seen
 
 
-def topological(ids: set[int]) -> tuple[list[int], bool]:
-    """Sort so requirements come first. Returns (order, cycle found)."""
-    requires = _edges()
+def topological(ids: set[int], requires: dict | None = None, names: dict | None = None) -> tuple[list[int], bool]:
+    """Sort so requirements come first. Returns (order, cycle found). ``requires`` (``requirement_maps``)
+    and ``names`` (item id -> name) save the queries when they are already loaded."""
+    requires = _edges() if requires is None else requires
     indegree = {node: 0 for node in ids}
     unlocks: dict[int, list[int]] = defaultdict(list)
     for node in ids:
@@ -102,7 +103,8 @@ def topological(ids: set[int]) -> tuple[list[int], bool]:
             if required_id in ids:
                 indegree[node] += 1
                 unlocks[required_id].append(node)
-    names = dict(TechItem.objects.filter(pk__in=ids).values_list("pk", "name"))
+    if names is None:
+        names = dict(TechItem.objects.filter(pk__in=ids).values_list("pk", "name"))
     ready = sorted((n for n, d in indegree.items() if d == 0), key=lambda n: names.get(n, ""))
     order = []
     while ready:

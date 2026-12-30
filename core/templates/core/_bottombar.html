@@ -1,0 +1,12 @@
+{% load iudb %}<nav class="bottombar" aria-label="Schnellzugriff">
+  <a href="{% url 'home' %}"{% if request.path == "/" %} aria-current="page"{% endif %}>{% icon "home" %}<span>Start</span></a>
+  <a href="{% url 'search' %}" data-search-open>{% icon "search" %}<span>Suchen</span></a>
+  {% if user.can_submit %}
+  <a href="{% url 'paste_new' %}" class="paste"{% if nav.key == "paste" %} aria-current="true"{% endif %}>{% icon "plus" %}<span>Einfügen</span></a>
+  <a href="{% url 'plan_list' %}"{% if nav.key == "planning" %} aria-current="true"{% endif %}>{% icon "flag" %}<span>Planung</span></a>
+  {% else %}
+  <a href="{% url 'scan_list' %}"{% if nav.key == "scans" %} aria-current="true"{% endif %}>{% icon "radar" %}<span>Scans</span></a>
+  <a href="{% url 'universe_overview' %}"{% if nav.key == "universe" %} aria-current="true"{% endif %}>{% icon "planet" %}<span>Karte</span></a>
+  {% endif %}
+  <button type="button" class="nav-toggle" aria-controls="mainnav" aria-expanded="false">{% icon "menu" %}<span>Menü</span></button>
+</nav>

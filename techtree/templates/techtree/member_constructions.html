@@ -3,9 +3,8 @@
 {% block content %}
 <div class="page-head">
   <h2>Bauschleifen der Mitglieder</h2>
-  <nav><a href="{% url 'member_list' %}">Mitglieder</a><a href="{% url 'member_buildings' %}">Gebäude der Mitglieder</a>{% if user.can_see_economy %}<a href="{% url 'member_ships' %}">Schiffe der Mitglieder</a>{% endif %}</nav>
 </div>
-<p class="muted"><small>Was die Mitglieder auf ihren Planeten bauen, aus der Spiel-API: Das Userscript schickt die Bauschleifen aller Planeten mit, wenn ein Mitglied im Spiel seine Heimatwelt öffnet. „Frei“ zählt die Bauplätze ohne laufendes oder wartendes Gebäude; Schiffe belegen Plätze in der Werft, keine Bauplätze. „ca.“: Das Spiel nennt nur das Ende der Schiffe im Bau, iudb rechnet die wartenden mit derselben Bauzeit dazu.</small></p>
+<details class="help"><summary>Was die Mitglieder auf ihren Planeten bauen, aus der Spiel-API: Das Userscript schickt die Bauschleifen aller Planeten mit, wenn ein Mitglied im Spiel seine Heimatwelt öffnet.</summary><p>„Frei“ zählt die Bauplätze ohne laufendes oder wartendes Gebäude; Schiffe belegen Plätze in der Werft, keine Bauplätze. „ca.“: Das Spiel nennt nur das Ende der Schiffe im Bau, iudb rechnet die wartenden mit derselben Bauzeit dazu.</p></details>
 {% if rows %}
 <div class="overflow-auto">
 <table class="compact striped">

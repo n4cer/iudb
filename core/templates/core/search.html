@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block title %}Suche · {% endblock %}
+{% block content %}
+<div class="page-head"><h2>Suche</h2></div>
+<search>
+<form method="get" class="search-page">
+  <div class="search-row">
+    <input type="search" name="q" value="{{ query }}" placeholder="Seite, 1:23:4, Spieler, Gebäude …" maxlength="100" aria-label="Suchen" autofocus>
+    <button type="submit">Suchen</button>
+  </div>
+</form>
+</search>
+<div class="hits">{% include "core/_hits.html" %}</div>
+{% endblock %}

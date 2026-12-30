@@ -14,6 +14,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from django.db.models import Max
+
 from .models import CostFactor, Government, MemberGovernment
 
 DURATION_PART = re.compile(r"(\d+(?:[.,]\d+)?)\s*(tage|tag|stunden|stunde|std|minuten|minute|min)\b", re.IGNORECASE)
@@ -48,23 +50,35 @@ def apply_factor(amount: int, factor: float) -> int:
     return int(math.floor(amount * factor + 0.5))
 
 
+def governments_of(users) -> dict[int, MemberGovernmentInfo]:
+    """The current government by user id, the newer of ruler info and building JSON. The name is
+    empty when it comes from the building JSON."""
+    result: dict[int, MemberGovernmentInfo] = {}
+    for mark in MemberGovernment.objects.filter(user__in=users).select_related("government"):
+        result[mark.user_id] = MemberGovernmentInfo(
+            mark.government.key, mark.government.name, mark.observed_at, "Herrscherinfo"
+        )
+    rows = (
+        CostFactor.objects.filter(user__in=users)
+        .exclude(government="")
+        .values("user_id", "government")
+        .annotate(last=Max("observed_at"))
+        .order_by("last")
+    )
+    for row in rows:
+        known = result.get(row["user_id"])
+        if known is None or row["last"] > known.observed_at:
+            result[row["user_id"]] = MemberGovernmentInfo(row["government"], "", row["last"], "Gebäude-JSON")
+    return result
+
+
 def member_government(user) -> MemberGovernmentInfo | None:
     """The member's current government: the newer of ruler info and building JSON."""
     if user is None or not user.is_authenticated:
         return None
-    candidates = []
-    mark = MemberGovernment.objects.filter(user=user).select_related("government").first()
-    if mark is not None:
-        candidates.append(
-            MemberGovernmentInfo(mark.government.key, mark.government.name, mark.observed_at, "Herrscherinfo")
-        )
-    row = CostFactor.objects.filter(user=user).exclude(government="").order_by("-observed_at").first()
-    if row is not None:
-        candidates.append(MemberGovernmentInfo(row.government, "", row.observed_at, "Gebäude-JSON"))
-    if not candidates:
-        return None
-    info = max(candidates, key=lambda c: c.observed_at)
-    info.name = info.name or government_name(info.key)
+    info = governments_of([user]).get(user.pk)
+    if info is not None:
+        info.name = info.name or government_name(info.key)
     return info
 
 

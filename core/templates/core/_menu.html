@@ -1,0 +1,20 @@
+{% load iudb %}<nav id="mainnav" class="mainnav" aria-label="Hauptmenü">
+  <ul class="areas">
+    {% for entry in nav.areas %}
+    <li class="area{% if entry.current %} current{% endif %}">
+      <a href="{{ entry.url }}" class="area-link"{% if entry.current %} aria-current="true"{% endif %}>{% icon entry.area.icon %}<span>{{ entry.area.label }}</span>{% if entry.alarm %}<span class="count alarm" title="Warnung">{{ entry.alarm }}</span>{% endif %}</a>
+      <ul class="area-menu">
+        {% for item in entry.pages %}<li><a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}><span>{{ item.page.label }}{% if item.count %} <span class="count{% if item.alarm %} alarm{% endif %}">{{ item.count }}</span>{% endif %}</span><small>{{ item.page.hint }}</small></a></li>{% endfor %}
+      </ul>
+    </li>
+    {% endfor %}
+    {# only on small screens, where the menu covers the button with the member's name #}
+    <li class="area account-area{% if nav.account.current %} current{% endif %}">
+      <a href="{{ nav.account.url }}" class="area-link">{% icon nav.account.area.icon %}<span>{{ nav.account.area.label }}</span></a>
+      <ul class="area-menu">
+        {% for item in nav.account.pages %}<li><a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}><span>{{ item.page.label }}</span></a></li>{% endfor %}
+        <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Abmelden</button></form></li>
+      </ul>
+    </li>
+  </ul>
+</nav>
