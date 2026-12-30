@@ -42,7 +42,7 @@ Moved out of 0.4.0 on 2026-12-22, open until someone can test or the data exists
 
 ### 0.5.0: Complete the game data
 
-Prepared 2026-12-29 as v0.5.0:
+Released 2026-12-29 as v0.5.0:
 
 - Import JSON from the game API: the responses the game loads are read (done, new ones as they come)
 - Economy and logistics: incoming deliveries (done)
@@ -53,12 +53,28 @@ Prepared 2026-12-29 as v0.5.0:
 - Added: systems to refresh, player activity, enemies and friends, acting for a member, flight times,
   incoming fleets (done)
 
-### 0.6.0: Rating and defense
+### 0.6.0: Planning, menu and map
 
-- Review the geo scan rating: check the weights in the game, write the rules down
-- Joint defense against a visible attack: joining in, combat values
+Everything is on `main` since 2026-12-30; the release waits until GitHub Actions runs again (jobs stay
+queued since the evening of 2026-12-30), because it builds the image:
+
+- Build planner for members and the alliance: plans with dates, team goals made of parts (done)
+- Menu and usability: areas, search, start page (done; not tried on a real phone yet)
+- Short info and filters on the map, enemies and friends, own planets and threats on it (done)
+- Joint defense against a visible attack: joining in (done)
+- Plan an attack together: waves, promised ships, target info (done)
+- Password reset links from an admin (done)
+- Review the geo scan rating: tier "herausragend" (done, threshold provisional)
+
+### 0.7.0: Rating and combat
+
+Moved out of 0.6.0 on 2026-12-30, most of it waits for data from the game:
+
+- Review the geo scan rating: threshold of "herausragend" once chaos planets are scanned; one score
+  or separate ones for settling and resources
+- Joint defense and attack plans: combat values
 - Calculators: ship class effectiveness, once the values of a warship are known
-- Wars and war statistics, first part: war overview from diplomacy and rankings
+- Wars and war statistics, first part: the war page, once there is a war
 
 ### 1.0.0: End of the alpha
 
