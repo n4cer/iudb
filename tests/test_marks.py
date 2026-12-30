@@ -71,6 +71,21 @@ def test_marks_show_on_the_map(member_client, raider):
     assert 'class="sys pol-war"' in body(ansicht="politik")  # the war comes first
 
 
+def test_short_info_of_a_system(member_client, raider):
+    Player.objects.filter(pk=raider.pk).update(mark="enemy", alliance=Alliance.objects.create(tag="AllyB"))
+    Planet.objects.create(galaxy=3, system=42, position=4, planet_type="Nichts")
+    url = reverse("system_detail", args=[3, 42])
+    body = member_client.get(url, {"kurz": 1}, headers={"HX-Request": "true"}).content.decode()
+    assert "<html" not in body and 'id="peek-title">System 3:42<' in body
+    assert "SpielerA" in body and "[AllyB]" in body and ">Feind</span>" in body
+    assert "Für kein Mitglied in Sichtweite" in body and f'href="{url}">Zur Systemseite' in body
+    assert body.count("<li>") == 1  # an empty position is left out
+    assert "<html" in member_client.get(url, {"kurz": 1}).content.decode()  # opened as an address
+    empty = member_client.get(reverse("system_detail", args=[3, 77]), {"kurz": 1}, headers={"HX-Request": "true"})
+    assert "noch keine Planetendaten" in empty.content.decode()
+    assert '<dialog id="system-peek"' in member_client.get(reverse("universe_overview")).content.decode()
+
+
 def test_removing_a_mark_drops_the_note(admin_client, raider):
     mark(admin_client, raider)
     mark(admin_client, raider)  # unchanged: not logged again

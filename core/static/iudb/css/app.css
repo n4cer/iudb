@@ -620,6 +620,27 @@ button.owned-on { background: var(--owned); border-color: var(--owned); color: #
 .sys { position: relative; display: block; height: 2.3rem; border-radius: .3rem; font-size: .7rem; line-height: 1; padding: .2rem .25rem;
   color: #dbe7f7; text-decoration: none; border: 1px solid transparent; background: #1a2333; }
 a.sys:hover { border-color: #cfe0f5; text-decoration: none; }
+a.sys.loading { border-color: var(--pico-primary); animation: sys-loading .8s ease-in-out infinite alternate; }
+@keyframes sys-loading { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { a.sys.loading { animation: none; } }
+/* short info on a system, on top of the map */
+.peek > header, .peek > footer { display: flex; align-items: center; gap: .7rem; margin: 0; padding: .7rem 1rem; background: none; }
+.peek > header { border-bottom: 1px solid var(--line); }
+.peek > header h3 { flex: 1; margin: 0; font-size: 1.15rem; white-space: nowrap; }
+.peek > header .linklike { flex: none; font-size: .85rem; }
+.peek > header nav { display: flex; gap: .3rem; }
+.peek > header nav a { padding: .35rem .6rem; border-radius: .4rem; border: 1px solid var(--line-strong); font-size: .85rem; line-height: 1; }
+.peek > footer { justify-content: flex-end; border-top: 1px solid var(--line); }
+.peek > footer a { margin: 0; padding: .45rem .9rem; font-size: .9rem; }
+dialog.peek[open] { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.peek > header, .peek > footer { flex: none; }
+.peek-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .8rem 1rem; }
+.peek-planets { margin: 0; padding: 0; }
+.peek-planets li { display: flex; align-items: center; gap: .8rem; margin: 0; padding: .45rem 0; list-style: none; border-top: 1px solid var(--line); }
+.peek-planets .pos { flex: none; min-width: 1.9rem; padding: .3rem 0; text-align: center; border-radius: .4rem; background: #1a2333; font-variant-numeric: tabular-nums; text-decoration: none; }
+.peek-planets .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.peek-planets small { display: block; color: var(--pico-muted-color); }
+.peek-planets .end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; }
 .sys .n { opacity: .85; font-variant-numeric: tabular-nums; }
 .sys .mark { position: absolute; right: .2rem; top: .15rem; font-size: .7rem; color: #f3d27a; }
 .sys .dots { position: absolute; left: .2rem; bottom: .2rem; display: flex; gap: 2px; }

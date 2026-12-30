@@ -385,7 +385,9 @@ def system_detail(request, galaxy, system):
         "prev": system - 1 if system > 1 else None,
         "next": system + 1 if not known or system < known else None,
     }
-    return render(request, "universe/system_detail.html", context)
+    # The dialog of the map asks for the short info; the address without the header stays a whole page.
+    short = "kurz" in request.GET and request.headers.get("HX-Request")
+    return render(request, "universe/_system_peek.html" if short else "universe/system_detail.html", context)
 
 
 def _relations(own_tag) -> dict[str, Q]:

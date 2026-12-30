@@ -10,6 +10,10 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 
 ### Added
 
+- **Short info on the map:** a tap on a system on the map of all galaxies shows its planets, owners, marks,
+  ratings, the age of the data and who has it in sight, without leaving the map. "‹" and "›" or the arrow keys
+  go to the neighbouring systems; from there one more click leads to the page of the system.
+
 - **Forgotten passwords:** an admin creates a link to reset a member's password on the member's
   edit page and sends it to the member. The link is shown once, works once and for 24 hours; a new
   link replaces an older one. Setting the new password ends the member's other sessions and lifts a

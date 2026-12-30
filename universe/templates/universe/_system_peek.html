@@ -1,0 +1,36 @@
+{% comment %}The short info on a system for the dialog of the map; same context as system_detail.html.{% endcomment %}{% load iudb universe %}
+<header>
+  <h3 id="peek-title">System {{ galaxy }}:{{ system }}</h3>
+  <nav aria-label="Nachbarsysteme">
+    {% if prev %}<a href="{% url 'system_detail' galaxy prev %}" data-peek="prev" aria-label="System {{ galaxy }}:{{ prev }}">‹ {{ prev }}</a>{% endif %}
+    {% if next %}<a href="{% url 'system_detail' galaxy next %}" data-peek="next" aria-label="System {{ galaxy }}:{{ next }}">{{ next }} ›</a>{% endif %}
+  </nav>
+  <button type="button" class="linklike" data-peek-close>Schließen</button>
+</header>
+<div class="peek-body">
+  <p>
+    {% if solar.kind == 'stargate' %}<span class="badge gate-badge">✦ Sternentor</span> · {% elif solar.center %}{{ solar.center }} · {% endif %}
+    {% if solar.feature %}{% with nebula=solar.nebula %}<span class="{% if nebula %}badge nebula-{{ nebula.1 }}{% endif %}">{{ solar.feature }}</span>{% endwith %} · {% endif %}
+    {% if solar.scanned_at %}Stand <span class="age-{{ age }}">{{ solar.scanned_at|date:"d.m.Y H:i" }}</span>{% else %}<span class="muted">noch keine Systemansicht</span>{% endif %}
+    <br><small class="muted">{% if watchers %}In Sichtweite von {% for member in watchers %}{{ member.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Für kein Mitglied in Sichtweite, soweit bekannt{% endif %}</small>
+  </p>
+  {% if rows %}
+  <ul class="peek-planets">
+    {% for row in rows %}{% if row.planet and row.planet.planet_type != "Nichts" or row.owner %}
+    <li>
+      <a class="pos" href="{{ row.planet.get_absolute_url }}" aria-label="Planet {{ galaxy }}:{{ system }}:{{ row.position }}">{{ row.position }}</a>
+      <span class="what">
+        {% if row.owner %}<a href="{{ row.owner.get_absolute_url }}"><strong>{{ row.owner.name }}</strong></a>{% if row.owner.alliance %} {% include "universe/_alliance.html" with a=row.owner.alliance dip=row.dip %}{% endif %}{% include "universe/_mark.html" with p=row.owner %}
+        {% elif row.free %}<span class="muted">unbesetzt</span>{% else %}<span class="muted">Besitzer unbekannt</span>{% endif %}
+        <small>{% include "universe/_planet_type.html" with type=row.planet.planet_type nebula=solar.nebula %}{% if row.occupation.planet_name %} · {{ row.occupation.planet_name }}{% endif %}{% if row.occupation.points is not None %} · {{ row.occupation.points|de_number }} Punkte{% endif %}</small>
+      </span>
+      <span class="end">
+        {% if row.reservation %}<span class="badge reserved-badge" title="{{ row.reservation.note }}">★ {{ row.reservation.user }}</span>{% endif %}
+        {% if row.scan %}<span class="badge rating-{{ row.rating.0 }}">{{ row.rating.1 }}</span>{% endif %}
+      </span>
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+  {% elif not solar.scanned_at %}<p class="muted">Zu diesem System gibt es noch keine Planetendaten.</p>{% endif %}
+</div>
+<footer><a role="button" href="{% url 'system_detail' galaxy system %}">Zur Systemseite</a></footer>

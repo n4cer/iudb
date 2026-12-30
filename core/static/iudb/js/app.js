@@ -318,6 +318,48 @@
     });
   }
 
+  // The map of all galaxies: a tap on a system shows the short info in a dialog. Opening in a new
+  // tab, a failed request and an expired login lead to the page of the system, like the plain link.
+  function initSystemPeek() {
+    const dialog = document.getElementById("system-peek");
+    if (!dialog || !dialog.showModal) return;
+    let latest = 0;
+    const show = async (link) => {
+      const mine = ++latest;
+      const direction = link.dataset.peek;
+      link.classList.add("loading");
+      try {
+        const answer = await fetch(`${link.href}?kurz=1`, { headers: { "HX-Request": "true" }, credentials: "same-origin" });
+        const body = await answer.text();
+        if (mine !== latest) return;
+        if (answer.status !== 200 || answer.redirected || !body.includes("peek-title")) throw new Error("no short info");
+        dialog.innerHTML = body;
+        if (!dialog.open) dialog.showModal();
+        const focus = (direction && dialog.querySelector(`[data-peek="${direction}"]`)) || dialog.querySelector("[data-peek-close]");
+        focus.focus({ preventScroll: true });
+      } catch {
+        if (mine === latest) window.location.href = link.href;
+      } finally {
+        link.classList.remove("loading");
+      }
+    };
+    document.addEventListener("click", (e) => {
+      const link = e.target.closest("a.sys, #system-peek a[data-peek]");
+      if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      show(link);
+    });
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog || e.target.closest("[data-peek-close]")) dialog.close();
+    });
+    dialog.addEventListener("close", () => { latest += 1; }); // an answer on its way does not open it again
+    dialog.addEventListener("keydown", (e) => {
+      const direction = { ArrowLeft: "prev", ArrowRight: "next" }[e.key];
+      const link = direction && dialog.querySelector(`[data-peek="${direction}"]`);
+      if (link) { e.preventDefault(); show(link); }
+    });
+  }
+
   function init() {
     initNav();
     initTabs();
@@ -333,6 +375,7 @@
     initGroupToggles();
     initShipValueRows();
     initTickCounts();
+    initSystemPeek();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
