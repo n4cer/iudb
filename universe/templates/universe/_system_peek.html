@@ -14,6 +14,7 @@
     {% if solar.scanned_at %}Stand <span class="age-{{ age }}">{{ solar.scanned_at|date:"d.m.Y H:i" }}</span>{% else %}<span class="muted">noch keine Systemansicht</span>{% endif %}
     <br><small class="muted">{% if watchers %}In Sichtweite von {% for member in watchers %}{{ member.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Für kein Mitglied in Sichtweite, soweit bekannt{% endif %}</small>
   </p>
+  {% include "universe/_signs.html" %}
   {% if rows %}
   <ul class="peek-planets">
     {% for row in rows %}{% if row.planet and row.planet.planet_type != "Nichts" or row.owner %}

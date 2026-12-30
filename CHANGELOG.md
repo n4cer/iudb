@@ -13,6 +13,9 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Short info on the map:** a tap on a system on the map of all galaxies shows its planets, owners, marks,
   ratings, the age of the data and who has it in sight, without leaving the map. "‹" and "›" or the arrow keys
   go to the neighbouring systems; from there one more click leads to the page of the system.
+- **Your things on the map:** the map marks your own planets, foreign fleets on their way to members, expected
+  attacks, and the targets of attack plans. They are also listed above the map and in the short info. Everybody
+  sees only what they may see on the pages it comes from. On phones the figures above the map are smaller.
 - **Find systems on the map:** filter the map by player, alliance or free planets with a good rating. The
   matches stand out, the rest steps back, and the first ones are named above the map. Links jump to a
   galaxy, with the number of matches in it. Player and alliance pages link to the map ("Auf der Karte").

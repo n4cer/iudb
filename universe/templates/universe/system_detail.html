@@ -17,6 +17,7 @@
   <br><small class="muted">{% if watchers %}In Sichtweite von {% for member in watchers %}{{ member.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Für kein Mitglied in Sichtweite, soweit bekannt{% endif %}</small>
 </p>
 
+{% include "universe/_signs.html" %}
 {% if not rows %}
 {% if not solar.scanned_at %}<p class="muted">Zu diesem System gibt es noch keine Daten. Füge die Systemansicht aus dem Spiel ein, um es zu erfassen.</p>{% endif %}
 {% else %}

@@ -52,6 +52,7 @@ border; keep that style for new status badges.
 | `.page-head` | page title with actions on the right; links in its `<nav>` become pills | most list pages |
 | `nav.subnav` | pills for modes of one page; mark the current one with `aria-current="page"` | pasted texts, highscore |
 | `.stats` with `article` or `a.tile` | key figures; a tile may link, with `.icon`, `.num`, `.sub` | start page, universe |
+| `.stats.compact` | the same, two small figures in a row on phones, when something more important follows | universe |
 | `.panel` with `.rows` | card with a header and a list of rows (`.main`, `.end`) | start page |
 | `{% icon "name" %}` | line icon from `icons.svg` in the colour and size of the text; with a label (`{% icon "flask" "Forschung" %}`) it says something, without one it is decoration. `kind_symbol` names the icon of a tech item kind | everywhere |
 | `.tasks` | list of things to do: `.mark` (icon), `.main` (text with a `small` line below), `.end` (time or button); `.alarm`, `.soon` and `.kind-*` colour the mark | start page, plans |

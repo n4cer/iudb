@@ -1733,8 +1733,8 @@ Only stored pastes count; texts deleted by an admin drop out of the ranking.
 
 A tap on a system opens a dialog with its planets, owners, age and who sees it (`?kurz=1` on the page
 of the system). The map also has links to each galaxy and filters by player, alliance and free planets
-with a good rating (`universe/mapsearch.py`, same rules as the scan list). Idea for the same map: own
-planets, incoming fleets and targets of attack plans.
+with a good rating (`universe/mapsearch.py`, same rules as the scan list), and
+marks own planets, incoming fleets, expected attacks and targets of attack plans (`universe/signs.py`).
 
 ### Political map
 

@@ -45,6 +45,7 @@ from .models import (
 )
 from .refresh import refresh_list
 from .reservations import ReservationError, may_change, release, reserve
+from .signs import signs_for
 from .visibility import by_system, sights, visible, watchers
 
 
@@ -105,6 +106,10 @@ def universe_overview(request):
     mode = request.GET.get("ansicht", "alter")
     if mode not in dict(OVERVIEW_MODES):
         mode = "alter"
+    signs = signs_for(request.user, timezone.now())
+    signs_at = defaultdict(list)
+    for sign in signs:
+        signs_at[sign.system].append(sign)
     form = MapFilterForm(request.GET)
     hits = form.systems()
     site = SiteSettings.load()
@@ -177,6 +182,8 @@ def universe_overview(request):
                 {
                     "number": number,
                     "hit": hit,
+                    "signs": signs_at.get(key, ()),
+                    "sign_icons": {sign.kind: sign.icon for sign in signs_at.get(key, ())}.items(),
                     "obj": obj,
                     "state": state,
                     "politics": politics,
@@ -199,6 +206,7 @@ def universe_overview(request):
         "mode": mode,
         "modes": OVERVIEW_MODES,
         "form": form,
+        "signs": signs,
         "searching": hits is not None,
         "hit_count": len(hits or ()),
         "first_hits": sorted(hits or ())[:MAX_HIT_LINKS],
@@ -394,6 +402,7 @@ def system_detail(request, galaxy, system):
         "rows": rows,
         "events": events,
         "age": age_bucket(solar.scanned_at, site) if solar else "",
+        "signs": [s for s in signs_for(request.user, timezone.now()) if s.system == (galaxy, system)],
         "watchers": watchers(sights(), galaxy, system),
         "reserve_form": ReservationForm(can_choose_user=request.user.can_manage_members),
         "prev": system - 1 if system > 1 else None,

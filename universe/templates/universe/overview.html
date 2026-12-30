@@ -1,15 +1,20 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load iudb %}
 {% block title %}Universum · {% endblock %}
 {% block content %}
 <div class="page-head">
   <h2>Universum</h2>
 </div>
-<div class="stats">
+<div class="stats compact">
   <article><span class="num">{{ stats.colonies }}</span>bekannte Kolonien</article>
   <article><span class="num">{{ stats.players }}</span>Spieler</article>
   <article><span class="num">{{ stats.alliances }}</span>Allianzen</article>
   <article><span class="num">{{ stats.reservations }}</span>Reservierungen</article>
 </div>
+{% if signs %}
+<ul class="chips map-signs" aria-label="Für dich auf der Karte">
+  {% for sign in signs %}<li><a class="chip sign-{{ sign.kind }}" data-system href="{% url 'system_detail' sign.coords.0 sign.coords.1 %}" title="{{ sign.text }}">{% icon sign.icon sign.text %} {{ sign.place }}{% if sign.when %} <small>{{ sign.when|date:"d.m. H:i" }}</small>{% endif %}</a></li>{% endfor %}
+</ul>
+{% endif %}
 <details class="filter-panel"{% if searching %} open{% endif %}>
   <summary>Filter{% if searching %} (aktiv){% endif %}</summary>
 <form id="map-filter" method="get" class="filters" hx-get="{% url 'universe_overview' %}" hx-target="#map" hx-select="#map" hx-swap="outerHTML"
@@ -45,12 +50,13 @@
   </h3>
   <div class="sysgrid{% if searching %} searching{% endif %}">
     {% for cell in galaxy.cells %}
-      {% if cell.obj or cell.colonies or cell.geo %}
+      {% if cell.obj or cell.colonies or cell.geo or cell.signs %}
       <a href="{% url 'system_detail' galaxy.number cell.number %}" class="sys {% if cell.hit %}hit {% endif %}{% if mode == 'politik' %}{% if cell.politics %}pol-{{ cell.politics }}{% elif cell.obj.discovered or cell.obj.scanned_at %}known{% else %}unknown{% endif %}{% else %}{{ cell.state }}{% endif %}{% if cell.obj.kind == 'stargate' %} gate{% endif %}"
-         title="{{ galaxy.number }}:{{ cell.number }}{% if cell.obj.kind == 'stargate' %} · Sternentor{% endif %}{% if cell.obj.feature %} · {{ cell.obj.feature }}{% endif %}{% if cell.colonies %} · {{ cell.colonies }} besiedelt{% endif %}{% for mark, label, names in cell.marks %} · {{ label }}: {{ names|join:', ' }}{% endfor %}{% if cell.obj.scanned_at %} · Stand {{ cell.obj.scanned_at|date:'d.m.y H:i' }}{% endif %}{% if cell.reserved %} · reserviert{% endif %}{% if mode == 'scans' and cell.progress %} · {{ cell.progress.0 }}/{{ cell.progress.1 }} freie Planeten gescannt{% elif cell.geo %} · Geoscans vorhanden{% endif %}{% if cell.seen_by %} · in Sichtweite von {{ cell.seen_by|join:", " }}{% endif %}">
+         title="{{ galaxy.number }}:{{ cell.number }}{% if cell.obj.kind == 'stargate' %} · Sternentor{% endif %}{% if cell.obj.feature %} · {{ cell.obj.feature }}{% endif %}{% if cell.colonies %} · {{ cell.colonies }} besiedelt{% endif %}{% for mark, label, names in cell.marks %} · {{ label }}: {{ names|join:', ' }}{% endfor %}{% if cell.obj.scanned_at %} · Stand {{ cell.obj.scanned_at|date:'d.m.y H:i' }}{% endif %}{% if cell.reserved %} · reserviert{% endif %}{% for sign in cell.signs %} · {{ sign.text }}{% endfor %}{% if mode == 'scans' and cell.progress %} · {{ cell.progress.0 }}/{{ cell.progress.1 }} freie Planeten gescannt{% elif cell.geo %} · Geoscans vorhanden{% endif %}{% if cell.seen_by %} · in Sichtweite von {{ cell.seen_by|join:", " }}{% endif %}">
         <span class="n">{{ cell.number }}</span>
         {% if cell.obj.kind == 'stargate' %}<span class="mark">✦</span>{% elif cell.obj.feature %}<span class="mark">☁</span>{% elif cell.geo %}<span class="mark geo">◉</span>{% endif %}
         {% if cell.flags or cell.marks or cell.reserved %}<span class="dots">{% for flag in cell.flags %}<i class="dot dip-{{ flag }}"></i>{% endfor %}{% for mark, label, names in cell.marks %}<i class="dot is-{{ mark }}"></i>{% endfor %}{% if cell.reserved %}<i class="dot reserved"></i>{% endif %}</span>{% endif %}
+        {% if cell.signs %}<span class="signs">{% for kind, name in cell.sign_icons %}<span class="sign-{{ kind }}">{% icon name %}</span>{% endfor %}</span>{% endif %}
       </a>
       {% else %}
       <span class="sys {% if cell.seen_by %}{{ cell.state }}{% else %}unknown{% endif %}" title="{{ galaxy.number }}:{{ cell.number }} · unbekannt{% if cell.seen_by %} · in Sichtweite von {{ cell.seen_by|join:', ' }}{% endif %}"><span class="n">{{ cell.number }}</span></span>
@@ -108,6 +114,11 @@
   <span><i class="dot is-enemy"></i>Feind</span>
   <span><i class="dot is-friend"></i>Freund</span>
   <span><i class="dot reserved"></i>reserviert</span>
+  <span class="sep"></span>
+  <span class="sign-home">{% icon "home" %} dein Planet</span>
+  {% if user.can_see_economy %}<span class="sign-threat">{% icon "warning" %} Anflug oder Angriff</span>
+  <span class="sign-drill">{% icon "shield" %} Übung zur Abwehr</span>{% endif %}
+  {% if user.can_submit %}<span class="sign-target">{% icon "crosshair" %} Ziel eines Angriffsplans</span>{% endif %}
 </div>
 </div>
 <dialog id="system-peek" class="palette peek" aria-labelledby="peek-title"></dialog>

@@ -1,0 +1,5 @@
+{% comment %}What concerns the member in one system. Expects: signs.{% endcomment %}{% load iudb %}{% if signs %}
+<ul class="sign-list">
+  {% for sign in signs %}<li class="sign-{{ sign.kind }}">{% icon sign.icon %} <a href="{{ sign.url }}">{{ sign.text }}</a> <small class="muted">{{ sign.place }}{% if sign.when %} · Ankunft {{ sign.when|date:"d.m. H:i" }}{% endif %}</small></li>{% endfor %}
+</ul>
+{% endif %}
