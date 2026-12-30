@@ -9,7 +9,7 @@ from datetime import datetime
 from economy.models import PLAYER_WIDE, PlanetStatus, player_amounts
 from fleet.models import ShipStock, Yard
 from techtree.costs import government_factors, governments_of
-from techtree.models import MemberPlanet, OwnedTech
+from techtree.models import MemberPlanet, MemberResearch, OwnedTech
 
 from .catalog import POPULATION
 
@@ -36,6 +36,7 @@ class Holdings:
     at: dict[str, Counter] = field(default_factory=dict)  # only places whose buildings are known
     running: dict[str, Counter] = field(default_factory=dict)
     ships_at: dict[str, Counter] = field(default_factory=dict)
+    researching: int | None = None  # the running research
 
     def running_total(self) -> Counter:
         return sum(self.running.values(), Counter())
@@ -166,11 +167,26 @@ class MemberState:
     rate: float | None = None  # research points per hour
     factors: dict = field(default_factory=dict)  # item id -> CostFactor
     planets: list[MemberPlanet] = field(default_factory=list)
+    research: MemberResearch | None = None  # only while it runs
     yard_slots: dict[str, int] = field(default_factory=dict)  # place -> ships built at the same time
 
     def planet_name(self, place: str) -> str:
         """The name of an own planet, or the place itself."""
         return next((planet.name for planet in self.planets if planet.name and planet_place(planet) == place), place)
+
+
+def _add_research(state: MemberState, research: MemberResearch | None) -> None:
+    """The running research. After its time it counts as done, until a newer page says otherwise."""
+    if research is None or research.item_id is None:
+        return
+    state.rate = state.rate or research.fp_per_hour
+    if research.item_id in state.have.owned:
+        return
+    end = research.ends_at(state.rate)
+    if end is not None and end <= state.now:
+        state.have.owned.add(research.item_id)
+    else:
+        state.research, state.have.researching = research, research.item_id
 
 
 def member_states(users, now: datetime) -> dict[int, MemberState]:
@@ -193,7 +209,7 @@ def member_states(users, now: datetime) -> dict[int, MemberState]:
     factors = {info.key: {} for info in governments.values()}
     for key in factors:
         factors[key] = government_factors(key)
-    return {
+    states = {
         user.pk: MemberState(
             user,
             now,
@@ -202,10 +218,15 @@ def member_states(users, now: datetime) -> dict[int, MemberState]:
             rates.get(user.pk),
             factors[governments[user.pk].key] if user.pk in governments else {},
             planets[user.pk],
-            {planet_place(p): slots[user.pk, p.game_id] for p in planets[user.pk] if slots[user.pk, p.game_id]},
+            yard_slots={
+                planet_place(p): slots[user.pk, p.game_id] for p in planets[user.pk] if slots[user.pk, p.game_id]
+            },
         )
         for user in users
     }
+    for research in MemberResearch.objects.filter(user__in=users).select_related("item"):
+        _add_research(states[research.user_id], research)
+    return states
 
 
 def member_state(user, now: datetime) -> MemberState:

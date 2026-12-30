@@ -94,6 +94,9 @@
   // Paths in CONFIG.repeatPaths: an unchanged body goes again after CONFIG.minInterval, so iudb can
   // note that the system was seen again.
   var lastSent = {};
+  // CONFIG.watched: path -> keys to one value in the body, e.g. the running research. When it differs
+  // from the last body sent, the new body goes at once, too.
+  var lastWatched = {};
   var queue = [];
   var busy = false;
   var badge = null;
@@ -103,6 +106,16 @@
     lastText = {};
     lastSent = {};
     state.wrongPlayer = false;
+  }
+
+  function watchedValue(path, text) {
+    var keys = CONFIG.watched[path];
+    if (!keys) return "";
+    try {
+      var value = JSON.parse(text);
+      for (var i = 0; i < keys.length; i++) value = value && value[keys[i]];
+      return String(value || "");
+    } catch (error) { return ""; }
   }
 
   function notePlayer(text) {
@@ -133,11 +146,13 @@
     if (state.paused || state.blocked || !state.token) return;
     var now = Date.now();
     var recent = lastSent[data.url] && now - lastSent[data.url] < CONFIG.minInterval * 1000;
+    var watched = watchedValue(path, data.text);
     if (lastText[data.url] === data.text) {
       if (recent || CONFIG.repeatPaths.indexOf(path) < 0) return;
-    } else if (recent && CONFIG.instantPaths.indexOf(path) < 0) return;
+    } else if (recent && CONFIG.instantPaths.indexOf(path) < 0 && watched === lastWatched[data.url]) return;
     lastText[data.url] = data.text;
     lastSent[data.url] = now;
+    lastWatched[data.url] = watched;
     var item = { url: data.url, text: data.text };
     if (namesPlayer || CONFIG.sharedPaths.indexOf(path) >= 0) enqueue(item);
     else setTimeout(function () { enqueue(item); }, CONFIG.playerWait * 1000);  // until the player is known

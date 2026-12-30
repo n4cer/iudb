@@ -2,7 +2,7 @@
 
 The goals are taken in their order. A prerequisite is added in front of the first goal that needs
 it and counts as there for the later ones; a building only on the same planet (``Requirements``).
-Buildings under construction are paid for, so they cost nothing any more. Not included, because the
+Buildings under construction and the running research cost nothing any more. Not included, because the
 game's rules are not known well enough: costs that rise with the number of a building and planet
 features. When the steps can be done is worked out in ``planning.forecast``.
 """
@@ -219,6 +219,7 @@ def _count_goal(state: GoalState, have: Holdings, planned: dict[str, Counter]) -
     owned = int(pk in have.owned)
     if item.kind == TechItem.Kind.RESEARCH:
         state.have, state.covered = owned, int(any(c[pk] for c in planned.values()))
+        state.running = int(pk == have.researching)
     elif item.kind == TechItem.Kind.SHIP:
         spots = [place] if place else list(have.ships_at)
         state.have = sum(have.ships_at.get(spot, {}).get(pk, 0) for spot in spots)
@@ -300,6 +301,8 @@ def evaluate_goals(member: MemberState | None, goals: list[PlanGoal], catalog: C
     then_there = Requirements(catalog, finished, have.owned, by_planet)
     for place, counts in have.running.items():
         then_there.add(place, set(counts))
+    if have.researching:
+        then_there.add("", {have.researching})
 
     planned: dict[str, Counter] = defaultdict(Counter)
     needed: list[tuple[GoalState, set[int]]] = []

@@ -7,6 +7,7 @@ from .models import (
     Government,
     MemberGovernment,
     MemberPlanet,
+    MemberResearch,
     PlanetBuilding,
     Requirement,
     Resource,
@@ -80,6 +81,12 @@ class PlanetBuildingInline(admin.TabularInline):
     extra = 0
     fields = ("name", "count", "active", "in_progress", "level")
     readonly_fields = fields
+
+
+@admin.register(MemberResearch)
+class MemberResearchAdmin(admin.ModelAdmin):
+    list_display = ["user", "name", "started_at", "completes_at", "observed_at"]
+    raw_id_fields = ["item", "paste"]
 
 
 @admin.register(MemberPlanet)

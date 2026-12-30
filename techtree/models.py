@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
@@ -305,6 +307,44 @@ class Construction(models.Model):
 
     def __str__(self):
         return f"{self.planet}: {self.name}"
+
+
+class MemberResearch(models.Model):
+    """What a member is researching, from the newest page that shows it. Without a name nothing runs."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="research", verbose_name="Mitglied"
+    )
+    item = models.ForeignKey("TechItem", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    name = models.CharField("Forschung", max_length=150, blank=True)
+    started_at = models.DateTimeField("Beginn", null=True, blank=True)
+    points = models.FloatField("Gesammelte Forschungspunkte", null=True, blank=True)
+    points_needed = models.FloatField("Nötige Forschungspunkte", null=True, blank=True)
+    fp_per_hour = models.FloatField("Forschungspunkte pro Stunde", null=True, blank=True)
+    completes_at = models.DateTimeField("Fertig laut Spiel", null=True, blank=True)
+    observed_at = models.DateTimeField("Stand")
+    paste = models.ForeignKey("ingest.Paste", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        verbose_name = "Laufende Forschung"
+        verbose_name_plural = "Laufende Forschungen"
+
+    def __str__(self):
+        return f"{self.user}: {self.name or 'keine Forschung'}"
+
+    def ends_at(self, rate: float | None = None) -> datetime | None:
+        """When it is done: as the game says, else worked out with ``rate`` research points per hour.
+        Without the points collected so far it is the latest possible time. None if not known."""
+        if self.completes_at:
+            return self.completes_at
+        needed = self.points_needed or (self.item.fp if self.item else None)
+        rate = self.fp_per_hour or rate
+        if not needed or not rate or rate <= 0:
+            return None
+        try:
+            return self.observed_at + timedelta(hours=max(needed - (self.points or 0), 0) / rate)
+        except OverflowError:
+            return None
 
 
 class PlanetBuilding(models.Model):

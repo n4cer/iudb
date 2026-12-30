@@ -10,6 +10,7 @@ from .models import (
     Government,
     MemberGovernment,
     MemberPlanet,
+    MemberResearch,
     OwnedTech,
     PlanetBuilding,
     Requirement,
@@ -70,6 +71,7 @@ def _delete_orphan_placeholders(ids: set[int]) -> None:
             or Requirement.objects.filter(requires=candidate).exists()
             or Requirement.objects.filter(alternatives=candidate).exists()
             or OwnedTech.objects.filter(item=candidate).exists()
+            or MemberResearch.objects.filter(item=candidate).exists()
             or candidate.costs.exists()
         ):
             continue
@@ -162,6 +164,7 @@ def _merge_placeholder(source: TechItem, target: TechItem) -> None:
     for mark in OwnedTech.objects.filter(item=source):
         OwnedTech.objects.get_or_create(user=mark.user, item=target)
         mark.delete()
+    MemberResearch.objects.filter(item=source).update(item=target)
     for row in CostFactor.objects.filter(item=source):
         if not CostFactor.objects.filter(user=row.user, item=target).exists():
             row.item = target
@@ -237,6 +240,53 @@ def save_tech_item(record, paste):
     return Outcome("unchanged", "", item.get_absolute_url())
 
 
+def _sync_research(user, item, values: dict, paste) -> str:
+    """Store what the member is researching (``item`` None: nothing), unless a newer page is known.
+    Returns the status for the outcome."""
+    row = MemberResearch.objects.filter(user=user).first()
+    if row is not None and row.observed_at > paste.submitted_at:
+        return "unchanged"
+    fields = ("name", "started_at", "points", "points_needed", "fp_per_hour", "completes_at")
+    values = {**dict.fromkeys(fields), **values, "name": item.name if item else ""}
+    created, row = row is None, row or MemberResearch(user=user)
+    changed = created or row.item_id != (item.pk if item else None) or any(getattr(row, f) != values[f] for f in fields)
+    row.item, row.observed_at, row.paste = item, paste.submitted_at, paste
+    for key in fields:
+        setattr(row, key, values[key])
+    row.save()
+    return "created" if created else "updated" if changed else "unchanged"
+
+
+def _sync_named_research(user, item, paste) -> None:
+    """A page that only names the running research: times known for the same one are kept."""
+    row = MemberResearch.objects.filter(user=user, item=item).first()
+    values = {}
+    if row is not None and (row.completes_at is None or row.completes_at > paste.submitted_at):
+        kept = ("started_at", "points", "points_needed", "fp_per_hour", "completes_at")
+        values = {key: getattr(row, key) for key in kept}
+    _sync_research(user, item, values, paste)
+
+
+@handles("research_status")
+def save_research_status(record, paste):
+    """The running research of the member (game API, start page)."""
+    user, data = paste.submitted_by, record.data
+    if user is None:
+        return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
+    if not data["name"]:
+        return Outcome(_sync_research(user, None, {}, paste), "Gerade läuft keine Forschung.")
+    game_id = data.get("game_id", "")
+    item = TechItem.get_or_placeholder(data["name"], TechItem.Kind.RESEARCH, game_id)
+    if not game_id:
+        # The start page names only the running research. The one before it is done if its time was up;
+        # the research list of the game says so itself.
+        last = MemberResearch.objects.filter(user=user, item__isnull=False).exclude(item=item).first()
+        if last and last.completes_at and last.observed_at < last.completes_at <= paste.submitted_at:
+            _sync_owned(user, last.item, True, paste)
+    values = {key: value for key, value in data.items() if key not in ("name", "game_id")}
+    return Outcome(_sync_research(user, item, values, paste), item.name, item.get_absolute_url())
+
+
 @handles("research_overview")
 def save_research_overview(record, paste):
     created = categorized = done = 0
@@ -259,6 +309,8 @@ def save_research_overview(record, paste):
             is_done = entry["status"] == "done"
             done += is_done
             _sync_owned(paste.submitted_by, item, is_done, paste)
+            if entry["status"] == "running" and paste.submitted_by:
+                _sync_named_research(paste.submitted_by, item, paste)
     message = f"{done} als erforscht markiert"
     if created:
         message += f", {created} neu im Techtree (ohne Details)"

@@ -76,13 +76,16 @@ PLAYER_PATHS = (
 # The same for every player: taken no matter who is logged in.
 SHARED_PATHS = ("/ranking/overview", "/galaxies", "/galaxy/systems", "/galaxy/system")
 # Bump when the script changes, so the userscript managers offer the update.
-SCRIPT_VERSION = "1.7.0"
+SCRIPT_VERSION = "1.8.0"
 # The script sends each URL at most once per this many seconds: the game reloads some views in
 # the background (/research about every 30 seconds) with a slightly different body each time.
 SCRIPT_MIN_INTERVAL = 600
 # Paths the game does not reload in the background: a changed body is sent at once, so a
 # finished survey arrives when the member reopens the fleet reports or the system.
 SCRIPT_INSTANT_PATHS = ("/messages/fleet-reports", "/galaxy/system")
+# Paths the game does reload, with a part that is worth sending at once when it changes: here the
+# running research, so a research started right after opening the page is not missed.
+SCRIPT_WATCHED = {"/research": ["activeResearch", "research_id"]}
 # Paths whose unchanged body is sent again after SCRIPT_MIN_INTERVAL: iudb decides whether the
 # visit counts as a new observation (``handlers.refreshes``).
 SCRIPT_REPEAT_PATHS = ("/galaxy/system",)
@@ -225,6 +228,7 @@ def userscript(request):
                 "paths": list(CAPTURE_PATHS),
                 "minInterval": SCRIPT_MIN_INTERVAL,
                 "instantPaths": list(SCRIPT_INSTANT_PATHS),
+                "watched": SCRIPT_WATCHED,
                 "repeatPaths": list(SCRIPT_REPEAT_PATHS),
                 "playerPaths": list(PLAYER_PATHS),
                 "sharedPaths": list(SHARED_PATHS),

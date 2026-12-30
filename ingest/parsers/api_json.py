@@ -9,8 +9,8 @@ never handles session cookies.
 The API is **unofficial and undocumented** (as of 2026-12-10); whether its use is allowed is
 not confirmed. Fields may change at any time, so the parsers are tolerant: unknown fields are
 ignored, missing fields are allowed. Only the static catalogue values are kept; values that
-depend on the player or planet are used at most for the submitter's own "owned" marks and
-personal cost factors (government).
+depend on the player or planet are used at most for the submitter's own "owned" marks, running
+research and personal cost factors (government).
 Data about other players (``firstResearcher``) is dropped.
 
 Tech items reference each other by game id (``kolonie_felsige_planeten``), not by name. Ids
@@ -256,11 +256,49 @@ def _research_record(entry: dict, research_names: dict[str, str]) -> ParsedRecor
     return ParsedRecord(kind="tech_item", label=f"Forschung {name}", data=data, warnings=warnings)
 
 
+def _moment(value) -> datetime | None:
+    """An API time ("2026-12-09T18:02:48.422Z") to the second."""
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+    return moment.replace(microsecond=0) if moment.tzinfo else None
+
+
+def _running_research(data: dict, names: dict[str, str]) -> ParsedRecord | None:
+    """The submitter's running research; an empty name if nothing runs, None if the response does not say."""
+    if "activeResearch" not in data:
+        return None
+    active, progress = data["activeResearch"], data.get("researchProgress")
+    if not active:
+        return ParsedRecord(kind="research_status", label="Keine laufende Forschung", data={"name": ""})
+    game_id = active.get("research_id") if isinstance(active, dict) else None
+    if not isinstance(game_id, str) or not game_id:
+        return None
+    if not isinstance(progress, dict) or progress.get("researchId") != game_id:
+        progress = {}
+    points = _number(progress.get("currentPoints"))
+    name = names.get(game_id) or _provisional_name(game_id)
+    return ParsedRecord(
+        kind="research_status",
+        label=f"Laufende Forschung {name}",
+        data={
+            "name": name,
+            "game_id": game_id,
+            "started_at": _moment(active.get("started_at")),
+            "points": _number(active.get("progress_points")) if points is None else points,
+            "points_needed": _number(progress.get("requiredPoints")),
+            "fp_per_hour": _number(progress.get("fpPerHour")),
+            "completes_at": _moment(progress.get("estimatedCompletionAt")),
+        },
+    )
+
+
 @register
 class ApiResearchParser(Parser):
     key = "api_research"
     label = "Forschung (JSON aus der Spiel-API, inoffiziell)"
-    version = 1
+    version = 2  # 2: the running research
 
     def recognize(self, text: str) -> float:
         data = load(text)
@@ -288,6 +326,9 @@ class ApiResearchParser(Parser):
                 f"{len(unknown)} Forschungs-IDs werden verwendet, stehen aber nicht im Katalog: "
                 + ", ".join(sorted(unknown)[:10])
             )
+        running = _running_research(data, names)
+        if running is not None:
+            result.records.append(running)
         if not entries:
             result.warnings.append("Keine Forschung im JSON gefunden.")
         return result

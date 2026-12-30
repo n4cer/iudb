@@ -68,6 +68,7 @@ def test_api_parsers_ignore_other_texts(text):
 
 def test_research_json_parse():
     result = ApiResearchParser().parse(fixture_text(RESEARCH))
+    assert result.records.pop().kind == "research_status"
     assert len(result.records) == 259
     assert "Inoffizieller API-Import" in result.warnings[0]
     by_name = {r.data["name"]: r.data for r in result.records}

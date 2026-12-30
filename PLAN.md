@@ -1034,8 +1034,8 @@ So nothing is imported from the spreadsheet.
 Still missing in the forecast: effect of densities, nebula, genetics and government on the production of
 new buildings (what stands already is counted as reported); steel works as a conversion of iron;
 falling yield of further labs (thresholds are in the API); costs rising with the count of a building;
-population growth and satisfaction; the running research (`/research` has `activeResearch` and
-`researchProgress`, not parsed yet). `min_level` of requirements is ignored today because owned marks
+population growth and satisfaction. The running research is included since 2026-12-30
+(`techtree.MemberResearch`). `min_level` of requirements is ignored today because owned marks
 carry no level; `PlanetBuilding.level` could supply it.
 
 The "Zielplaner" of the Frighty91 fork was not taken over because its formulas are costly to keep

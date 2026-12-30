@@ -234,15 +234,15 @@ def test_build_status_planets_reveal_a_second_planet(member):
     member.home_planet = "3:42:3"
     member.save()
     result = submit(_phone_page_without_overview(), member)
-    assert result.paste.result[-1]["status"] == "skipped"
-    assert "mehrere Planeten" in result.paste.result[-1]["message"]
+    assert result.paste.result[0]["status"] == "skipped"
+    assert "mehrere Planeten" in result.paste.result[0]["message"]
 
 
 def test_build_status_planets_alone_are_not_the_only_planet(member):
     """ "AUSBAUSTATUS" lists only planets with work in progress; the active one may be missing."""
     one_planet = _phone_page_without_overview().replace("3-43-1 · Kolonie\n", "")
     result = submit(one_planet, member)
-    assert result.paste.result[-1]["status"] == "skipped"
+    assert result.paste.result[0]["status"] == "skipped"
     assert PlanetStatus.objects.count() == 0
 
 

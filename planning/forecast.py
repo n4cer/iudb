@@ -136,6 +136,7 @@ class Block:
     waits_for: str = ""  # key of the resource that comes last, if that is after ``ready``
     after: Block | None = None  # what had to be finished before ``ready``; None: running orders or nothing
     needs: bool = False  # ``after`` is a requirement, not only the block before it on the lane
+    behind_research: bool = False  # ``ready`` is the end of the running research
     queue_now: bool = False  # could be ordered now: requirements and resources are there, a build slot is free
 
 
@@ -197,7 +198,7 @@ class Run:
         if block.waits_for:
             return f"wenn genug {self.names.get(block.waits_for, block.waits_for)} da ist"
         if block.after is None:
-            return "nach dem laufenden Auftrag"
+            return "nach der laufenden Forschung" if block.behind_research else "nach dem laufenden Auftrag"
         before, research = block.after.step, TechItem.Kind.RESEARCH
         # a ship and the research for it often have the same name
         kind = "der Forschung " if before.item.kind == research and self.step.item.kind != research else ""
@@ -385,6 +386,7 @@ class _Scheduler:
         self.lanes: dict[tuple[str, str], Lane] = {}
         self.done: Arrivals = defaultdict(list)
         self.deliveries: Counter = Counter()
+        self.research_end: float | None = None  # of the running research
         self._running()
 
     def _finished(self, place: str, item_id: int, time: float, count: int, block: Block | None) -> None:
@@ -411,6 +413,15 @@ class _Scheduler:
                 yard, end = self.lane(YARD, place), _hours(self.now, max(ends))
                 yard.busy.append(("Schiffe im Bau", 0, end))
                 yard.take(None, 0, end)
+        research = self.member.research
+        if research is not None:
+            ends_at = research.ends_at(self.member.rate)
+            self.research_end = end = _hours(self.now, ends_at) if ends_at else inf
+            self._finished("", research.item_id, end, 1, None)
+            if end < FAR:
+                lane = self.lane(RESEARCH, "")
+                lane.busy.append((research.item.name, 0, end))
+                lane.take(None, 0, end)
 
     def lane(self, kind: str, place: str) -> Lane:
         place = "" if kind == RESEARCH else place
@@ -479,6 +490,7 @@ class _Scheduler:
             if paid <= time:
                 break
             time, block.waits_for = paid, key
+        block.behind_research = block.after is None and block.ready == self.research_end
         block.start, block.end = time, time + self._duration(step, part, time)
         self._pay(spend, time)
         lane.take(block, block.start, block.end)

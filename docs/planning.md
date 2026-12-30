@@ -26,7 +26,10 @@ ticks itself off.
 
 `planning/forecast.py` builds a schedule from now on. What it knows of the game:
 
-- Research runs one after the other, with the member's research points per hour.
+- Research runs one after the other, with the member's research points per hour, after the one that is
+  running (`techtree.MemberResearch`, from the research response, the start page or the research overview).
+  It ends when the game says; the overview names no time, so iudb then counts all its points from that
+  page on. Once the time is up it counts as done until a newer page says otherwise.
 - A planet builds one building after the other, after what is in its queue already. The number of
   build slots only says how many orders may wait.
 - Ships are built next to that, as many at a time as the yards of the planet have slots.

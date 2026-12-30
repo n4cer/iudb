@@ -354,6 +354,7 @@ def test_userscript_is_served_without_login():
     assert f'"minInterval": {SCRIPT_MIN_INTERVAL}' in script
     assert '"instantPaths": ["/messages/fleet-reports", "/galaxy/system"]' in script
     assert '"repeatPaths": ["/galaxy/system"]' in script
+    assert '"watched": {"/research": ["activeResearch", "research_id"]}' in script
     # only paths the script captures, and never one the game reloads in the background
     assert set(SCRIPT_INSTANT_PATHS) <= set(CAPTURE_PATHS)
     assert "/research" not in SCRIPT_INSTANT_PATHS

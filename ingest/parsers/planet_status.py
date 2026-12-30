@@ -61,7 +61,7 @@ from __future__ import annotations
 import re
 
 from .base import ParsedRecord, Parser, ParseResult, register
-from .util import clean_lines, parse_coords, parse_float, parse_int, parse_percent
+from .util import clean_lines, parse_coords, parse_datetime, parse_float, parse_int, parse_percent
 
 RATE_RE = re.compile(r"^(?P<head>.*?)\((?P<rate>[^()]*)/h\)$")
 RATE_ONLY_RE = re.compile(r"^\((?P<rate>[^()]*)/h\)$")
@@ -79,6 +79,9 @@ POPULATION_RE = re.compile(
     r"^(?:Frei:\s*)?([\d.]+)\s*/\s*(?:Gesamt:\s*)?([\d.]+)\s*/\s*(?:Maximal:\s*)?([\d.]+)$", re.IGNORECASE
 )
 NUMBER_CHARS = frozenset("0123456789.,")
+# "13.931,5 / 35.000 FP" and "1.178,91 FP/h"
+POINTS_RE = re.compile(r"^([\d.,]+) / ([\d.,]+) FP$")
+POINTS_RATE_RE = re.compile(r"^([\d.,]+) FP/h$")
 
 
 def _find_percent(text: str) -> tuple[int, str] | None:
@@ -265,16 +268,34 @@ def status_record(text: str) -> ParsedRecord | None:
     return ParsedRecord(kind="planet_status", label=f"Planetenstatus {coords}", data=data, warnings=warnings)
 
 
+def research_record(text: str) -> ParsedRecord | None:
+    """The running research on the start page ("FORSCHUNGSSTATUS"), None if the page shows none."""
+    lines = clean_lines(text)
+    start = _index(lines, "FORSCHUNGSSTATUS")
+    if start is None or lines[start + 1 : start + 2] != ["Aktuelle Forschung"] or len(lines) < start + 3:
+        return None
+    data = {"name": lines[start + 2][:150]}
+    for line in lines[start + 3 : start + 12]:
+        if line in BUILD_STATUS_END:
+            break
+        if match := POINTS_RE.match(line):
+            data["points"], data["points_needed"] = _number(match[1]), _number(match[2])
+        elif match := POINTS_RATE_RE.match(line):
+            data["fp_per_hour"] = _number(match[1])
+        elif line.startswith("Voraussichtliche Fertigstellung"):
+            data["completes_at"] = parse_datetime(line)
+    return ParsedRecord(kind="research_status", label=f"Laufende Forschung {data['name']}", data=data)
+
+
 @register
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 5  # 5: "+5,643/h" with three decimals read as 5.643
+    version = 6  # 6: the running research of the start page
 
     def recognize(self, text: str) -> float:
         # Only for pages without a parser of their own; every other parser scores higher.
         return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0
 
     def parse(self, text: str) -> ParseResult:
-        record = status_record(text)
-        return ParseResult(records=[record] if record else [])
+        return ParseResult(records=[record for record in (status_record(text), research_record(text)) if record])

@@ -52,6 +52,11 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   production, research points, the running build queues and what finished buildings will bring. A
   timeline shows research and every planet, and iudb suggests what would make the plan faster, e.g. three
   more mines first, with the hours saved. How it is worked out: [docs/planning.md](docs/planning.md).
+- **Running research in the plans:** iudb now reads which research is running, and until when, from the
+  research page (userscript or JSON) and from a copied start page. A plan shows it as "wird gerade erforscht" and
+  schedules everything else after it; once its time is up it counts as done. The userscript (1.8.0) reports a
+  newly started research at once instead of up to ten minutes later; members should update it. Needs a
+  migration. `manage.py reparse --outdated` reads the running research from pages stored before.
 - **Team goals:** the new page "Teamziele". A team goal like "Erste Kolonien" has a date and several parts,
   each for every member, for a number of them ("2 members with a shipyard") or for all together ("200
   transporters"). Members take on a part, which puts it on their active plan, or add a goal of their own plan
