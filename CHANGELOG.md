@@ -8,6 +8,19 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+### Updating from 0.5.0
+
+- Migrations run on start as usual. Make a backup first (`manage.py backup`); to go back to 0.5.0,
+  restore it.
+- Then run `manage.py reparse --outdated` once. It corrects the costs of buildings with levels and
+  reads the running research, build queues and buildings per planet from stored pages. With
+  many stored texts it takes several minutes; iudb keeps running.
+- If you raised the threshold for "sehr gut" to 500 or more, raise the new one for "herausragend", too.
+- Members with the userscript should update it (version 1.9.0) from the paste page.
+- The menu is new, but no address has changed: bookmarks keep working.
+
 ### Added
 
 - **Short info on the map:** a tap on a system on the map of all galaxies shows its planets, owners, marks,
@@ -19,13 +32,13 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Find systems on the map:** filter the map by player, alliance or free planets with a good rating. The
   matches stand out, the rest steps back, and the first ones are named above the map. Links jump to a
   galaxy, with the number of matches in it. Player and alliance pages link to the map ("Auf der Karte").
-
+- **Enemies and friends on the map:** the systems of players marked as Feind or Freund have a dot of
+  their own on the map of all galaxies, and in the colouring "Diplomatie" they are striped.
 - **Forgotten passwords:** an admin creates a link to reset a member's password on the member's
   edit page and sends it to the member. The link is shown once, works once and for 24 hours; a new
   link replaces an older one. Setting the new password ends the member's other sessions and lifts a
   login lockout. Both steps are logged. HP and HC cannot create such links, and neither can an
-  admin acting for a member; links for superusers need a superuser. Needs a migration.
-
+  admin acting for a member; links for superusers need a superuser.
 - **Joint defense:** the new page "Abwehr" in the area "Flotte": a member enters an expected attack,
   or a drill to try it out, with planet, arrival, attacker and note. The others promise ships from
   their planets, and iudb shows who has to leave by when and who is already on the way. The start
@@ -46,7 +59,7 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   hand, sorted by dragging, and added from any tech item with "in meinen Plan". Of several plans one is
   active: the start page and the team goals look at it. A plan can be copied to compare two ways, or shared
   as a template, without planets and progress. A plan marked "Neustart" starts from nothing. Only the
-  member, HC, HP and admins see a plan. Needs migrations; the plan changed last becomes the active one.
+  member, HC, HP and admins see a plan.
 - **When a plan is done:** a plan is a schedule now. It says what can be started right now, when each goal is
   reached and what takes the longest: building, research or waiting for a resource. It counts with stock,
   production, research points, the running build queues and what finished buildings will bring. A
@@ -54,31 +67,29 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   more mines first, with the hours saved. How it is worked out: [docs/planning.md](docs/planning.md).
 - **Running research in the plans:** iudb now reads which research is running, and until when, from the
   research page (userscript or JSON) and from a copied start page. A plan shows it as "wird gerade erforscht" and
-  schedules everything else after it; once its time is up it counts as done. The userscript (1.8.0) reports a
-  newly started research at once instead of up to ten minutes later; members should update it. Needs a
-  migration. `manage.py reparse --outdated` reads the running research from pages stored before.
+  schedules everything else after it; once its time is up it counts as done. The userscript reports a
+  newly started research at once instead of up to ten minutes later.
 - **More from copied pages:** without the userscript, plans knew neither build queues nor the buildings of a
   planet. Now a copy of the game's start page fills the build queues of all planets, and a copy of the buildings
   page the buildings and the queue of the active planet. The running research comes from the sidebar of almost
   every page. Buildings that are hidden in the game are missing in the copy; iudb says how many and keeps what it
-  knew about them. Needs a migration.
+  knew about them.
 - **Team goals:** the new page "Teamziele". A team goal like "Erste Kolonien" has a date and several parts,
   each for every member, for a number of them ("2 members with a shipyard") or for all together ("200
   transporters"). Members take on a part, which puts it on their active plan, or add a goal of their own plan
   to the team goal. The date comes from the plans of all who take part, and everyone sees who is how far. The
   start page lists the member's own open parts. Admins, HP and HC create team goals, also from what several
-  members already plan ("Mitgliederpläne"), and see what is missing over all members ("Bedarf"). Team goals
-  created before this version become goals with one part.
+  members already plan ("Mitgliederpläne"), and see what is missing over all members ("Bedarf").
 - **Order what is missing:** a build plan and the team goals open a new order with the missing
   resources filled in.
 - **Search:** `Strg+K`, `/` or the magnifier in the top bar finds pages, coordinates, players, alliances,
   planets, tech items, plans and team goals from everywhere.
 - **Userscript in the member list:** the new column "Script" shows who uses the userscript and in
   which version; outdated versions are highlighted, the tooltip names the last delivery. The script
-  reports its version from 1.7.0 on, older ones appear as "≤ 1.6.1". Members should update it.
+  reports its version from 1.7.0 on, older ones appear as "≤ 1.6.1".
 - **Rating "herausragend"** above "sehr gut", for the much better planets expected in the chaos
   galaxies: from 500 points, adjustable in the settings. The filter "sehr gut" is now "sehr gut+"
-  and includes it. If you raised the threshold for "sehr gut" to 500 or more, raise the new one too.
+  and includes it.
 
 ### Changed
 
@@ -93,6 +104,8 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Quieter pages:** line icons instead of emoji, and long explanations fold behind their first sentence
   ("mehr").
 
+- **Flight times** between systems match all flights measured so far to the second.
+
 ### Fixed
 
 - **Path planner:** the steps were numbered wrongly, because the costs of a step were counted as well.
@@ -103,12 +116,11 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   overwrites costs, durations, requirements and other values from a newer text; it only fills gaps.
 - **Costs of buildings with levels** (storages, bunkers, Kolonisationszentrum) are those of level 1.
   The game's building list names the costs of the next level on the planet it was loaded for, so the
-  stored costs changed with every list. The table "Ausbaustufen" still has all levels. After the
-  update run `manage.py reparse --outdated` once.
+  stored costs changed with every list. The table "Ausbaustufen" still has all levels.
 - **Pages of another member's account:** when another member's game account was open in the browser, their
   planets could be stored a second time and counted in the wrong plans. A page that shows only planets of
   another active member is now skipped with a note. The userscript (1.9.0) sends pages that do not name the
-  player, such as the research, only when another page confirms who is logged in; members should update it.
+  player, such as the research, only when another page confirms who is logged in.
 - **`reparse` with SQLite** no longer fails with "database is locked" when a member saves something
   while more than 200 texts are processed.
 
@@ -164,8 +176,7 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Enemies and friends:** admins, HP and HC can mark a single player as Feind or Freund with a note,
   apart from the diplomacy of the alliance. The mark shows in the player list, on system, player and
   alliance pages and in the MCP tools `find_player` and `solar_system`. The player list counts the
-  players per mark and diplomacy status and filters by them with one click. On the map of all galaxies
-  their systems have a dot of their own, and in the colouring "Diplomatie" they are striped.
+  players per mark and diplomacy status and filters by them with one click.
 - **Acting for a member:** admins can use iudb as another member for an hour ("als … handeln" in
   the member list), e.g. to paste pages or to create and confirm orders for someone who is away.
   The audit log names both, and the member sees a note on the start page. The member's password,
@@ -462,7 +473,8 @@ every pasted text raw and can parse it again after an update (`manage.py reparse
   lines, layout for phones.
 - **Documentation:** hosting guide for first-time operators, installation, operations, parsers.
 
-[Unreleased]: https://github.com/n4cer/iudb/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/n4cer/iudb/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/n4cer/iudb/releases/tag/v0.6.0
 [0.5.0]: https://github.com/n4cer/iudb/releases/tag/v0.5.0
 [0.4.0]: https://github.com/n4cer/iudb/releases/tag/v0.4.0
 [0.3.0]: https://github.com/n4cer/iudb/releases/tag/v0.3.0

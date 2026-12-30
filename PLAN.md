@@ -55,10 +55,10 @@ Released 2026-12-29 as v0.5.0:
 
 ### 0.6.0: Planning, menu and map
 
-Everything is on `main` since 2026-12-30; the release waits until GitHub Actions runs again (jobs stay
-queued since the evening of 2026-12-30), because it builds the image:
+Released 2026-12-31 as v0.6.0:
 
-- Build planner for members and the alliance: plans with dates, team goals made of parts (done)
+- Build planner for members and the alliance: plans with dates that count with the running research,
+  team goals made of parts (done)
 - Menu and usability: areas, search, start page (done; not tried on a real phone yet)
 - Short info and filters on the map, enemies and friends, own planets and threats on it (done)
 - Joint defense against a visible attack: joining in (done)
