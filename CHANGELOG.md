@@ -139,7 +139,8 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Enemies and friends:** admins, HP and HC can mark a single player as Feind or Freund with a note,
   apart from the diplomacy of the alliance. The mark shows in the player list, on system, player and
   alliance pages and in the MCP tools `find_player` and `solar_system`. The player list counts the
-  players per mark and diplomacy status and filters by them with one click.
+  players per mark and diplomacy status and filters by them with one click. On the map of all galaxies
+  their systems have a dot of their own, and in the colouring "Diplomatie" they are striped.
 - **Acting for a member:** admins can use iudb as another member for an hour ("als … handeln" in
   the member list), e.g. to paste pages or to create and confirm orders for someone who is away.
   The audit log names both, and the member sees a note on the start page. The member's password,

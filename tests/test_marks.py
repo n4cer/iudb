@@ -51,6 +51,26 @@ def test_mark_shows_everywhere(admin_client, admin_user, raider):
     assert positions[1]["mark"] == "Feind"
 
 
+def test_marks_show_on_the_map(member_client, raider):
+    def body(**params):
+        return member_client.get(reverse("universe_overview"), params).content.decode()
+
+    assert 'class="sys pol-neutral"' in body(ansicht="politik") and "Feind: " not in body()
+    Player.objects.filter(pk=raider.pk).update(mark="enemy")
+    friend = Player.objects.create(name="SpielerB", mark="friend")
+    for position, system in ((3, 42), (1, 43)):
+        planet = Planet.objects.create(galaxy=3, system=system, position=position)
+        Occupation.objects.create(planet=planet, owner=friend, seen_at=timezone.now())
+    page = body()  # dots and names in every colouring
+    assert "3:42 · 2 besiedelt · Feind: SpielerA · Freund: SpielerB" in page
+    assert '<i class="dot is-enemy"></i><i class="dot is-friend"></i></span>' in page
+    page = body(ansicht="politik")
+    assert 'class="sys pol-enemy"' in page and 'class="sys pol-friend"' in page
+    ally = Alliance.objects.create(tag="AllyB", status="war")
+    Player.objects.filter(pk=raider.pk).update(alliance=ally)
+    assert 'class="sys pol-war"' in body(ansicht="politik")  # the war comes first
+
+
 def test_removing_a_mark_drops_the_note(admin_client, raider):
     mark(admin_client, raider)
     mark(admin_client, raider)  # unchanged: not logged again

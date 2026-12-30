@@ -634,6 +634,10 @@ a.sys:hover { border-color: #cfe0f5; text-decoration: none; }
 .sys.pol-ally, .sys-sample.pol-ally { background: color-mix(in srgb, var(--dip-ally) 50%, #0d121b); }
 .sys.pol-nap, .sys-sample.pol-nap { background: color-mix(in srgb, var(--dip-nap) 45%, #0d121b); }
 .sys.pol-war, .sys-sample.pol-war { background: color-mix(in srgb, var(--dip-war) 60%, #0d121b); }
+.sys.pol-enemy, .sys-sample.pol-enemy { --stripe: var(--dip-war); }
+.sys.pol-friend, .sys-sample.pol-friend { --stripe: var(--dip-ally); }
+.pol-enemy, .pol-friend { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--stripe) 60%, #0d121b) 0 4px,
+  color-mix(in srgb, var(--stripe) 28%, #0d121b) 4px 8px); }
 .sys.pol-neutral, .sys-sample.pol-neutral { background: #4a5163; }
 .map-mode { align-items: center; margin-bottom: 1rem; }
 .sys.see-me, .sys-sample.see-me { background: color-mix(in srgb, var(--dip-own) 55%, #0d121b); }
@@ -645,6 +649,9 @@ a.sys:hover { border-color: #cfe0f5; text-decoration: none; }
 .sys-legend .dot { margin-right: .3rem; }
 .dot.dip-own { background: var(--dip-own); } .dot.dip-ally { background: var(--dip-ally); }
 .dot.dip-nap { background: var(--dip-nap); } .dot.dip-war { background: var(--dip-war); }
+/* marked players: a light core, so that they differ from the diplomacy and show on every colour */
+.dot.is-enemy, .dot.is-friend { background: #fff; border: 2px solid var(--dip-war); }
+.dot.is-friend { border-color: var(--dip-ally); }
 .dot.reserved { background: var(--reserved); border-radius: 1px; transform: rotate(45deg); }
 .ally-tag { font-weight: 600; text-decoration: none; }
 .ally-tag.dip-own { color: var(--dip-own); } .ally-tag.dip-ally { color: var(--dip-ally); }

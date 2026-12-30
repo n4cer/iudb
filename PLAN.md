@@ -753,7 +753,7 @@ paste without "Krieg"); whether several alliances fight together.
 Done 2026-12-29: marks "Feind" and "Freund" for single players (`Player.mark`, with note, who and
 when; admins, HP and HC, logged as `player.marked`), shown in the player list, on system, player
 and alliance pages and over MCP. The player list has links with counts per mark and diplomacy
-status, and filters by planets within the visibility range. Not done: marks on the political map.
+status, and filters by planets within the visibility range. Marks on the map of all galaxies (dots in every colouring, stripes in "Diplomatie"): done 2026-12-30.
 
 Ideas from the fork of Frighty91 (page "Krieg", reviewed 2026-12-26; maintainer, 2026-12-26),
 to rebuild for the first part:

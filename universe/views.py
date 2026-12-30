@@ -57,8 +57,9 @@ def age_bucket(dt, site) -> str:
     return "medium"
 
 
-# Political map: a system takes the colour of its most important relation.
-POLITICAL_ORDER = ["war", "own", "ally", "nap", "neutral"]
+# Political map: a system takes the colour of its most important relation. "enemy" and "friend" are
+# marks of single players, the others come from the diplomacy.
+POLITICAL_ORDER = ["war", "enemy", "own", "ally", "friend", "nap", "neutral"]
 OVERVIEW_MODES = [("alter", "Alter"), ("scans", "Scanfortschritt"), ("politik", "Diplomatie"), ("sicht", "Sichtweite")]
 
 
@@ -115,6 +116,13 @@ def universe_overview(request):
             flags[(g, s)].add("own")
         elif status:
             flags[(g, s)].add(status)
+    marked = defaultdict(lambda: defaultdict(set))  # (galaxy, system) -> mark -> names
+    for g, s, mark, name in (
+        Occupation.objects.exclude(owner__isnull=True)
+        .exclude(owner__mark="")
+        .values_list("planet__galaxy", "planet__system", "owner__mark", "owner__name")
+    ):
+        marked[(g, s)][mark].add(name)
     reserved = set(Reservation.objects.active().values_list("planet__galaxy", "planet__system"))
     geoscanned = set(Planet.objects.filter(latest_geoscan__isnull=False).values_list("galaxy", "system"))
     progress = scan_progress() if mode == "scans" else {}
@@ -138,7 +146,8 @@ def universe_overview(request):
         for number in range(1, top + 1):
             key = (galaxy, number)
             obj = systems.get(key)
-            politics = political_state(flags.get(key, ()), colonies.get(key, 0))
+            marks = marked.get(key, {})
+            politics = political_state(flags.get(key, set()) | marks.keys(), colonies.get(key, 0))
             if politics:
                 counts[politics] += 1
             if obj is not None and obj.scanned_at:
@@ -165,6 +174,11 @@ def universe_overview(request):
                     "politics": politics,
                     "colonies": colonies.get(key, 0),
                     "flags": sorted(flags.get(key, ())),
+                    "marks": [
+                        (mark, label, sorted(marks[mark], key=str.lower))
+                        for mark, label in Player.Mark.choices
+                        if mark in marks
+                    ],
                     "reserved": key in reserved,
                     "geo": key in geoscanned,
                     "progress": progress.get(key),
