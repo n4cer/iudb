@@ -10,20 +10,43 @@
   <article><span class="num">{{ stats.alliances }}</span>Allianzen</article>
   <article><span class="num">{{ stats.reservations }}</span>Reservierungen</article>
 </div>
+<details class="filter-panel"{% if searching %} open{% endif %}>
+  <summary>Filter{% if searching %} (aktiv){% endif %}</summary>
+<form id="map-filter" method="get" class="filters" hx-get="{% url 'universe_overview' %}" hx-target="#map" hx-select="#map" hx-swap="outerHTML"
+      hx-trigger="change, submit, keyup changed delay:400ms from:#id_q" hx-sync="this:replace" hx-push-url="true">
+  <input type="hidden" name="ansicht" value="{{ mode }}">
+  {% for field in form %}<label>{{ field.label }} {{ field }}</label>{% endfor %}
+  <a href="?ansicht={{ mode }}" class="secondary">zurücksetzen</a>
+</form>
+</details>
+<div id="map">
 <nav class="subnav map-mode" aria-label="Färbung der Karte">
   <span class="muted"><small>Färbung:</small></span>
-  {% for key, label in modes %}<a href="?ansicht={{ key }}" {% if mode == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  {% for key, label in modes %}<a href="?ansicht={{ key }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" {% if mode == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
+
+{% if galaxies|length > 1 %}
+<nav class="subnav" aria-label="Zu einer Galaxie springen">
+  <span class="muted"><small>Galaxie:</small></span>
+  {% for galaxy in galaxies %}<a href="#galaxie-{{ galaxy.number }}">{{ galaxy.number }}{% if searching and galaxy.counts.hits %} <small>({{ galaxy.counts.hits }})</small>{% endif %}</a>{% endfor %}
+</nav>
+{% endif %}
+{% if searching %}
+<div class="map-hits" role="status">
+  <p>{% if hit_count %}<strong>{{ hit_count }} System{{ hit_count|pluralize:"e" }}</strong> gefunden{% else %}Kein System passt. Gesucht wird nur, was iudb schon kennt.{% endif %}</p>
+  {% if hit_count %}<ul class="chips">{% for g, s in first_hits %}<li><a class="chip" data-system href="{% url 'system_detail' g s %}">{{ g }}:{{ s }}</a></li>{% endfor %}{% if more_hits %}<li class="muted"><small>und {{ more_hits }} weitere auf der Karte</small></li>{% endif %}</ul>{% endif %}
+</div>
+{% endif %}
 
 {% for galaxy in galaxies %}
 <section class="galaxy" id="galaxie-{{ galaxy.number }}">
   <h3>Galaxie {{ galaxy.number }}
     <small class="muted">{% if galaxy.info.kind and galaxy.info.kind != "normal" %}{{ galaxy.info.kind|capfirst }}-Galaxie · {% endif %}{% if galaxy.info.unlocked is False %}gesperrt · {% endif %}{{ galaxy.size }} Systeme ·{% if galaxy.info.stargate_count is not None %} {{ galaxy.info.stargate_count }} Sternentore ·{% endif %} {% if mode == "politik" %}{{ galaxy.counts.own|default:0 }} eigene · {{ galaxy.counts.ally|default:0 }} Bündnis · {{ galaxy.counts.nap|default:0 }} NAP · {{ galaxy.counts.war|default:0 }} Krieg ·{% if galaxy.counts.enemy %} {{ galaxy.counts.enemy }} Feind ·{% endif %}{% if galaxy.counts.friend %} {{ galaxy.counts.friend }} Freund ·{% endif %} {{ galaxy.counts.neutral|default:0 }} neutral{% elif mode == "scans" %}{{ galaxy.counts.age_fresh|default:0 }} vollständig · {{ galaxy.counts.age_medium|default:0 }} teilweise · {{ galaxy.counts.age_old|default:0 }} ohne Geoscan{% elif mode == "sicht" %}{{ galaxy.counts.see_me|default:0 }} für dich sichtbar · {{ galaxy.counts.see_any|default:0 }} für die Allianz{% else %}{{ galaxy.counts.scanned|default:0 }} mit Systemansicht · {{ galaxy.counts.discovered|default:0 }} nur entdeckt{% endif %}</small>
   </h3>
-  <div class="sysgrid">
+  <div class="sysgrid{% if searching %} searching{% endif %}">
     {% for cell in galaxy.cells %}
       {% if cell.obj or cell.colonies or cell.geo %}
-      <a href="{% url 'system_detail' galaxy.number cell.number %}" class="sys {% if mode == 'politik' %}{% if cell.politics %}pol-{{ cell.politics }}{% elif cell.obj.discovered or cell.obj.scanned_at %}known{% else %}unknown{% endif %}{% else %}{{ cell.state }}{% endif %}{% if cell.obj.kind == 'stargate' %} gate{% endif %}"
+      <a href="{% url 'system_detail' galaxy.number cell.number %}" class="sys {% if cell.hit %}hit {% endif %}{% if mode == 'politik' %}{% if cell.politics %}pol-{{ cell.politics }}{% elif cell.obj.discovered or cell.obj.scanned_at %}known{% else %}unknown{% endif %}{% else %}{{ cell.state }}{% endif %}{% if cell.obj.kind == 'stargate' %} gate{% endif %}"
          title="{{ galaxy.number }}:{{ cell.number }}{% if cell.obj.kind == 'stargate' %} · Sternentor{% endif %}{% if cell.obj.feature %} · {{ cell.obj.feature }}{% endif %}{% if cell.colonies %} · {{ cell.colonies }} besiedelt{% endif %}{% for mark, label, names in cell.marks %} · {{ label }}: {{ names|join:', ' }}{% endfor %}{% if cell.obj.scanned_at %} · Stand {{ cell.obj.scanned_at|date:'d.m.y H:i' }}{% endif %}{% if cell.reserved %} · reserviert{% endif %}{% if mode == 'scans' and cell.progress %} · {{ cell.progress.0 }}/{{ cell.progress.1 }} freie Planeten gescannt{% elif cell.geo %} · Geoscans vorhanden{% endif %}{% if cell.seen_by %} · in Sichtweite von {{ cell.seen_by|join:", " }}{% endif %}">
         <span class="n">{{ cell.number }}</span>
         {% if cell.obj.kind == 'stargate' %}<span class="mark">✦</span>{% elif cell.obj.feature %}<span class="mark">☁</span>{% elif cell.geo %}<span class="mark geo">◉</span>{% endif %}
@@ -85,6 +108,7 @@
   <span><i class="dot is-enemy"></i>Feind</span>
   <span><i class="dot is-friend"></i>Freund</span>
   <span><i class="dot reserved"></i>reserviert</span>
+</div>
 </div>
 <dialog id="system-peek" class="palette peek" aria-labelledby="peek-title"></dialog>
 {% endblock %}

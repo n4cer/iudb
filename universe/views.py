@@ -1,5 +1,6 @@
 from collections import defaultdict
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -30,6 +31,7 @@ from .forms import (
     RefreshForm,
     ReservationForm,
 )
+from .mapsearch import MapFilterForm
 from .models import (
     Alliance,
     AllianceScore,
@@ -60,6 +62,7 @@ def age_bucket(dt, site) -> str:
 # Political map: a system takes the colour of its most important relation. "enemy" and "friend" are
 # marks of single players, the others come from the diplomacy.
 POLITICAL_ORDER = ["war", "enemy", "own", "ally", "friend", "nap", "neutral"]
+MAX_HIT_LINKS = 24  # matches named above the map; all of them stand out on it
 OVERVIEW_MODES = [("alter", "Alter"), ("scans", "Scanfortschritt"), ("politik", "Diplomatie"), ("sicht", "Sichtweite")]
 
 
@@ -102,6 +105,8 @@ def universe_overview(request):
     mode = request.GET.get("ansicht", "alter")
     if mode not in dict(OVERVIEW_MODES):
         mode = "alter"
+    form = MapFilterForm(request.GET)
+    hits = form.systems()
     site = SiteSettings.load()
     own_tag = site.alliance_tag
     systems = {(s.galaxy, s.system): s for s in SolarSystem.objects.all()}
@@ -145,6 +150,8 @@ def universe_overview(request):
         cells, counts = [], defaultdict(int)
         for number in range(1, top + 1):
             key = (galaxy, number)
+            hit = hits is not None and key in hits
+            counts["hits"] += hit
             obj = systems.get(key)
             marks = marked.get(key, {})
             politics = political_state(flags.get(key, set()) | marks.keys(), colonies.get(key, 0))
@@ -169,6 +176,7 @@ def universe_overview(request):
             cells.append(
                 {
                     "number": number,
+                    "hit": hit,
                     "obj": obj,
                     "state": state,
                     "politics": politics,
@@ -190,6 +198,12 @@ def universe_overview(request):
     context = {
         "mode": mode,
         "modes": OVERVIEW_MODES,
+        "form": form,
+        "searching": hits is not None,
+        "hit_count": len(hits or ()),
+        "first_hits": sorted(hits or ())[:MAX_HIT_LINKS],
+        "more_hits": max(len(hits or ()) - MAX_HIT_LINKS, 0),
+        "filter_query": urlencode({name: request.GET[name] for name in form.fields if request.GET.get(name)}),
         "galaxies": galaxies,
         "locked_galaxies": [g for n, g in sorted(known.items()) if n not in galaxy_numbers],
         "stats": {

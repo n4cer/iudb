@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h2><span class="ally-tag dip-{{ dip|default:'neutral' }}">[{{ ally.tag }}]</span> {{ ally.name }}</h2>
+  <nav><a href="{% url 'universe_overview' %}?alliance={{ ally.tag|urlencode }}">Auf der Karte</a></nav>
 </div>
 <div class="facts">
   <div class="fact"><small>Diplomatie</small>{% if dip %}<span class="badge dip-badge dip-{{ dip }}">{{ dip|dip_label }}</span>{% else %}neutral{% endif %}{% if ally.status_since %} <small class="muted">seit {{ ally.status_since|date:"d.m.Y" }}</small>{% endif %}</div>

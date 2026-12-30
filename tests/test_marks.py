@@ -9,10 +9,11 @@ from django.utils import timezone
 
 from accounts.models import AuditEvent, User
 from core.models import SiteSettings
+from ingest.models import Paste
 from mcp.tools import TOOLS, Context
-from scans.models import Planet
+from scans.models import GeoScan, Planet
 from universe.handlers import _merge_player
-from universe.models import Alliance, Occupation, Player
+from universe.models import Alliance, Occupation, Player, Reservation
 
 pytestmark = pytest.mark.django_db
 
@@ -84,6 +85,36 @@ def test_short_info_of_a_system(member_client, raider):
     empty = member_client.get(reverse("system_detail", args=[3, 77]), {"kurz": 1}, headers={"HX-Request": "true"})
     assert "noch keine Planetendaten" in empty.content.decode()
     assert '<dialog id="system-peek"' in member_client.get(reverse("universe_overview")).content.decode()
+
+
+def test_map_filters(member_client, member, raider):
+    def page(**params):
+        return member_client.get(reverse("universe_overview"), params)
+
+    def hits(**params):
+        return page(**params).context["first_hits"]
+
+    now = timezone.now()
+    Player.objects.filter(pk=raider.pk).update(alliance=Alliance.objects.create(tag="A&B"))
+    paste = Paste.objects.create(raw_text="Sondierungen", submitted_by=member)
+    for system, life in ((42, 200), (43, 200), (44, 10)):  # free planets, the last one is weak
+        planet = Planet.objects.create(galaxy=3, system=system, position=5)
+        planet.latest_geoscan = GeoScan.objects.create(
+            planet=planet, paste=paste, planet_type="Gesteinsplanet", reported_at=now, life_conditions=life, gravity=1,
+            iron_density=life, chem_density=life, ice_density=life,
+        )  # fmt: skip
+        planet.save()
+    assert "searching" not in page().content.decode() and page().context["searching"] is False
+    assert hits(q="spielera") == hits(alliance="A&B") == [(3, 42)]
+    assert hits(free="medium") == [(3, 42), (3, 43)]
+    assert hits(free="medium", q="SpielerA") == [(3, 42)]  # everything has to fit
+    Reservation.objects.create(planet=Planet.objects.get(system=43), user=member, expires_at=now + timedelta(days=3))
+    assert hits(free="medium") == [(3, 42)]
+    body = page(alliance="A&B", ansicht="politik").content.decode()
+    assert 'class="sys hit pol-neutral"' in body and "<strong>1 System</strong> gefunden" in body
+    assert 'href="?ansicht=alter&amp;alliance=A%26B"' in body  # another colouring keeps the filter
+    assert "Kein System passt" in page(q="niemand").content.decode()
+    assert page(alliance="gibt es nicht").status_code == 200
 
 
 def test_removing_a_mark_drops_the_note(admin_client, raider):

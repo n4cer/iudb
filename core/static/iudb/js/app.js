@@ -344,7 +344,7 @@
       }
     };
     document.addEventListener("click", (e) => {
-      const link = e.target.closest("a.sys, #system-peek a[data-peek]");
+      const link = e.target.closest("a.sys, a[data-system], #system-peek a[data-peek]");
       if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       show(link);

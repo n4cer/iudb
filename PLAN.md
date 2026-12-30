@@ -1725,15 +1725,16 @@ Ranking of members by geo scans, system views (solar system as text or API JSON)
 recognized pastes, for 7, 30 or 90 days or all time, by paste time. Linked from the scan list.
 Only stored pastes count; texts deleted by an admin drop out of the ranking.
 
-### Short info on the map
+### Short info and filters on the map
 
 - **Status:** done (2026-12-30)
 - **Source:** maintainer, 2026-12-30
 - **Area:** `universe` (`_system_peek.html`, map of all galaxies), `app.js`
 
 A tap on a system opens a dialog with its planets, owners, age and who sees it (`?kurz=1` on the page
-of the system). Ideas for the same map: jump to a galaxy, filter by player, alliance or free planets
-with a good rating, own planets, incoming fleets and targets of attack plans.
+of the system). The map also has links to each galaxy and filters by player, alliance and free planets
+with a good rating (`universe/mapsearch.py`, same rules as the scan list). Idea for the same map: own
+planets, incoming fleets and targets of attack plans.
 
 ### Political map
 

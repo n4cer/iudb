@@ -620,6 +620,11 @@ button.owned-on { background: var(--owned); border-color: var(--owned); color: #
 .sys { position: relative; display: block; height: 2.3rem; border-radius: .3rem; font-size: .7rem; line-height: 1; padding: .2rem .25rem;
   color: #dbe7f7; text-decoration: none; border: 1px solid transparent; background: #1a2333; }
 a.sys:hover { border-color: #cfe0f5; text-decoration: none; }
+/* filtered map: the matches stand out, the rest steps back */
+.searching .sys:not(.hit) { opacity: .28; }
+.searching a.sys:not(.hit):is(:hover, :focus-visible) { opacity: 1; }
+.sys.hit { border-color: var(--pico-primary); box-shadow: 0 0 0 1px var(--pico-primary), 0 0 10px rgba(127, 214, 240, .45); }
+.map-hits p { margin: .9rem 0 .5rem; }
 a.sys.loading { border-color: var(--pico-primary); animation: sys-loading .8s ease-in-out infinite alternate; }
 @keyframes sys-loading { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { a.sys.loading { animation: none; } }

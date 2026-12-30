@@ -13,6 +13,9 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Short info on the map:** a tap on a system on the map of all galaxies shows its planets, owners, marks,
   ratings, the age of the data and who has it in sight, without leaving the map. "‹" and "›" or the arrow keys
   go to the neighbouring systems; from there one more click leads to the page of the system.
+- **Find systems on the map:** filter the map by player, alliance or free planets with a good rating. The
+  matches stand out, the rest steps back, and the first ones are named above the map. Links jump to a
+  galaxy, with the number of matches in it. Player and alliance pages link to the map ("Auf der Karte").
 
 - **Forgotten passwords:** an admin creates a link to reset a member's password on the member's
   edit page and sends it to the member. The link is shown once, works once and for 24 hours; a new
