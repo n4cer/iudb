@@ -1081,6 +1081,10 @@ To check first, with the responses of `/planet` and `/research` from a sitter se
 own id, the present check does not notice and the data would be mixed. Also read what the game
 rules allow while sitting. No game passwords or sitter logins are stored (design rule 8).
 
+Second barrier, since 2026-12-31 (`techtree/handlers.py`, `_of_another_member`): build queues and
+buildings, captured or copied, are skipped if all their known planets belong to another active member. Pages
+without planets, such as the research, are not covered.
+
 ### Admins act for another member
 
 - **Status:** done (2026-12-29)

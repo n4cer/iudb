@@ -259,6 +259,60 @@ def test_nobody_submitted_it():
     assert not MemberPlanet.objects.exists()
 
 
+# --- pages of another member's account --------------------------------------------------------------
+
+
+@pytest.fixture
+def other(django_user_model):
+    return django_user_model.objects.create_user("Kollege", password="x")
+
+
+OWN_BUILDINGS = "/planet-buildings?planetId=27"
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        lambda: wrapped(API_BUILDINGS, OWN_BUILDINGS),
+        lambda: fixture_text(API_QUEUE),
+        lambda: fixture_text(PHONE),
+        lambda: fixture_text(ALL),
+    ],
+    ids=["api buildings", "api queue", "copied start page", "copied buildings"],
+)
+def test_the_planets_of_another_member_are_not_taken(member, other, page):
+    now = timezone.now()
+    send(fixture_text(API_QUEUE), other, now - timedelta(hours=2))
+    own = make_planet(member, {}, coords=(3, 50, 1), game_id=9)
+    build(own, make_item("Mine"), hours=5)
+    paste = send(page(), member, now)
+    assert any("anderen Mitglied" in entry["message"] for entry in paste.result)
+    assert list(MemberPlanet.objects.filter(user=member)) == [own]
+    assert own.constructions.count() == 1  # the list of the other account does not empty the own queue
+    assert MemberPlanet.objects.filter(user=other).count() == 2
+
+
+def test_a_planet_that_changed_hands_comes_with_the_own_list(member, other):
+    now = timezone.now()
+    make_planet(other, {}, coords=(3, 41, 8), game_id=136)
+    make_planet(member, {}, coords=(3, 42, 3), game_id=27)
+    send(fixture_text(API_QUEUE), member, now)
+    assert MemberPlanet.objects.filter(user=member, game_id=136).exists()
+
+
+def test_only_certain_owners_count(member, other):
+    now = timezone.now()
+    send(wrapped(API_BUILDINGS, OWN_BUILDINGS), other, now - timedelta(hours=2))  # one page, no coordinates
+    send(fixture_text(API_QUEUE), member, now - timedelta(hours=1))
+    assert MemberPlanet.objects.filter(user=member).count() == 2
+    MemberPlanet.objects.filter(user=member).delete()
+    make_planet(other, {}, coords=(3, 41, 8), game_id=136)
+    other.is_active = False
+    other.save()
+    send(fixture_text(API_QUEUE), member, now)
+    assert MemberPlanet.objects.filter(user=member).count() == 2
+
+
 # --- planning and visibility ------------------------------------------------------------------------
 
 

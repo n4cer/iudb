@@ -368,6 +368,32 @@ def save_government(record, paste):
 # --- build queues and buildings per planet (game API) ------------------------------------------
 
 
+OTHER_MEMBERS_PLANET = (
+    "Nicht übernommen: Der Planet gehört schon einem anderen Mitglied. War im Spiel ein anderes Konto offen? "
+    "Hat der Planet den Besitzer gewechselt, öffne die Startseite des Spiels mit deinem eigenen Konto."
+)
+
+
+def _of_another_member(user, planets) -> bool:
+    """Whether a page shows the account of another member: it has planets of theirs, none of ``user``.
+
+    ``planets`` are pairs of game id and coordinates, either may be None. Only planets with known
+    coordinates count: those come from the member's own list of planets, not from a single page. One
+    own planet in a list proves the account, so a planet that changed hands is accepted there."""
+    where = Q()
+    for game_id, coords in planets:
+        if game_id:
+            where |= Q(game_id=game_id)
+        if coords:
+            galaxy, system, position = coords
+            where |= Q(galaxy=galaxy, system=system, position=position)
+    if not where:
+        return False
+    known = MemberPlanet.objects.filter(where, galaxy__isnull=False, user__is_active=True)
+    owners = set(known.order_by().values_list("user_id", flat=True))
+    return bool(owners) and user.pk not in owners
+
+
 def _planet_by_id(user, game_id: int, coords=None) -> MemberPlanet:
     """The planet with this id in the game. What copied pages told about the same coordinates
     becomes part of it: they do not name the id."""
@@ -448,6 +474,8 @@ def save_construction_status(record, paste):
     user = paste.submitted_by
     if user is None:
         return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
+    if _of_another_member(user, [(entry["game_id"], entry["coords"]) for entry in record.data["planets"]]):
+        return Outcome("skipped", OTHER_MEMBERS_PLANET, reverse("member_constructions"))
     when = paste.submitted_at
     updated = building = ships = 0
     for entry in record.data["planets"]:
@@ -497,6 +525,8 @@ def save_planet_buildings(record, paste):
         return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
     data = record.data
     when = paste.submitted_at
+    if _of_another_member(user, [(data["planet_game_id"], None)]):
+        return Outcome("skipped", OTHER_MEMBERS_PLANET, reverse("member_buildings"))
     planet = _planet_by_id(user, data["planet_game_id"])
     if planet.buildings_seen_at and planet.buildings_seen_at > when:
         return Outcome("unchanged", "Neuere Gebäudeliste dieses Planeten vorhanden.", reverse("member_buildings"))
@@ -609,6 +639,8 @@ def save_build_queue(record, paste):
     if user is None:
         return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
     url, updated, building, listed = reverse("member_constructions"), 0, 0, set()
+    if _of_another_member(user, [(None, entry["coords"]) for entry in record.data["planets"]]):
+        return Outcome("skipped", OTHER_MEMBERS_PLANET, url)
     for entry in record.data["planets"]:
         planet = _planet_of_page(user, entry)
         if planet is None:
@@ -641,6 +673,8 @@ def save_planet_building_list(record, paste):
     url = reverse("member_buildings")
     if user is None:
         return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
+    if _of_another_member(user, [(None, data["coords"])]):
+        return Outcome("skipped", OTHER_MEMBERS_PLANET, url)
     planet = _planet_of_page(user, data)
     if planet is None:
         return Outcome("skipped", UNKNOWN_PLANET, url)
