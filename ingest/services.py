@@ -9,7 +9,7 @@ from django.utils import timezone
 from .handlers import STATUS_LABELS, Outcome, get_handler, get_unchanged_check, needs_refresh
 from .models import Paste, normalize_text, text_hash
 from .parsers.base import detect, get_parser
-from .parsers.planet_status import status_record
+from .parsers.planet_status import sidebar_records
 
 log = logging.getLogger(__name__)
 
@@ -92,10 +92,9 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
     records = list(parsed.records)
     main_count = len(records)
     if parser.key != "planet_status":
-        # The sidebar of almost every page shows the active planet's resources and production.
-        sidebar = status_record(paste.raw_text)
-        if sidebar is not None:
-            records.append(sidebar)
+        # The sidebar of almost every page shows the active planet's resources and production, and
+        # the running research.
+        records += sidebar_records(paste.raw_text)
 
     results = []
     errors = 0

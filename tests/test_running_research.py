@@ -94,13 +94,28 @@ def test_other_forms_of_the_response():
     ],
 )
 def test_the_start_page_shows_it_too(page, name, points, rate):
-    data = PlanetStatusParser().parse(fixture_text(page)).records[-1].data
+    data = PlanetStatusParser().parse(fixture_text(page)).records[0].data
     assert (data["name"], (data["points"], data["points_needed"]), data["fp_per_hour"]) == (name, points, rate)
     assert timezone.localtime(data["completes_at"]).strftime("%d.%m. %H") in ("22.12. 01", "22.12. 06")
 
 
+def test_the_sidebar_of_any_page_shows_it():
+    record = research_record(fixture_text("alliance_treasury_2026-12-14.txt"))
+    assert record.data["name"] and record.data["points"] < record.data["points_needed"] and record.data["fp_per_hour"]
+    phone = "PLANETENSTATUS\n🔬 Forschungspunkte\n659,93 FP/h\n🧪 Robotik\n45 / 100 FP\nLAGER"
+    assert research_record(phone).data == {
+        "name": "Robotik",
+        "points": 45,
+        "points_needed": 100,
+        "fp_per_hour": 659.93,
+        "from_page": True,
+    }
+    assert research_record(phone.replace("\n🧪 Robotik\n45 / 100 FP", "")).data == {"name": "", "from_page": True}
+    assert research_record(phone.replace("45 / 100 FP", "bald")) is None
+    assert research_record(phone.replace("\nLAGER", "")) is None
+
+
 def test_a_page_without_a_running_research_says_nothing():
-    assert research_record(fixture_text(OVERVIEW)) is None
     assert research_record("FORSCHUNGSSTATUS\nAktuelle Forschung") is None
     assert research_record("FORSCHUNGSSTATUS\nKeine laufende Forschung.") is None
 
@@ -121,13 +136,13 @@ def test_the_newest_page_counts(member):
 
 
 def test_the_overview_keeps_known_times_of_the_same_research(member):
-    now = timezone.now()
-    send(fixture_text(OVERVIEW), member, now - timedelta(hours=3))
+    now, text = timezone.now(), fixture_text(OVERVIEW).replace("PLANETENSTATUS", "")  # without the sidebar
+    send(text, member, now - timedelta(hours=3))
     row = MemberResearch.objects.get()
     assert row.name == "Wo finde ich die besten Pornoseiten?" and row.completes_at is None
     ends = now + timedelta(hours=5)
     MemberResearch.objects.update(completes_at=ends)
-    newer = send(fixture_text(OVERVIEW), member, now)
+    newer = send(text, member, now)
     assert MemberResearch.objects.get().completes_at == ends
     # the time is up, but the page still shows it as running: the time was wrong
     MemberResearch.objects.update(completes_at=now - timedelta(hours=1))
@@ -142,6 +157,14 @@ def test_the_start_page_shows_the_next_research_so_the_last_one_is_done(member, 
     submit(fixture_text(START), member)
     assert MemberResearch.objects.get().name == "semiintelligente KI Technik"
     assert OwnedTech.objects.filter(user=member, item=robotics).exists() is done
+
+
+def test_no_research_in_the_sidebar_ends_the_last_one(member, robotics):
+    row = research(member, robotics, points=0, fp_per_hour=50)  # 100 points: two hours
+    MemberResearch.objects.update(observed_at=row.observed_at - timedelta(hours=3))
+    submit("PLANETENSTATUS\n⛓️ Eisen(0/h)\n5\n🔬 Forschungspunkte\n50 FP/h\nLAGER", member)
+    assert MemberResearch.objects.get().name == ""
+    assert OwnedTech.objects.filter(user=member, item=robotics).exists()
 
 
 def test_the_research_list_decides_itself_what_is_done(member):

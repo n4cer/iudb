@@ -374,7 +374,8 @@ def queue_state(planet: MemberPlanet, now) -> dict:
 @economy_required
 def member_constructions(request):
     """ "Bauschleifen": what the members build on their planets and when slots free up, from the
-    construction status of the game API (sent by the userscript with the home world overview)."""
+    construction status of the game API (sent by the userscript with the home world overview) or a
+    copied start or buildings page."""
     now = timezone.now()
     planets = (
         MemberPlanet.objects.filter(user__is_active=True, queue_seen_at__isnull=False)

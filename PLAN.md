@@ -1035,7 +1035,9 @@ Still missing in the forecast: effect of densities, nebula, genetics and governm
 new buildings (what stands already is counted as reported); steel works as a conversion of iron;
 falling yield of further labs (thresholds are in the API); costs rising with the count of a building;
 population growth and satisfaction. The running research is included since 2026-12-30
-(`techtree.MemberResearch`). `min_level` of requirements is ignored today because owned marks
+(`techtree.MemberResearch`). Copied pages give build queues, buildings per planet and the running research as well
+(done 2026-12-30). Still only with the userscript: ships in the queue ("SCHIFFSBAU" on the start page and the
+shipyard page show them), yard slots, and foreign fleets ("FREMDE FLOTTENBEWEGUNGEN", one copy so far). `min_level` of requirements is ignored today because owned marks
 carry no level; `PlanetBuilding.level` could supply it.
 
 The "Zielplaner" of the Frighty91 fork was not taken over because its formulas are costly to keep

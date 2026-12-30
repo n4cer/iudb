@@ -61,6 +61,8 @@ from __future__ import annotations
 import re
 
 from .base import ParsedRecord, Parser, ParseResult, register
+from .build_queue import start_page_slots
+from .tech_common import strip_symbols
 from .util import clean_lines, parse_coords, parse_datetime, parse_float, parse_int, parse_percent
 
 RATE_RE = re.compile(r"^(?P<head>.*?)\((?P<rate>[^()]*)/h\)$")
@@ -129,7 +131,7 @@ def _coords_and_name(line: str) -> tuple[tuple[int, int, int], str] | None:
     return (coords, line.split("]", 1)[1].strip()[:100]) if coords else None
 
 
-def _active_planet(lines: list[str]) -> tuple[tuple[int, int, int] | None, str]:
+def active_planet(lines: list[str]) -> tuple[tuple[int, int, int] | None, str]:
     """Coordinates (if shown) and name of the active planet, from the sidebar or the start page."""
     active = _index(lines, "AKTIVER PLANET")
     if active is not None and active + 1 < len(lines) and (found := _coords_and_name(lines[active + 1])):
@@ -194,7 +196,7 @@ def parse_status(text: str) -> dict | None:
     if start is None:
         return None
     data: dict = {"resources": {}, "storage": {}, "bunker": {}}
-    coords, name = _active_planet(lines)
+    coords, name = active_planet(lines)
     own = _own_planets(lines)
     if coords is None and name:
         # The start page names the active planet; "AUSBAUSTATUS" may give its coordinates.
@@ -268,9 +270,40 @@ def status_record(text: str) -> ParsedRecord | None:
     return ParsedRecord(kind="planet_status", label=f"Planetenstatus {coords}", data=data, warnings=warnings)
 
 
-def research_record(text: str) -> ParsedRecord | None:
-    """The running research on the start page ("FORSCHUNGSSTATUS"), None if the page shows none."""
-    lines = clean_lines(text)
+def _sidebar_research(lines: list[str]) -> dict | None:
+    """The running research in the sidebar of almost every page, between the rate and "LAGER"::
+
+        🔬 Forschungspunkte
+        803,13 FP/h
+        🧪 semiintelligente KI Technik
+        4.862,6 / 70.000 FP
+
+    Without a research "LAGER" follows at once: then the name is empty."""
+    start = _index(lines, "PLANETENSTATUS")
+    end = None if start is None else _index(lines, "LAGER", start)
+    if end is None:
+        return None
+    block = lines[start:end]
+    at = next((i for i, line in enumerate(block) if line.endswith("Forschungspunkte")), None)
+    rate = POINTS_RATE_RE.match(block[at + 1]) if at is not None and at + 1 < len(block) else None
+    if rate is None:
+        return None
+    if len(block) == at + 2:
+        return {"name": ""}
+    points = POINTS_RE.match(block[at + 3]) if len(block) > at + 3 else None
+    name = strip_symbols(block[at + 2])[:150]
+    if points is None or not name:
+        return None
+    return {
+        "name": name,
+        "points": _number(points[1]),
+        "points_needed": _number(points[2]),
+        "fp_per_hour": _number(rate[1]),
+    }
+
+
+def _start_page_research(lines: list[str]) -> dict | None:
+    """The running research of the block "FORSCHUNGSSTATUS", which names the time it is done as well."""
     start = _index(lines, "FORSCHUNGSSTATUS")
     if start is None or lines[start + 1 : start + 2] != ["Aktuelle Forschung"] or len(lines) < start + 3:
         return None
@@ -284,18 +317,63 @@ def research_record(text: str) -> ParsedRecord | None:
             data["fp_per_hour"] = _number(match[1])
         elif line.startswith("Voraussichtliche Fertigstellung"):
             data["completes_at"] = parse_datetime(line)
-    return ParsedRecord(kind="research_status", label=f"Laufende Forschung {data['name']}", data=data)
+    return data
+
+
+def research_record(text: str) -> ParsedRecord | None:
+    """What the member is researching, None if the page does not tell."""
+    lines = clean_lines(text)
+    data = _start_page_research(lines) or _sidebar_research(lines)
+    if data is None:
+        return None
+    label = f"Laufende Forschung {data['name']}" if data["name"] else "Keine laufende Forschung"
+    return ParsedRecord(kind="research_status", label=label, data={**data, "from_page": True})
+
+
+def queue_record(text: str) -> ParsedRecord | None:
+    """The build queues of the start page ("AUSBAUSTATUS"). ``complete``: planets it does not list
+    have nothing to build."""
+    lines = clean_lines(text)
+    start = _index(lines, "AUSBAUSTATUS")
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i] in BUILD_STATUS_END), None)
+    blocks: list[tuple[re.Match, list[str]]] = []
+    for line in lines[start + 1 : end]:
+        if match := OWN_PLANET_RE.match(line):
+            blocks.append((match, []))
+        elif blocks:
+            blocks[-1][1].append(line)
+    planets = []
+    for match, block in blocks:
+        slots, orders = start_page_slots(block)
+        if slots:
+            coords = [int(part) for part in match.groups()[:3]]
+            planets.append({"coords": coords, "name": match[4][:100], "slots": slots, "orders": orders})
+    if not planets:
+        return None
+    count = sum(len(planet["orders"]) for planet in planets)
+    return ParsedRecord(
+        kind="build_queue",
+        label=f"Bauschleifen von {len(planets)} Planeten ({count} Gebäude)",
+        data={"planets": planets, "complete": end is not None},
+    )
+
+
+def sidebar_records(text: str) -> list[ParsedRecord]:
+    """What almost every page tells next to its own content, and the blocks of the start page."""
+    return [record for record in (research_record(text), queue_record(text), status_record(text)) if record]
 
 
 @register
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 6  # 6: the running research of the start page
+    version = 6  # 6: running research and the build queues of the start page
 
     def recognize(self, text: str) -> float:
         # Only for pages without a parser of their own; every other parser scores higher.
         return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0
 
     def parse(self, text: str) -> ParseResult:
-        return ParseResult(records=[record for record in (status_record(text), research_record(text)) if record])
+        return ParseResult(records=sidebar_records(text))

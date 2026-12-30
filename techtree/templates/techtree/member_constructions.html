@@ -4,7 +4,7 @@
 <div class="page-head">
   <h2>Bauschleifen der Mitglieder</h2>
 </div>
-<details class="help"><summary>Was die Mitglieder auf ihren Planeten bauen, aus der Spiel-API: Das Userscript schickt die Bauschleifen aller Planeten mit, wenn ein Mitglied im Spiel seine Heimatwelt öffnet.</summary><p>„Frei“ zählt die Bauplätze ohne laufendes oder wartendes Gebäude; Schiffe belegen Plätze in der Werft, keine Bauplätze. „ca.“: Das Spiel nennt nur das Ende der Schiffe im Bau, iudb rechnet die wartenden mit derselben Bauzeit dazu.</p></details>
+<details class="help"><summary>Was die Mitglieder auf ihren Planeten bauen, von der Startseite des Spiels: kopiert, oder vom Userscript mitgeschickt, wenn ein Mitglied seine Heimatwelt öffnet. Die kopierte Gebäudeseite zeigt den aktiven Planeten.</summary><p>„Frei“ zählt die Bauplätze ohne laufendes oder wartendes Gebäude; Schiffe belegen Plätze in der Werft, keine Bauplätze. „ca.“: Das Spiel nennt nur das Ende der Schiffe im Bau, iudb rechnet die wartenden mit derselben Bauzeit dazu.</p></details>
 {% if rows %}
 <div class="overflow-auto">
 <table class="compact striped">
@@ -27,6 +27,6 @@
 </table>
 </div>
 {% else %}
-<article class="muted">Noch keine Bauschleifen bekannt. Sie kommen mit dem Userscript, sobald ein Mitglied im Spiel seine Heimatwelt öffnet (Antwort <code>/planet/construction-status</code>).</article>
+<article class="muted">Noch keine Bauschleifen bekannt. Kopier die Startseite des Spiels und füge sie ein; mit dem Userscript kommen sie von selbst.</article>
 {% endif %}
 {% endblock %}

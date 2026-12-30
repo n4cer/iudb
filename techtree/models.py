@@ -245,15 +245,21 @@ class TechItemRevision(models.Model):
 
 
 class MemberPlanet(models.Model):
-    """An own planet of a member as the game API names it, with its build queue and buildings.
+    """An own planet of a member with its build queue and buildings.
 
-    The construction status (all planets at once) gives id, name, coordinates and the queue; the
-    buildings of one planet come from its own response, which names the planet by id only."""
+    From the game API the construction status (all planets at once) gives id, name, coordinates and
+    the queue; the buildings of one planet come from its own response, which names the planet by id
+    only. Copied pages know a planet by its coordinates, never by its id."""
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="game_planets", verbose_name="Mitglied"
     )
-    game_id = models.PositiveIntegerField("Planet-ID im Spiel")
+    game_id = models.PositiveIntegerField(
+        "Planet-ID im Spiel",
+        null=True,
+        blank=True,
+        help_text="Leer, solange der Planet nur aus Textkopien bekannt ist.",
+    )
     name = models.CharField("Planet", max_length=100, blank=True)
     galaxy = models.PositiveSmallIntegerField("Galaxie", null=True, blank=True)
     system = models.PositiveSmallIntegerField("System", null=True, blank=True)
@@ -263,6 +269,11 @@ class MemberPlanet(models.Model):
     # one entry per order, see ``techtree.ship_queue``
     queue_ships = models.JSONField("Schiffe in der Bauschleife", default=list, blank=True)
     buildings_seen_at = models.DateTimeField("Gebäude vom", null=True, blank=True)
+    buildings_hidden = models.PositiveSmallIntegerField(
+        "Fehlende Gebäudearten",
+        default=0,
+        help_text="So viele hat die Textkopie nicht gezeigt, z. B. weil sie im Spiel ausgeblendet sind.",
+    )
 
     class Meta:
         verbose_name = "Planet eines Mitglieds"

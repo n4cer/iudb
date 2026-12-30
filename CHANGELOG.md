@@ -57,6 +57,11 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   schedules everything else after it; once its time is up it counts as done. The userscript (1.8.0) reports a
   newly started research at once instead of up to ten minutes later; members should update it. Needs a
   migration. `manage.py reparse --outdated` reads the running research from pages stored before.
+- **More from copied pages:** without the userscript, plans knew neither build queues nor the buildings of a
+  planet. Now a copy of the game's start page fills the build queues of all planets, and a copy of the buildings
+  page the buildings and the queue of the active planet. The running research comes from the sidebar of almost
+  every page. Buildings that are hidden in the game are missing in the copy; iudb says how many and keeps what it
+  knew about them. Needs a migration.
 - **Team goals:** the new page "Teamziele". A team goal like "Erste Kolonien" has a date and several parts,
   each for every member, for a number of them ("2 members with a shipyard") or for all together ("200
   transporters"). Members take on a part, which puts it on their active plan, or add a goal of their own plan

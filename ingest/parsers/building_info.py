@@ -17,6 +17,10 @@ dropped; "Vorhanden"/"Stufe" is only used to mark the building as owned for the 
 member. The page counts the active planet only, so 0 removes no mark: a member with several
 planets would otherwise lose the buildings of their other planets (copy of a colony,
 2026-12-19). The building JSON (``globalCount``, all planets) still removes marks.
+
+The whole page also gives the buildings and the build queue of the active planet. A level counts as
+one building, as in the game API. Buildings that are hidden ("Ausgeblendete anzeigen (22)") or in a
+folded category are missing in the copy; the page tells how many.
 """
 
 from __future__ import annotations
@@ -24,13 +28,16 @@ from __future__ import annotations
 import re
 
 from .base import ParsedRecord, Parser, ParseResult, register
+from .build_queue import SLOT_RE, buildings_page_slots
+from .planet_status import active_planet
 from .tech_common import parse_cost_line, parse_names, split_sections, strip_symbols
-from .util import parse_int
+from .util import clean_lines, parse_int
 
 START_RE = re.compile(r"^\W*(?:Ausblenden|Einblenden)\s*$", re.IGNORECASE)
 # lines about the player's status; they belong to no section
 STATUS_RE = re.compile(r"^(?:🔒|⏳)|^Bauauftrag angenommen", re.IGNORECASE)
 LIMIT_RE = re.compile(r"Baulimit:\s*\d+\s*/\s*(\d+)\s*pro\s*(\w+)", re.IGNORECASE)
+HIDDEN_RE = re.compile(r"^Ausgeblendete anzeigen \((\d+)\)$")
 LABELS = {
     "vorhanden": "owned",
     "stufe": "level",
@@ -124,6 +131,7 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
         current_level = int(level_match.group(1))
         attributes["max_level"] = int(level_match.group(2))
         owned = current_level > 0 or None
+    count = None
     if sections.get("owned"):
         count = parse_int(sections["owned"][0])
         if count is not None:
@@ -187,6 +195,8 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
         "effects": effects,
         "attributes": attributes,
         "owned": owned,
+        "here": current_level if level_match else count,
+        "level_here": current_level,
     }
     warnings = []
     if current_level and not costs:
@@ -201,6 +211,44 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     return ParsedRecord(kind="tech_item", label=f"Gebäude {name}", data=data, warnings=warnings)
 
 
+def _planet_records(lines: list[str], headers: dict[int, str], entries: list, counts: list, text: str):
+    """The buildings and the build queue of the active planet, only from a copy of the whole page."""
+    if "Gebäudeausbau" not in lines or not headers:
+        return
+    coords, name = active_planet(clean_lines(text))
+    planet = {"coords": list(coords) if coords else None, "name": name}
+    first = next((i for i, line in enumerate(lines) if SLOT_RE.match(line)), None)
+    slots, orders = buildings_page_slots(lines[first : min(headers)]) if first is not None else (None, [])
+    if slots:
+        yield ParsedRecord(
+            kind="build_queue",
+            label=f"Bauschleife von {name or 'einem Planeten'} ({len(orders)} Gebäude)",
+            data={"planets": [{**planet, "slots": slots, "orders": orders}], "complete": False},
+        )
+    buildings = [
+        {"name": entry.data["name"], "count": count, "level": level}
+        for entry, (count, level) in zip(entries, counts, strict=True)
+        if count is not None
+    ]
+    if not buildings:
+        return
+    hidden = next((match for line in lines if (match := HIDDEN_RE.match(line))), None)
+    listed = sum(int(lines[index + 1]) for index in headers)
+    missing = max(listed - len(buildings), 0) + (int(hidden[1]) if hidden else 0)
+    total = sum(row["count"] for row in buildings)
+    yield ParsedRecord(
+        kind="planet_building_list",
+        label=f"Gebäude auf {name or 'einem Planeten'} ({total} Gebäude, {len(buildings)} Arten)",
+        data={**planet, "slots": slots, "buildings": buildings, "missing": missing},
+        warnings=[
+            f"{missing} Gebäudearten fehlen in der Kopie, weil sie ausgeblendet oder eingeklappt sind. "
+            "Mit „Ausgeblendete anzeigen“ und offenen Kategorien kennt iudb sie auch."
+        ]
+        if missing
+        else [],
+    )
+
+
 @register
 class BuildingInfoParser(Parser):
     key = "building_info"
@@ -208,7 +256,8 @@ class BuildingInfoParser(Parser):
     # 3: list costs always observed (they contain personal bonuses); 4: "Sichtweite" effect;
     # 5: "Vorhanden: 0" removes no owned mark (the page counts the active planet only);
     # 6: base costs of level 1 for buildings with levels
-    version = 6
+    # 7: buildings and build queue of the active planet
+    version = 7
 
     def recognize(self, text: str) -> float:
         starts = len(re.findall(r"^\W*(?:Ausblenden|Einblenden)\s*$", text, re.MULTILINE))
@@ -231,6 +280,9 @@ class BuildingInfoParser(Parser):
             if not any(strip_symbols(line).lower() in ("grundkosten", "kosten") for line in block):
                 continue  # entry without details
             result.records.append(_parse_building(strip_symbols(lines[start - 1]), category, block))
+        # what the page counts on the active planet is no value of the tech item
+        counts = [(record.data.pop("here"), record.data.pop("level_here")) for record in result.records]
+        result.records += list(_planet_records(lines, headers, list(result.records), counts, text))
         if not result.records:
             result.warnings.append("Kein Gebäude mit Details gefunden.")
         return result

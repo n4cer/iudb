@@ -90,7 +90,8 @@ def _holdings(marks: list, planets: list, ships: list, now: datetime) -> Holding
             result.at[key] = done
             summed += done
             result.owned |= set(done)
-    seen = [planet.buildings_seen_at for planet in planets]
+    # a copy without the hidden buildings does not tell the total
+    seen = [None if planet.buildings_hidden else planet.buildings_seen_at for planet in planets]
     complete_since = min(seen) if seen and all(seen) else None
     for mark in marks:
         if mark.count is None:
@@ -105,6 +106,14 @@ def _holdings(marks: list, planets: list, ships: list, now: datetime) -> Holding
         result.counts.setdefault(item_id, count)
     if complete_since is not None:
         result.counted |= set(summed)
+
+    # What the member owns, but no planet lists, is among the buildings a copy did not show.
+    for planet in planets:
+        if planet.buildings_hidden and planet.buildings_seen_at:
+            place = result.at[planet_place(planet)]
+            for mark in marks:
+                if not summed[mark.item_id]:
+                    place[mark.item_id] = 1
 
     for ship in ships:
         result.ships_at.setdefault(ship.snapshot.coords, Counter())[ship.item_id] += ship.count
@@ -219,7 +228,9 @@ def member_states(users, now: datetime) -> dict[int, MemberState]:
             factors[governments[user.pk].key] if user.pk in governments else {},
             planets[user.pk],
             yard_slots={
-                planet_place(p): slots[user.pk, p.game_id] for p in planets[user.pk] if slots[user.pk, p.game_id]
+                planet_place(p): slots[user.pk, p.game_id]
+                for p in planets[user.pk]
+                if p.game_id and slots[user.pk, p.game_id]
             },
         )
         for user in users

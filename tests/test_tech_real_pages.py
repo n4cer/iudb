@@ -39,7 +39,8 @@ def test_research_overview_parse():
 
 def test_building_page_all_entries():
     records = BuildingInfoParser().parse(fixture_text(BUILDINGS)).records
-    assert len(records) == 46
+    assert [r.kind for r in records[46:]] == ["build_queue", "planet_building_list"]
+    records = records[:46]
     by_name = {r.data["name"]: r for r in records}
     mine = by_name["kleine Eisenmine"].data
     assert mine["category"] == "Ressourcenproduktion"

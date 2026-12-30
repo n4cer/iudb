@@ -109,7 +109,7 @@ def sights(user: User | None = None) -> list[Sight]:
             planet.user,
             *coords,
             ranges=_ranges(planet.galaxy, planet.system, list(planet.buildings.all())),
-            buildings_known=planet.buildings_seen_at is not None,
+            buildings_known=planet.buildings_seen_at is not None and not planet.buildings_hidden,
             telescopes={b.item_id: b.count for b in planet.buildings.all() if _effect(b.item, _REACH)},
         )
     for coords, occupation in occupations.items():

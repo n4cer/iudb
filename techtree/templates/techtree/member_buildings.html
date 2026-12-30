@@ -4,7 +4,7 @@
 <div class="page-head">
   <h2>Gebäude der Mitglieder</h2>
 </div>
-<details class="help"><summary>Zahl = Anzahl auf allen Planeten zusammen, aus dem eingefügten Gebäude-JSON des Mitglieds.</summary><p>✓ = vorhanden, Anzahl unbekannt (Textkopie oder von Hand markiert). Die Gebäude einzelner Planeten stehen unten, sobald das Userscript die Gebäudeseite eines Planeten mitgeschickt hat.</p></details>
+<details class="help"><summary>Zahl = Anzahl auf allen Planeten zusammen, aus dem eingefügten Gebäude-JSON des Mitglieds.</summary><p>✓ = vorhanden, Anzahl unbekannt (Textkopie oder von Hand markiert). Die Gebäude einzelner Planeten stehen unten, sobald jemand die Gebäudeseite eines Planeten kopiert oder das Userscript sie mitgeschickt hat.</p></details>
 {% if rows %}
 <div class="overflow-auto">
 <table class="compact striped">
@@ -29,10 +29,10 @@
 
 {% if planets %}
 <h4>Pro Planet</h4>
-<p class="muted"><small>Aus der Gebäudeliste eines Planeten (Spiel-API, mit dem Userscript beim Öffnen der Gebäudeseite). Fertig, davon aktiv, und im Bau.</small></p>
+<p class="muted"><small>Aus der Gebäudeseite eines Planeten, kopiert oder mit dem Userscript. Fertig, davon aktiv, und im Bau; eine Kopie sagt nicht, was abgeschaltet ist.</small></p>
 {% for planet in planets %}
 <details>
-  <summary>{{ planet.user.username }}: {{ planet.name|default:planet.game_id }}{% if planet.coords %} ({{ planet.coords }}){% endif %} <small class="muted">Stand {{ planet.buildings_seen_at|date:"d.m. H:i" }}</small></summary>
+  <summary>{{ planet.user.username }}: {{ planet.name|default:planet.game_id }}{% if planet.coords %} ({{ planet.coords }}){% endif %} <small class="muted">Stand {{ planet.buildings_seen_at|date:"d.m. H:i" }}{% if planet.buildings_hidden %} · {{ planet.buildings_hidden }} Arten fehlen{% endif %}</small></summary>
   <div class="overflow-auto">
   <table class="compact striped">
     <thead><tr><th>Gebäude</th><th class="num">fertig</th><th class="num">aktiv</th><th class="num">im Bau</th><th class="num">Stufe</th></tr></thead>

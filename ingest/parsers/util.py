@@ -152,6 +152,21 @@ def parse_datetime(text: str) -> datetime | None:
     return naive.replace(tzinfo=ZoneInfo(settings.TIME_ZONE))
 
 
+# "1 T 23:57:50", "23:57:50"
+REMAINING_RE = re.compile(
+    r"(?:(?P<days>\d+)\s*(?:T|Tage?|d)\.?\s*)?(?P<h>\d+):(?P<m>\d{2}):(?P<s>\d{2})", re.IGNORECASE
+)
+
+
+def remaining_seconds(text: str) -> int | None:
+    """'1 T 23:57:50' -> 172670."""
+    match = REMAINING_RE.fullmatch(text.strip())
+    if not match:
+        return None
+    days = int(match.group("days") or 0)
+    return ((days * 24 + int(match.group("h"))) * 60 + int(match.group("m"))) * 60 + int(match.group("s"))
+
+
 def find_labeled(lines: list[str], label_pattern: str, start: int = 0):
     """Find 'Label: value' or 'Label' with the value on the next line.
 

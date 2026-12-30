@@ -26,7 +26,7 @@ The user interface is in German, like the game. Code, comments and documentation
   style (Buddler and its Chemie, Eisen and Eis-Wasser variants, Fleeter, Forscher, Händler,
   Monarch, Wandler) in the profile. Overviews of the members'
   known planets and of their buildings (count on all planets, from the building JSON, and per
-  planet with the userscript), and their build queues (what is built where, when slots free up).
+  planet from a copied page or the userscript), and their build queues (what is built where, when slots free up).
 - **Geo scans:** paste geological survey reports. Table with filters (galaxy, system range,
   planet type, life conditions, densities, ice amount, gravity range, moon, rating, score, age;
   most of them in a row under the column headings), planet types marked with the colour of

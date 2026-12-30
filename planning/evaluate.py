@@ -17,7 +17,7 @@ from techtree.costs import apply_factor, duration_hours
 from techtree.models import Resource, TechItem
 
 from .catalog import POPULATION, Catalog, has_levels
-from .holdings import Holdings, MemberState, Stock, member_state, place_key
+from .holdings import Holdings, MemberState, Stock, member_state, place_key, planet_place
 from .models import BuildPlan, PlanGoal
 from .requirements import Requirements
 
@@ -331,6 +331,7 @@ def evaluate_goals(member: MemberState | None, goals: list[PlanGoal], catalog: C
     order, result.cycle = catalog.sort({pk for state, ids in needed for pk in ids | {state.goal.item_id}})
     factors = {} if from_scratch else member.factors
     totals: Counter = Counter()
+    hidden_at = {} if from_scratch else {planet_place(p): p.buildings_hidden for p in member.planets}
     for state, ids in needed:
         for pk in order:
             if pk in ids:
@@ -348,6 +349,12 @@ def evaluate_goals(member: MemberState | None, goals: list[PlanGoal], catalog: C
             result.build_hours += step.hours
             if step.unknown and step.item not in result.unknown:
                 result.unknown.append(step.item)
+        hidden = hidden_at.get(state.place)
+        if hidden and any(step.item.kind == TechItem.Kind.BUILDING for step in state.prerequisites):
+            state.notes.append(
+                f"Auf {member.planet_name(state.place)} fehlen iudb {hidden} Gebäudearten, die im Spiel ausgeblendet "
+                "sind. Steht dort schon eine Voraussetzung, kopier die Gebäudeseite mit „Ausgeblendete anzeigen“."
+            )
 
     if not from_scratch:
         result.stock, result.rate = member.stock, member.rate

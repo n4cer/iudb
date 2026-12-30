@@ -47,7 +47,7 @@ from __future__ import annotations
 import re
 
 from .base import ParsedRecord, Parser, ParseResult, register
-from .util import clean_lines, parse_int
+from .util import clean_lines, parse_int, remaining_seconds
 
 PAGE_MARK = "Schiffe konstruieren und Produktionskapazitäten verwalten"
 START_RE = re.compile(r"^Bauaufträge$", re.IGNORECASE)
@@ -55,19 +55,8 @@ END_RE = re.compile(r"^(?:Die Produktion läuft\b|Schiffbau$|Schiff bauen$)", re
 SUMMARY_RE = re.compile(r"^(?P<running>\d+)\s+im Bau\s*·\s*(?P<waiting>\d+)\s+wartend$", re.IGNORECASE)
 ORDER_RE = re.compile(r"^Auftrag\s*#\s*(?P<number>\d+)$", re.IGNORECASE)
 SHIP_RE = re.compile(r"^Schiff\s+(?P<index>\d+)$", re.IGNORECASE)
-# "1 T 23:57:50", "23:57:50"
-TIME_RE = re.compile(r"^(?:(?P<days>\d+)\s*(?:T|Tage?|d)\.?\s*)?(?P<h>\d+):(?P<m>\d{2}):(?P<s>\d{2})$", re.IGNORECASE)
 EMPTY_RE = re.compile(r"^Keine offenen Schiffbauaufträge", re.IGNORECASE)
 COUNT_LABELS = {"bestellt": "ordered", "fertig": "done", "im bau": "in_progress", "wartend": "waiting"}
-
-
-def remaining_seconds(text: str) -> int | None:
-    """'1 T 23:57:50' -> 172670."""
-    match = TIME_RE.match(text.strip())
-    if not match:
-        return None
-    days = int(match.group("days") or 0)
-    return ((days * 24 + int(match.group("h"))) * 60 + int(match.group("m"))) * 60 + int(match.group("s"))
 
 
 def _block(lines: list[str]) -> list[str] | None:

@@ -102,7 +102,8 @@ def test_admin_paste_syncs_ranks(admin_user, make_user):
     gone.game_rank = "hc"
     gone.save()
     result = submit(fixture_text(PAGE), admin_user)
-    entry, sidebar = result.paste.result
+    entry, research, sidebar = result.paste.result
+    assert research["label"].startswith("Laufende Forschung")
     assert entry["status"] == "updated"
     assert sidebar["label"].startswith("Planetenstatus")
     hp.refresh_from_db(), hc.refresh_from_db(), gone.refresh_from_db()

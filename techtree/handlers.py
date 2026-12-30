@@ -1,5 +1,9 @@
+from collections import Counter
+from datetime import datetime, timedelta
+
 from django.db.models import Q
 from django.urls import reverse
+from django.utils import timezone
 
 from ingest.handlers import Outcome, handles
 
@@ -267,23 +271,29 @@ def _sync_named_research(user, item, paste) -> None:
     _sync_research(user, item, values, paste)
 
 
+def _finish_research(user, item, paste) -> None:
+    """A copied page names only what runs now (``item``). The research before it is done if its time
+    was up; the research list of the game says so itself."""
+    last = MemberResearch.objects.filter(user=user, item__isnull=False).select_related("item").first()
+    end = last.ends_at() if last and last.item != item else None
+    if end is not None and last.observed_at < end <= paste.submitted_at:
+        _sync_owned(user, last.item, True, paste)
+
+
 @handles("research_status")
 def save_research_status(record, paste):
-    """The running research of the member (game API, start page)."""
+    """The running research of the member (game API, sidebar or start page)."""
     user, data = paste.submitted_by, record.data
     if user is None:
         return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
     if not data["name"]:
+        if data.get("from_page"):
+            _finish_research(user, None, paste)
         return Outcome(_sync_research(user, None, {}, paste), "Gerade läuft keine Forschung.")
-    game_id = data.get("game_id", "")
-    item = TechItem.get_or_placeholder(data["name"], TechItem.Kind.RESEARCH, game_id)
-    if not game_id:
-        # The start page names only the running research. The one before it is done if its time was up;
-        # the research list of the game says so itself.
-        last = MemberResearch.objects.filter(user=user, item__isnull=False).exclude(item=item).first()
-        if last and last.completes_at and last.observed_at < last.completes_at <= paste.submitted_at:
-            _sync_owned(user, last.item, True, paste)
-    values = {key: value for key, value in data.items() if key not in ("name", "game_id")}
+    item = TechItem.get_or_placeholder(data["name"], TechItem.Kind.RESEARCH, data.get("game_id", ""))
+    if data.get("from_page"):
+        _finish_research(user, item, paste)
+    values = {key: value for key, value in data.items() if key not in ("name", "game_id", "from_page")}
     return Outcome(_sync_research(user, item, values, paste), item.name, item.get_absolute_url())
 
 
@@ -358,6 +368,52 @@ def save_government(record, paste):
 # --- build queues and buildings per planet (game API) ------------------------------------------
 
 
+def _planet_by_id(user, game_id: int, coords=None) -> MemberPlanet:
+    """The planet with this id in the game. What copied pages told about the same coordinates
+    becomes part of it: they do not name the id."""
+    planet = MemberPlanet.objects.filter(user=user, game_id=game_id).first()
+    if coords:
+        galaxy, system, position = coords
+        copied = MemberPlanet.objects.filter(
+            user=user, game_id=None, galaxy=galaxy, system=system, position=position
+        ).first()
+        if copied is not None and planet is None:
+            copied.game_id = game_id
+            copied.save(update_fields=["game_id"])
+            return copied
+        if copied is not None:
+            _take_over(copied, planet)
+    return planet or MemberPlanet.objects.create(user=user, game_id=game_id)
+
+
+def _take_over(copied: MemberPlanet, planet: MemberPlanet) -> None:
+    """Move the newer queue and buildings of ``copied`` to ``planet`` and delete ``copied``."""
+    if copied.queue_seen_at and (not planet.queue_seen_at or planet.queue_seen_at < copied.queue_seen_at):
+        planet.constructions.all().delete()
+        copied.constructions.update(planet=planet)
+        planet.queue_seen_at = copied.queue_seen_at
+    if copied.buildings_seen_at and (
+        not planet.buildings_seen_at or planet.buildings_seen_at < copied.buildings_seen_at
+    ):
+        planet.buildings.all().delete()
+        copied.buildings.update(planet=planet)
+        planet.buildings_seen_at, planet.buildings_hidden = copied.buildings_seen_at, copied.buildings_hidden
+    planet.save()
+    copied.delete()
+
+
+def _planet_of_page(user, entry: dict) -> MemberPlanet | None:
+    """The planet a copied page is about: by its coordinates, else by a name only one planet has."""
+    known = MemberPlanet.objects.filter(user=user)
+    if entry["coords"]:
+        galaxy, system, position = entry["coords"]
+        where = {"galaxy": galaxy, "system": system, "position": position}
+        found = known.filter(**where).order_by("-game_id").first()
+        return found or MemberPlanet(user=user, name=entry["name"], **where)
+    named = list(known.filter(name__iexact=entry["name"])[:2]) if entry["name"] else []
+    return named[0] if len(named) == 1 else None
+
+
 def _building(game_id: str, name: str):
     return TechItem.find(name, TechItem.Kind.BUILDING, game_id)
 
@@ -395,7 +451,7 @@ def save_construction_status(record, paste):
     when = paste.submitted_at
     updated = building = ships = 0
     for entry in record.data["planets"]:
-        planet, _ = MemberPlanet.objects.get_or_create(user=user, game_id=entry["game_id"])
+        planet = _planet_by_id(user, entry["game_id"], entry["coords"])
         if planet.queue_seen_at and planet.queue_seen_at > when:
             continue
         planet.name = entry["name"] or planet.name
@@ -441,10 +497,10 @@ def save_planet_buildings(record, paste):
         return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
     data = record.data
     when = paste.submitted_at
-    planet, _ = MemberPlanet.objects.get_or_create(user=user, game_id=data["planet_game_id"])
+    planet = _planet_by_id(user, data["planet_game_id"])
     if planet.buildings_seen_at and planet.buildings_seen_at > when:
         return Outcome("unchanged", "Neuere Gebäudeliste dieses Planeten vorhanden.", reverse("member_buildings"))
-    planet.buildings_seen_at = when
+    planet.buildings_seen_at, planet.buildings_hidden = when, 0
     if data["slots"] is not None:
         planet.slots = data["slots"]
     planet.save()
@@ -465,3 +521,165 @@ def save_planet_buildings(record, paste):
     where = planet.name or f"Planet {planet.game_id}"
     total = sum(b["count"] for b in data["buildings"])
     return Outcome("updated", f"{where}: {total} Gebäude", reverse("member_buildings"))
+
+
+# --- build queues and buildings per planet (copied pages) ---------------------------------------
+
+
+UNKNOWN_PLANET = (
+    "Planet nicht erkannt. Kopier einmal die Startseite des Spiels, dort stehen deine Planeten mit Koordinaten."
+)
+
+
+def _order_end(order: dict, when: datetime) -> datetime | None:
+    """When an order is done. The page tells the time left and the clock time, but not when it was
+    copied, so the clock time decides unless the page was sent right away."""
+    left, clock, date = order["remaining_seconds"], order["clock"], order["date"]
+    guess = when + timedelta(seconds=left or 0)
+    if clock is None:
+        return None if left is None else guess
+    local = timezone.localtime(guess)
+    days = [(local + timedelta(days=shift)).date() for shift in (-1, 0, 1)]
+    if date is not None:
+        day, month, year = date
+        days = [(year or local.year + shift, month, day) for shift in (-1, 0, 1)]
+    else:
+        days = [(entry.year, entry.month, entry.day) for entry in days]
+    ends = []
+    for year, month, day in days:
+        try:
+            ends.append(timezone.make_aware(datetime(year, month, day, *clock)))
+        except ValueError:  # no such day (29 February) or time
+            continue
+    end = min(ends, key=lambda moment: abs(moment - guess), default=guess)
+    return guess if left is not None and abs(end - guess) < timedelta(seconds=90) else end
+
+
+def _queue_of_page(planet: MemberPlanet, orders: list[dict], when: datetime) -> list[Construction]:
+    """The orders as constructions. One already known from the game API keeps its details."""
+    known = list(planet.constructions.all()) if planet.pk else []
+    result: list[Construction] = []
+    before = None
+    for order in orders:
+        end = _order_end(order, when)
+        same = next(
+            (
+                entry
+                for entry in known
+                if entry.name.casefold() == order["name"].casefold()
+                and entry.completes_at
+                and end
+                and abs(entry.completes_at - end) < timedelta(minutes=3)
+            ),
+            None,
+        )
+        if same is not None:
+            known.remove(same)
+            same.pk = None
+            entry = same
+        else:
+            item = _building("", order["name"])
+            entry = Construction(
+                item=item,
+                game_id=(item.game_id or item.slug if item else order["name"])[:100],
+                name=order["name"],
+                # a waiting order starts when the one before it is done
+                started_at=before if order["waiting"] else None,
+                completes_at=end,
+            )
+        before = entry.completes_at
+        result.append(entry)
+    return result
+
+
+def _store_queue(planet: MemberPlanet, orders: list[Construction], when: datetime) -> None:
+    planet.queue_seen_at = when
+    planet.save()
+    planet.constructions.all().delete()
+    for entry in orders:
+        entry.planet = planet
+    Construction.objects.bulk_create(orders)
+
+
+@handles("build_queue")
+def save_build_queue(record, paste):
+    """Build queues of the start page or of the buildings page, replaced only by a newer page. The
+    ships in production are not part of it and stay as they are."""
+    user, when = paste.submitted_by, paste.submitted_at
+    if user is None:
+        return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
+    url, updated, building, listed = reverse("member_constructions"), 0, 0, set()
+    for entry in record.data["planets"]:
+        planet = _planet_of_page(user, entry)
+        if planet is None:
+            return Outcome("skipped", UNKNOWN_PLANET, url)
+        if planet.pk:
+            listed.add(planet.pk)
+        if planet.queue_seen_at and planet.queue_seen_at > when:
+            continue
+        planet.name, planet.slots = entry["name"] or planet.name, entry["slots"]
+        orders = _queue_of_page(planet, entry["orders"], when)
+        _store_queue(planet, orders, when)
+        listed.add(planet.pk)
+        updated += 1
+        building += len(orders)
+    if record.data["complete"]:
+        # the start page leaves out planets that build nothing
+        idle = MemberPlanet.objects.filter(user=user, galaxy__isnull=False).exclude(pk__in=listed)
+        for planet in idle.exclude(queue_seen_at__gt=when):
+            _store_queue(planet, [], when)
+    if not updated:
+        return Outcome("unchanged", "Neuere Bauschleifen vorhanden.", url)
+    return Outcome("updated", f"{updated} Planeten, {building} Gebäude im Bau", url)
+
+
+@handles("planet_building_list")
+def save_planet_building_list(record, paste):
+    """The buildings of the active planet from a copied buildings page. Types the copy does not show
+    keep what is known about them."""
+    user, when, data = paste.submitted_by, paste.submitted_at, record.data
+    url = reverse("member_buildings")
+    if user is None:
+        return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
+    planet = _planet_of_page(user, data)
+    if planet is None:
+        return Outcome("skipped", UNKNOWN_PLANET, url)
+    if planet.buildings_seen_at and planet.buildings_seen_at > when:
+        return Outcome("unchanged", "Neuere Gebäudeliste dieses Planeten vorhanden.", url)
+    planet.name = data["name"] or planet.name
+    planet.slots = data["slots"] or planet.slots
+    planet.save()
+    in_queue = Counter(entry.name.casefold() for entry in planet.constructions.all())
+    rows, items = {}, set()
+    for entry in data["buildings"]:
+        item = _building("", entry["name"])
+        count, building = entry["count"], in_queue[entry["name"].casefold()]
+        if item:
+            items.add(item.pk)
+        if not count and not building:
+            continue
+        game_id = (item.game_id or item.slug if item else entry["name"])[:100]
+        rows[game_id] = PlanetBuilding(
+            planet=planet,
+            item=item,
+            game_id=game_id,
+            name=entry["name"][:150],
+            count=count,
+            active=count,
+            in_progress=building,
+            level=entry["level"] or None,
+        )
+    missing = data["missing"]
+    if missing:
+        kept = [b for b in planet.buildings.all() if b.item_id not in items and b.game_id not in rows]
+        missing = max(missing - len(kept), 0)
+        for building in kept:
+            building.pk = None
+            rows[building.game_id] = building
+    planet.buildings.all().delete()
+    PlanetBuilding.objects.bulk_create(rows.values())
+    planet.buildings_seen_at, planet.buildings_hidden = when, missing
+    planet.save()
+    total = sum(row.count for row in rows.values())
+    message = f"{planet.name or planet.coords}: {total} Gebäude"
+    return Outcome("updated", message + (f", {missing} Arten fehlen" if missing else ""), url)
