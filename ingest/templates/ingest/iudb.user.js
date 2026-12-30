@@ -100,6 +100,12 @@
   var queue = [];
   var busy = false;
   var badge = null;
+  // Personal responses that do not name the player, by URL: { item, time, player }. They are sent
+  // only when a response that does name the player confirms who is logged in: one just before
+  // (CONFIG.playerWait seconds) or the next one (within CONFIG.playerHold seconds). Another tab may have
+  // logged in another account meanwhile, so the player this tab saw some time ago proves nothing.
+  var held = {};
+  var playerSeen = 0;
 
   // Another player logged in (or another token): forget what was sent and start over.
   function startOver() {
@@ -121,10 +127,29 @@
   function notePlayer(text) {
     var id;
     try { id = JSON.parse(text).playerId; } catch (error) { return; }
-    if (typeof id !== "number" || id === state.player) return;
-    if (state.player !== null) startOver();
+    if (typeof id !== "number") return;
+    var changed = id !== state.player;
+    if (changed && state.player !== null) startOver();
     state.player = id;
-    render();
+    playerSeen = Date.now();
+    releaseHeld();
+    if (changed) render();
+  }
+
+  // The player is known for certain right now: send what this player loaded, drop what may belong to
+  // another one or is too old to tell. A dropped page is sent on the next visit.
+  function releaseHeld() {
+    var waiting = held;
+    held = {};
+    Object.keys(waiting).forEach(function (url) {
+      var entry = waiting[url];
+      var same = entry.player === null || entry.player === state.player;
+      if (same && playerSeen - entry.time <= CONFIG.playerHold * 1000) enqueue(entry.item);
+      else {
+        delete lastText[url];
+        delete lastSent[url];
+      }
+    });
   }
 
   function enqueue(item) {
@@ -147,15 +172,18 @@
     var now = Date.now();
     var recent = lastSent[data.url] && now - lastSent[data.url] < CONFIG.minInterval * 1000;
     var watched = watchedValue(path, data.text);
-    if (lastText[data.url] === data.text) {
+    if (held[data.url]) {
+      // not sent yet: the newest body counts
+    } else if (lastText[data.url] === data.text) {
       if (recent || CONFIG.repeatPaths.indexOf(path) < 0) return;
     } else if (recent && CONFIG.instantPaths.indexOf(path) < 0 && watched === lastWatched[data.url]) return;
     lastText[data.url] = data.text;
     lastSent[data.url] = now;
     lastWatched[data.url] = watched;
     var item = { url: data.url, text: data.text };
-    if (namesPlayer || CONFIG.sharedPaths.indexOf(path) >= 0) enqueue(item);
-    else setTimeout(function () { enqueue(item); }, CONFIG.playerWait * 1000);  // until the player is known
+    var known = state.player !== null && now - playerSeen <= CONFIG.playerWait * 1000;
+    if (namesPlayer || known || CONFIG.sharedPaths.indexOf(path) >= 0) enqueue(item);
+    else held[data.url] = { item: item, time: now, player: state.player };
   });
 
   function next() {

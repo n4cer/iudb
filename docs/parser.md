@@ -103,8 +103,11 @@ What to copy (in-game menu names are German):
   research. When it changes, the body is sent at once, too.
   Paths in `SCRIPT_REPEAT_PATHS` (single system) are sent again unchanged after the interval.
   **Player check:** the token names the member, not who is logged in to the game.
-  The responses in `PLAYER_PATHS` name the logged-in player (`playerId`); the script remembers the
-  id and sends it with the other pages, which wait `SCRIPT_PLAYER_WAIT` seconds for it. iudb
+  The responses in `PLAYER_PATHS` name the logged-in player (`playerId`). The other
+  personal pages, such as the research, are sent only when such a response confirms the player: one at
+  most `SCRIPT_PLAYER_WAIT` seconds before, or the next one within `SCRIPT_PLAYER_HOLD` seconds. If the
+  player has changed or none is named in time, the script drops the page and sends it on the next visit.
+  Scripts that send no player are trusted, except for `UNKNOWN_PLAYER_BLOCK` after a refused page. iudb
   compares it with the `Player.game_id` of the member's name (from the API ranking,
   `@player_check` in `universe/handlers.py`) and refuses pages of another player without storing
   them, except the pages that are the same for everyone (`SHARED_PATHS`). The badge then shows

@@ -107,7 +107,8 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   update run `manage.py reparse --outdated` once.
 - **Pages of another member's account:** when another member's game account was open in the browser, their
   planets could be stored a second time and counted in the wrong plans. A page that shows only planets of
-  another active member is now skipped with a note.
+  another active member is now skipped with a note. The userscript (1.9.0) sends pages that do not name the
+  player, such as the research, only when another page confirms who is logged in; members should update it.
 - **`reparse` with SQLite** no longer fails with "database is locked" when a member saves something
   while more than 200 texts are processed.
 

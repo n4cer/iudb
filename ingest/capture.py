@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -20,6 +21,7 @@ from django.core.exceptions import RequestDataTooBig
 from django.http import Http404, HttpResponse, JsonResponse
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -76,7 +78,7 @@ PLAYER_PATHS = (
 # The same for every player: taken no matter who is logged in.
 SHARED_PATHS = ("/ranking/overview", "/galaxies", "/galaxy/systems", "/galaxy/system")
 # Bump when the script changes, so the userscript managers offer the update.
-SCRIPT_VERSION = "1.8.0"
+SCRIPT_VERSION = "1.9.0"
 # The script sends each URL at most once per this many seconds: the game reloads some views in
 # the background (/research about every 30 seconds) with a slightly different body each time.
 SCRIPT_MIN_INTERVAL = 600
@@ -89,9 +91,14 @@ SCRIPT_WATCHED = {"/research": ["activeResearch", "research_id"]}
 # Paths whose unchanged body is sent again after SCRIPT_MIN_INTERVAL: iudb decides whether the
 # visit counts as a new observation (``handlers.refreshes``).
 SCRIPT_REPEAT_PATHS = ("/galaxy/system",)
-# Personal responses without a player id wait this many seconds, so that the player is known
-# when they load before ``/planet`` (first page, or another player logged in).
+# Personal responses without a player id are sent only if a response with one confirms who is logged
+# in: at most this many seconds before, or the next one within SCRIPT_PLAYER_HOLD seconds. Others are
+# dropped and sent on the next visit.
 SCRIPT_PLAYER_WAIT = 3
+SCRIPT_PLAYER_HOLD = 60
+# Old scripts send no player. After a refused page of another player, their personal pages without a
+# player id are refused for this time, longer than the hour in which refusals are logged only once.
+UNKNOWN_PLAYER_BLOCK = timedelta(hours=2)
 SOURCE = "Userscript"
 
 
@@ -140,6 +147,15 @@ def _refuse_other_player(request, token: ApiToken, name: str) -> JsonResponse:
     return _answer(200, message, wrong_player=True)
 
 
+def _player_uncertain(path: str, player_id: int | None, user) -> bool:
+    """A personal page that names no player, from a script that does not tell either, while
+    another player was logged in to the game a short time ago."""
+    if player_id is not None or path in SHARED_PATHS or path in PLAYER_PATHS:
+        return False
+    since = timezone.now() - UNKNOWN_PLAYER_BLOCK
+    return AuditEvent.objects.filter(user=user, action="capture.other_player", created_at__gte=since).exists()
+
+
 @login_not_required  # authenticated by the access token, not by the session
 @csrf_exempt  # no cookie is used, so there is nothing to forge
 @never_cache
@@ -178,6 +194,13 @@ def capture(request):
     if other:
         token.touch_capture(version)  # the hook works
         return _refuse_other_player(request, token, other)
+    if _player_uncertain(page.path, player_id, token.user):
+        token.touch_capture(version)
+        message = (
+            "Nicht gespeichert: Im Spiel war vor Kurzem ein anderer Spieler angemeldet, und diese Seite nennt keinen. "
+            "Bitte aktualisiere das Userscript."
+        )
+        return _answer(200, message, wrong_player=True)
 
     if page.path in WITH_URL:
         source_url = page.path + (f"?{page.query}" if page.query else "")
@@ -233,6 +256,7 @@ def userscript(request):
                 "playerPaths": list(PLAYER_PATHS),
                 "sharedPaths": list(SHARED_PATHS),
                 "playerWait": SCRIPT_PLAYER_WAIT,
+                "playerHold": SCRIPT_PLAYER_HOLD,
             }
         ),
     }

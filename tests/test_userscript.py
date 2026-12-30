@@ -16,6 +16,8 @@ from ingest.capture import (
     PLAYER_PATHS,
     SCRIPT_INSTANT_PATHS,
     SCRIPT_MIN_INTERVAL,
+    SCRIPT_PLAYER_HOLD,
+    SCRIPT_PLAYER_WAIT,
     SCRIPT_VERSION,
     SHARED_PATHS,
     game_hosts,
@@ -323,6 +325,30 @@ def test_unknown_own_id_refuses_nothing(member, game_id):
     assert Paste.objects.count() == 1
 
 
+def test_pages_without_a_player_wait_after_a_refusal(member):
+    """Old scripts do not tell the player. Shortly after another one was seen, that is not enough."""
+    Player.objects.create(name="Mitglied", game_id=40)
+    Player.objects.create(name="Zweiter", game_id=1)
+    _, plain = ApiToken.create(user=member, name="t")
+    research, url = fixture_text("api_research_2026-12-10.json"), f"{API}/research"
+    assert send(plain, fixture_text(FLEET), url=f"{API}/fleet").json()["wrong_player"]
+    answer = send(plain, research, url=url).json()
+    assert answer["wrong_player"] and "aktualisiere das Userscript" in answer["message"]
+    assert not Paste.objects.exists()
+    assert "wrong_player" not in send(plain, fixture_text(SYSTEM)).json()  # the same for everyone
+    assert "wrong_player" not in send(plain, research, url=url, player=40).json()
+    AuditEvent.objects.update(created_at=timezone.now() - timedelta(hours=3))
+    assert "wrong_player" not in send(plain, research + " ", url=url).json()
+
+
+def test_scripts_without_a_player_still_work(member):
+    Player.objects.create(name="Mitglied", game_id=40)
+    _, plain = ApiToken.create(user=member, name="t")
+    research = fixture_text("api_research_2026-12-10.json")
+    assert "wrong_player" not in send(plain, research, url=f"{API}/research").json()
+    assert Paste.objects.count() == 1
+
+
 def test_player_and_shared_paths_are_captured():
     assert set(PLAYER_PATHS) | set(SHARED_PATHS) <= set(CAPTURE_PATHS)
     assert not set(PLAYER_PATHS) & set(SHARED_PATHS)
@@ -353,6 +379,7 @@ def test_userscript_is_served_without_login():
     assert f"// @version      {SCRIPT_VERSION}" in script and f'"version": "{SCRIPT_VERSION}"' in script
     assert f'"minInterval": {SCRIPT_MIN_INTERVAL}' in script
     assert '"instantPaths": ["/messages/fleet-reports", "/galaxy/system"]' in script
+    assert f'"playerWait": {SCRIPT_PLAYER_WAIT}, "playerHold": {SCRIPT_PLAYER_HOLD}' in script
     assert '"repeatPaths": ["/galaxy/system"]' in script
     assert '"watched": {"/research": ["activeResearch", "research_id"]}' in script
     # only paths the script captures, and never one the game reloads in the background

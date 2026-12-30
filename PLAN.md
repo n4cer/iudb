@@ -1083,7 +1083,8 @@ rules allow while sitting. No game passwords or sitter logins are stored (design
 
 Second barrier, since 2026-12-31 (`techtree/handlers.py`, `_of_another_member`): build queues and
 buildings, captured or copied, are skipped if all their known planets belong to another active member. Pages
-without planets, such as the research, are not covered.
+without planets, such as the research, are covered by the script since 1.9.0: it sends them only when another
+response confirms the player at about the same time.
 
 ### Admins act for another member
 
