@@ -903,7 +903,9 @@ Open:
 - Tokens have no scopes: one token serves the userscript and MCP. Add scopes if members want a
   read-only token.
 - More tools on demand. Done 2026-12-23: `solar_system`, `transfer_ranking`,
-  `alliance_treasury`, `member_buildings`, and `get_alliance` with the score history.
+  `alliance_treasury`, `member_buildings`, and `get_alliance` with the score history. Done
+  2026-12-31: `build_plans`, `team_goals` and `team_need` (read-only).
+- Write tools for the planning: put a goal on the own plan, take on a part of a team goal.
 - Which questions members actually ask; adjust tool descriptions if the assistant picks the
   wrong tool.
 

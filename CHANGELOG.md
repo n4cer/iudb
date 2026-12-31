@@ -8,6 +8,11 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 
 ## [Unreleased]
 
+### Added
+
+- **MCP tools for the planning** (read-only): `build_plans`, `team_goals` and `team_need`, with the
+  same rights as the pages.
+
 ## [0.6.0] - 2026-12-31
 
 ### Updating from 0.5.0

@@ -169,21 +169,39 @@ def _page(request, outlook: Outlook, team: Team, member: MemberState | None, **c
     return render(request, "planning/plan_detail.html", context)
 
 
-@submit_required
-def plan_detail(request, pk):
-    plan = get_object_or_404(BuildPlan.objects.select_related("user"), pk=pk)
-    now, goals = timezone.now(), list(plan.goals.select_related("item"))
-    if not plan.visible_to(request.user):
+@dataclass
+class PlanView:
+    """A plan worked out for the member who looks at it."""
+
+    outlook: Outlook
+    goals: list[PlanGoal]
+    team: Team  # only the member it is worked out for
+    member: MemberState | None  # None for a new start
+    as_template: bool = False  # the goals of somebody else's plan, with the viewer's own progress
+
+
+def view_plan(plan: BuildPlan, viewer, now: datetime) -> PlanView:
+    """What ``viewer`` may see of the plan, for the page and the MCP tool; raises ``PermissionDenied``."""
+    goals, user, as_template = list(plan.goals.select_related("item")), plan.user, False
+    if not plan.visible_to(viewer):
         if not plan.is_template:
             raise PermissionDenied("Diesen Ausbauplan sehen nur das Mitglied selbst, HC, HP und Admins.")
         # the goals only, worked out for the member who looks at them
         goals = [PlanGoal(pk=goal.pk, item=goal.item, amount=goal.amount) for goal in goals]
-        team = Team([request.user], now)
-        member = None if plan.from_scratch else team.states[request.user.pk]
-        return _page(request, look(plan, goals, member, team.catalog, now), team, member, as_template=True)
-    team = Team([plan.user], now)
-    member = None if plan.from_scratch else team.states[plan.user_id]
-    outlook = look(plan, goals, member, team.catalog, now)
+        user, as_template = viewer, True
+    team = Team([user], now)
+    member = None if plan.from_scratch else team.states[user.pk]
+    return PlanView(look(plan, goals, member, team.catalog, now), goals, team, member, as_template)
+
+
+@submit_required
+def plan_detail(request, pk):
+    plan = get_object_or_404(BuildPlan.objects.select_related("user"), pk=pk)
+    now = timezone.now()
+    view = view_plan(plan, request.user, now)
+    outlook, goals, team, member = view.outlook, view.goals, view.team, view.member
+    if view.as_template:
+        return _page(request, outlook, team, member, as_template=True)
     if plan.user_id != request.user.pk:
         return _page(request, outlook, team, member)
     amount = request.GET.get("anzahl", "")

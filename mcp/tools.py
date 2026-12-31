@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.db.models import Prefetch, Q
 from django.urls import reverse
 from django.utils import timezone
@@ -41,6 +42,13 @@ from logistics.booking import BookingError, book_claim, book_delivery
 from logistics.incoming import shipments_by_order
 from logistics.models import Offer, OfferClaim, OfferLine, Order, OrderLine
 from logistics.views import TRANSFER_PERIODS, period_start, transfer_rankings
+from planning.advice import advice
+from planning.evaluate import Evaluation, evaluate_goals
+from planning.forecast import at
+from planning.models import BuildPlan, TeamGoal
+from planning.outlook import Outlook, look, with_goals
+from planning.team import PartState, Team, TeamGoalState, goals_with_parts, open_parts, team_members, team_need
+from planning.views import PlanView, view_plan
 from scans.filters import PROPERTY_FILTERS, SORTS, ScanFilterForm, UnscannedFilterForm
 from scans.models import Planet, ScanClaim
 from scans.queries import scanned_planets, unscanned_planets
@@ -137,6 +145,13 @@ def _limit(args: dict, default: int = 20) -> int:
     if not isinstance(value, int) or value < 1:
         raise ToolError("limit muss eine positive ganze Zahl sein.")
     return min(value, MAX_LIMIT)
+
+
+def _id(args: dict) -> int:
+    value = args["id"]
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 < value < 2**63:
+        raise ToolError("id muss eine positive ganze Zahl sein.")
+    return value
 
 
 def _coords(args: dict, key: str = "coords") -> tuple[int, int, int]:
@@ -1391,6 +1406,342 @@ def tech_plan(ctx: Context, args: dict) -> dict:
         "personal_factors": plan.personal,
         "unknown_costs": [step.name for step in plan.unknown_cost],
         "cycle": plan.cycle,
+    }
+
+
+# --- planning ----------------------------------------------------------------------------------
+
+
+def _planning_allowed(ctx: Context):
+    if not ctx.user.can_submit:
+        raise ToolError("Pläne und Teamziele sind für Gäste nicht freigegeben.")
+
+
+def _leaders_only(ctx: Context):
+    if not ctx.user.can_manage_members:
+        raise ToolError("Das sehen nur Admins, HP und HC.")
+
+
+def _plan_head(ctx: Context, plan: BuildPlan) -> dict:
+    return {
+        "id": plan.pk,
+        "url": ctx.base_url(plan.get_absolute_url()),
+        "name": plan.name,
+        "member": plan.user.username,
+        "active": plan.is_active,
+        "template": plan.is_template,
+        "from_scratch": plan.from_scratch,
+    }
+
+
+def _run(run, planet_name) -> dict:
+    """A step with its dates; ``planet_name`` turns a place into the name of the planet."""
+    return {
+        "step": run.step.title,
+        "kind": run.step.item.get_kind_display(),
+        "planet": planet_name(run.step.place) or None,
+        "can_start_now": run.starts_now or run.queue_now,
+        "starts_at": _date(run.start_at),
+        "ends_at": _date(run.end_at),
+        "waits": run.reason or None,
+        "first_costs": dict(run.first_costs),
+    }
+
+
+def _plan_summary(ctx: Context, outlook: Outlook) -> dict:
+    result = outlook.result
+    planet_name = result.member.planet_name if result.member else str
+    return {
+        **_plan_head(ctx, outlook.plan),
+        "goals": len(result.goals),
+        "goals_done": result.done_count,
+        "percent": outlook.percent,
+        "finish_at": _date(outlook.finish),
+        "now": [_run(run, planet_name) for run in outlook.current],
+        "next": [_run(run, planet_name) for run in outlook.coming],
+    }
+
+
+def _resource_needs(result: Evaluation) -> list[dict]:
+    return [
+        {
+            "name": row.name,
+            "need": row.need,
+            "have": None if row.have is None else round(row.have),
+            "missing": row.missing,
+            "per_hour": _round(row.per_hour),
+        }
+        for row in result.resources
+    ]
+
+
+def _plan_details(ctx: Context, view: PlanView, now) -> dict:
+    outlook, result, forecast = view.outlook, view.outlook.result, view.outlook.forecast
+    runs = {id(run.step): run for run in forecast.runs} if forecast else {}
+    planet_name = view.member.planet_name if view.member else str
+    goals = []
+    for index, state in enumerate(result.goals):
+        steps = []
+        for step in state.steps:
+            run = runs.get(id(step))
+            steps.append(
+                {
+                    "step": step.title,
+                    "kind": step.item.get_kind_display(),
+                    "planet": planet_name(step.place) or None,
+                    "costs": dict(step.costs),
+                    "fp": step.fp,
+                    "costs_unknown": step.unknown,
+                    "starts_at": _date(run.start_at) if run else None,
+                    "ends_at": _date(run.end_at) if run else None,
+                }
+            )
+        goals.append(
+            {
+                "goal": state.goal.title,
+                "kind": state.goal.item.get_kind_display(),
+                "planet": state.planet or None,
+                "wanted": state.goal.amount,
+                "have": state.have,
+                "under_construction": state.running,
+                "done": state.done,
+                "finish_at": _date(forecast.finish_of(index)) if forecast and not state.done else None,
+                "steps": steps,
+                "notes": state.notes,
+            }
+        )
+    own = outlook.plan.user_id == ctx.user.pk
+    return {
+        **_plan_summary(ctx, outlook),
+        "progress_of": None if view.member is None else view.member.user.username,
+        "goals": goals,
+        "resources": _resource_needs(result),
+        "stock_seen_at": _date(result.stock.oldest),
+        "total_fp": result.fp,
+        "fp_per_hour": _round(result.rate),
+        "time_goes_into": [
+            {"what": label, "hours": _round(hours)} for _, label, hours in (forecast.split() if forecast else [])
+        ],
+        "hints": [hint.text for hint in forecast.hints] if forecast else [],
+        "suggestions": [
+            {"text": entry.text, "saves_hours": _round(entry.saves)}
+            for entry in (advice(outlook, view.goals, view.team.catalog, now) if own else [])
+        ],
+        "cycle": result.cycle,
+    }
+
+
+def _own_plans(ctx: Context, now) -> dict:
+    team = Team([ctx.user], now)
+    plans = with_goals(BuildPlan.objects.filter(user=ctx.user).select_related("user"))
+    outlooks = [
+        look(plan, list(plan.goals.all()), None if plan.from_scratch else team.states[ctx.user.pk], team.catalog, now)
+        for plan in plans
+    ]
+    return {"url": ctx.base_url(reverse("plan_list")), "plans": [_plan_summary(ctx, outlook) for outlook in outlooks]}
+
+
+def _template_plans(ctx: Context, now) -> dict:
+    plans = BuildPlan.objects.filter(is_template=True, user__is_active=True).exclude(user=ctx.user)
+    return {
+        "url": ctx.base_url(reverse("plan_list")),
+        "plans": [
+            {
+                # which plan its owner follows is not shown to others
+                **{key: value for key, value in _plan_head(ctx, plan).items() if key != "active"},
+                "goals": [goal.title for goal in plan.goals.all()],
+            }
+            for plan in with_goals(plans.select_related("user"))
+        ],
+    }
+
+
+def _member_plans(ctx: Context, now) -> dict:
+    _leaders_only(ctx)
+    team = Team(team_members(), now)
+    others = {}
+    for plan in BuildPlan.objects.filter(user__in=team.members, is_active=False).select_related("user"):
+        others.setdefault(plan.user_id, []).append(_plan_head(ctx, plan))
+    rows = []
+    for user in team.members:
+        outlook = team.outlooks[user.pk]
+        rows.append(
+            {
+                "member": user.username,
+                "active_plan": _plan_summary(ctx, outlook) if outlook.plan else None,
+                "other_plans": others.get(user.pk, []),
+            }
+        )
+    return {"url": ctx.base_url(reverse("member_plans")), "members": rows}
+
+
+PLAN_SCOPES = {"mine": _own_plans, "templates": _template_plans, "members": _member_plans}
+
+
+@tool(
+    "build_plans",
+    "Ausbaupläne",
+    "Ausbaupläne („Meine Planung“) mit Fortschritt, was jetzt gestartet werden kann (now), was als Nächstes kommt "
+    "(next) und wann alles fertig ist. Ohne Angaben meine Pläne; active ist der Plan, dem ich folge. Mit id ein "
+    "Plan im Einzelnen: Ziele mit Schritten und Terminen, fehlende Rohstoffe, was bremst, und Vorschläge, die Zeit "
+    "sparen. Bei Vorlagen anderer gilt der Fortschritt für mich (progress_of). Die Termine sind eine Schätzung; "
+    "from_scratch: Neustart ab null, ohne Termine.",
+    {
+        "id": {"type": "integer", "description": "nur dieser Plan, mit allen Einzelheiten"},
+        "scope": {
+            "type": "string",
+            "enum": list(PLAN_SCOPES),
+            "description": "mine: meine (Standard); templates: Vorlagen anderer; members: Pläne aller Mitglieder "
+            "(nur Admins, HP und HC)",
+        },
+    },
+)
+def build_plans(ctx: Context, args: dict) -> dict:
+    _planning_allowed(ctx)
+    now = timezone.now()
+    if args.get("id") is not None:
+        plan = BuildPlan.objects.select_related("user").filter(pk=_id(args)).first()
+        if plan is None:
+            raise ToolError("Diesen Ausbauplan gibt es nicht.")
+        try:
+            view = view_plan(plan, ctx.user, now)
+        except PermissionDenied as error:
+            raise ToolError(str(error)) from error
+        details = _plan_details(ctx, view, now)
+        if view.as_template:
+            del details["active"]
+        return details
+    scope = args.get("scope") or "mine"
+    if scope not in PLAN_SCOPES:
+        raise ToolError("scope: mine, templates oder members.")
+    return PLAN_SCOPES[scope](ctx, now)
+
+
+def _team_part(state: PartState, now, with_members: bool) -> dict:
+    part = state.part
+    row = {
+        "what": part.title,
+        "kind": part.item.get_kind_display(),
+        "for": part.get_mode_display(),
+        "amount": part.amount,
+        "reached": state.reached,
+        "percent": state.percent,
+        "finish_at": None if state.reached else _date(at(now, state.hours)),
+        "taken_by": [entry.user.username for entry in state.takers],
+        "without_plan": [entry.user.username for entry in state.unplanned],
+    }
+    if part.together:
+        row |= {"have": state.have, "pledged": state.pledged, "unpledged": state.unpledged}
+    else:
+        row |= {"members_wanted": state.wanted, "members_done": state.done_count, "open_places": state.open_places}
+    if with_members:
+        row["members"] = [
+            {
+                "member": entry.user.username,
+                "responsible": entry.responsible,
+                "have": entry.state.have,
+                "pledged": entry.assignment.amount if part.together and entry.assignment else None,
+                "done": entry.done,
+                "finish_at": _date(entry.finish) if entry.open else None,
+            }
+            for entry in state.members
+        ]
+    return row
+
+
+def _team_goal(ctx: Context, state: TeamGoalState, with_members: bool = False) -> dict:
+    goal = state.goal
+    return {
+        "id": goal.pk,
+        "url": ctx.base_url(goal.get_absolute_url()),
+        "title": goal.title,
+        "note": goal.note or None,
+        "due": goal.due.isoformat() if goal.due else None,
+        "closed_at": _date(goal.closed_at),
+        "reached": state.reached,
+        "percent": state.percent,
+        "finish_at": _date(state.finish),
+        "overdue": state.overdue,
+        "late": state.late,
+        "parts": [_team_part(part, state.now, with_members) for part in state.parts],
+    }
+
+
+@tool(
+    "team_goals",
+    "Teamziele",
+    "Teamziele der Allianz mit ihren Teilen: für wen (Jeder, Einige, Alle zusammen), Fortschritt, wer etwas "
+    "übernommen hat, wie viele Plätze (open_places) oder Stück (unpledged) noch offen sind und wann die aktiven "
+    "Pläne der Mitglieder es schaffen (late: erst nach dem Datum; without_plan: zuständig, aber nicht im aktiven "
+    "Plan). mine ist, was ich noch tun muss. Mit id ein Teamziel mit dem Stand jedes Mitglieds und dem, was mir "
+    "dafür fehlt.",
+    {"id": {"type": "integer", "description": "nur dieses Teamziel, auch ein abgeschlossenes"}},
+)
+def team_goals(ctx: Context, args: dict) -> dict:
+    _planning_allowed(ctx)
+    single = args.get("id") is not None
+    goals = goals_with_parts(TeamGoal.objects.filter(pk=_id(args)) if single else None)
+    team = Team(team_members(), timezone.now())
+    states = team.goals(goals)
+    if single and not states:
+        raise ToolError("Dieses Teamziel gibt es nicht.")
+    mine = open_parts(states, ctx.user)
+    answer = {
+        "url": ctx.base_url(reverse("team_goals")),
+        "goals": [_team_goal(ctx, state, with_members=single) for state in states],
+        "mine": [
+            {
+                "goal": entry.goal.title,
+                "what": entry.state.goal.title,
+                "have": entry.state.have,
+                "in_active_plan": entry.planned,
+                "finish_at": _date(entry.finish),
+            }
+            for entry in mine
+        ],
+    }
+    if single:
+        need = evaluate_goals(team.states[ctx.user.pk], [entry.state.goal for entry in mine], team.catalog)
+        answer["my_need"] = {"fp": need.fp, "resources": _resource_needs(need)}
+    return answer
+
+
+@tool(
+    "team_need",
+    "Bedarf für die Teamziele",
+    "Was allen Mitgliedern zusammen und jedem einzelnen für die offenen Teile der Teamziele an Rohstoffen fehlt, "
+    "mit allen Voraussetzungen, und wer mehr hat, als die eigenen Teamziele brauchen (spare). Nur für Admins, HP "
+    "und HC.",
+    {},
+)
+def team_need_tool(ctx: Context, args: dict) -> dict:
+    _planning_allowed(ctx)
+    _leaders_only(ctx)
+    team = Team(team_members(), timezone.now())
+    need = team_need(team, team.goals(goals_with_parts()))
+    return {
+        "url": ctx.base_url(reverse("team_need")),
+        "resources": [
+            {
+                "name": name,
+                "need": need.needed[index],
+                "missing": need.missing[index],
+                "spare": [{"member": user.username, "amount": amount} for user, amount in need.spare[index]],
+            }
+            for index, (_, name) in enumerate(need.names)
+        ],
+        "members": [
+            {
+                "member": user.username,
+                "steps": result.step_count,
+                "fp": result.fp,
+                "resources": _resource_needs(result),
+            }
+            for user, result, _ in need.rows
+        ],
+        "stock_unknown": [user.username for user in need.without_stock],
+        "note": "missing enthält Mitglieder mit unbekanntem Bestand (stock_unknown) nicht. spare ist nicht "
+        "gegengerechnet und berücksichtigt nicht, was jemand für den eigenen Plan zurücklegt.",
     }
 
 

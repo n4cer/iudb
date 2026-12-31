@@ -94,3 +94,6 @@ Progress comes from the pasted pages. Who does not paste can tick a part off by 
 | See team goals, take on parts, contribute | no | yes | yes |
 | Create, change and close team goals, assign others | no | no | yes |
 | "Mitgliederpläne", "Bedarf" | no | no | yes |
+
+The MCP tools `build_plans`, `team_goals` and `team_need` read the same with the same rights (see
+[mcp.md](mcp.md)).
