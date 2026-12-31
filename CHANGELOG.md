@@ -28,6 +28,7 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   the air counts from when it lands.
 - **Who can help out:** for what no own planet has, the plan names open offers and members who have it in
   stock, both with the flight time. What they need for their own next orders is left out.
+- **Flight time of offers:** the list of offers and each offer show how long it flies to the member's planets.
 
 ### Fixed
 

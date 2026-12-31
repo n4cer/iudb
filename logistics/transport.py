@@ -17,8 +17,9 @@ from django.db.models import Q
 from fleet.flight_time import flight_seconds, speed_of
 from fleet.models import DELIVERY_MISSIONS, OUTBOUND, UNLOADING, Flight
 from ingest.parsers.util import parse_coords
-from logistics.calculator import SPACE, capacities, cargo_class
 from techtree.models import Resource, TechItem
+
+from .calculator import SPACE, capacities, cargo_class
 
 UNLOAD = 5 / 60  # hours; the same in all flights seen so far
 BACK = ("Rückflug", "Zurückgerufen")  # the target of such a flight is the planet the ships belong to
@@ -89,7 +90,7 @@ class Trip:
         return list(Counter(ship.item.name for ship in self.ships).items())
 
 
-def _hours(origin: str, target: str, item: TechItem) -> float | None:
+def one_way(origin: str, target: str, item: TechItem) -> float | None:
     """One way with a ship of this type; None if that is not known."""
     a, b, speed = parse_coords(origin), parse_coords(target), speed_of(item.name, item)
     seconds = flight_seconds(a, b, speed) if a and b and speed else None
@@ -124,7 +125,7 @@ class Transporters:
         for home, ships in traffic.ships.items():
             for hours, name, count, place in ships:
                 item = by_name.get(name.casefold())
-                back = _hours(place, home, item) if item else None
+                back = one_way(place, home, item) if item else None
                 if back is not None:
                     self._add(home, item, count, max(hours, 0) + back)
 
@@ -138,7 +139,7 @@ class Transporters:
         needs: Counter = Counter()
         for key, amount in amounts.items():
             needs[cargo_class(key)] += amount * SPACE.get(key, 1)
-        able = [(ship, _hours(origin, target, ship.item)) for ship in self.at.get(origin, ())]
+        able = [(ship, one_way(origin, target, ship.item)) for ship in self.at.get(origin, ())]
         able = [(ship, hours) for ship, hours in able if hours is not None and any(ship.room.get(k) for k in needs)]
         if not able or any(not any(ship.room.get(name) for ship, _ in able) for name in needs):
             return None

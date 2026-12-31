@@ -1,13 +1,20 @@
 """Offers: members offer resources or ships, others claim parts for one of their planets."""
 
 import pytest
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import AuditEvent
+from core.models import SiteSettings
+from fleet.flight_time import Speed, flight_seconds
+from fleet.models import FleetSnapshot, ShipStock
 from logistics.models import Offer, OfferClaim, OfferLine
-from techtree.models import Resource, TechItem
+from logistics.offer_flights import offer_flights
+from mcp.tools import TOOLS, Context
+from techtree.models import MemberPlanet, Resource, TechItem
 
 pytestmark = pytest.mark.django_db
 
@@ -215,3 +222,68 @@ def test_only_provider_or_manager_assigns_a_recipient(member_client, member, tak
     member_client.post(reverse("offer_cancel", args=[offer.pk]))
     assign(member_client, other)
     assert OfferClaim.objects.count() == 2
+
+
+# --- flight times to the planets of who looks at it ----------------------------------------------------
+
+
+@pytest.fixture
+def flying(offer, member, items):
+    """The provider has one Systrans on the planet of the offer; only the iron is left."""
+    items["ship"].attributes = {
+        "ship_tables": {
+            "Flugdaten": [["Geschwindigkeit Sol", 370], ["Geschwindigkeit Gal", 3900]],
+            "Ladekapazität": [["Klasse 1", 600]],
+        }
+    }
+    items["ship"].save()
+    snapshot = FleetSnapshot.objects.create(user=member, galaxy=3, system=42, position=3, observed_at=timezone.now())
+    ShipStock.objects.create(snapshot=snapshot, name="Systrans", item=items["ship"], count=1)
+    offer.lines.filter(ship__isnull=False).delete()
+    return offer
+
+
+def test_flight_times_on_the_pages(flying, taker, member_client, make_user):
+    MemberPlanet.objects.create(user=taker.user, name="Kolonie", galaxy=3, system=42, position=5, game_id=5)
+    MemberPlanet.objects.create(user=taker.user, name="Fern", galaxy=1, system=2, position=3, game_id=6)
+    seconds = flight_seconds((3, 42, 3), (3, 42, 5), Speed(370, 3900))
+    near, home, far = offer_flights([flying], taker.user, timezone.now())[flying.pk]
+    assert (near.name, near.rounds, round(near.hours * 3600)) == ("Kolonie", 2, seconds)
+    assert home.name == "3:50:1" and home.hours > near.hours and far.far and far.hours is None
+    page = taker.get(flying.get_absolute_url()).content.decode()
+    for text in ("Flugzeit zu deinen Planeten", "2 Std. 21 Min., 2 Flüge für alles", "andere Galaxie, unbekannt"):
+        assert text in page, text
+    listed = taker.get(reverse("offer_list")).content.decode()
+    assert "2 Std. 21 Min. Flug nach Kolonie" in listed and "Fern" not in listed
+    assert "Flug nach" not in member_client.get(reverse("offer_list")).content.decode()  # the own offer
+    context = Context(user=taker.user, site=SiteSettings.load(), base_url=lambda path: path)
+    [row] = TOOLS["offers"].run(context, {})["offers"]
+    assert [entry["flight_minutes"] is None for entry in row["flights_to_my_planets"]] == [False, False, True]
+    client = Client()
+    client.force_login(make_user("gast", "guest"))
+    assert "Flug nach" not in client.get(reverse("offer_list")).content.decode()
+
+
+def test_offered_ships_fly_on_their_own(flying, taker, items):
+    flying.lines.all().delete()
+    line = OfferLine.objects.create(offer=flying, ship=items["ship"], quantity=1)
+    ShipStock.objects.all().delete()
+    [flight] = offer_flights([flying], taker.user, timezone.now())[flying.pk]
+    assert flight.hours == flight_seconds((3, 42, 3), (3, 50, 1), Speed(370, 3900)) / 3600
+    OfferLine.objects.create(offer=flying, resource=items["eisen"], quantity=10)
+    offer = Offer.objects.get(pk=line.offer_id)
+    assert offer_flights([offer], taker.user, timezone.now())[offer.pk][0].hours is None  # nothing for the iron
+
+
+def test_the_list_needs_no_more_queries_for_more_offers(flying, taker, items, make_user):
+    def queries():
+        with CaptureQueriesContext(connection) as found:
+            taker.get(reverse("offer_list"))
+        return len(found)
+
+    queries()  # fills the caches
+    before = queries()
+    for number in range(5):
+        offer = Offer.objects.create(provider=make_user(f"m{number}"), galaxy=3, system=10, position=number + 1)
+        OfferLine.objects.create(offer=offer, resource=items["eisen"], quantity=10)
+    assert queries() <= before

@@ -1,0 +1,1 @@
+{% load iudb %}{% if f.hours is not None %}{{ f.hours|hours_text }}{% if f.rounds > 1 %}, {{ f.rounds }} Flüge für alles{% endif %}{% elif f.far %}andere Galaxie, unbekannt{% else %}unbekannt{% endif %}

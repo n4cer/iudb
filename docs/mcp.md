@@ -62,7 +62,7 @@ one named "MCP" can be revoked on its own) and sends it as `Authorization: Beare
 | `solar_system` | one solar system like its page: center, feature, every position with type, owner, diplomacy, mark of the owner, reservation, survey claim, surveys on their way and the latest geo scan; `visible_to`: members who see the system | `universe`, `scans`, `fleet.surveys_by_coords` |
 | `absences` | current and upcoming absences of members | `accounts.Absence` |
 | `orders` | orders with what is still missing and what is on its way (`under_way`, from the active flights, with economy access only; open by default; mine; one by id) | `logistics` |
-| `offers` | offers of spare resources or ships with what is still available and who claimed what (open by default; mine; by item; one by id) | `logistics` |
+| `offers` | offers of spare resources or ships with what is still available, who claimed what and the flight time to the member's planets (open by default; mine; by item; one by id) | `logistics` |
 | `economy` | stock, production per hour and storage per member and planet from the latest pasted sidebar, FP per hour, nearly full storage, totals (the credit balance once per member), credits with tax and welfare from the game API; filter by member, resource, nearly full | `economy.PlanetStatus` |
 | `transfer_ranking` | the transfer page's rankings (sent, received, balance) for 7, 30, 90 days or all, with points, amounts, handed-over ships and treasury bookings; filter by player | `logistics.views.transfer_rankings` |
 | `alliance_treasury` | treasury balance and tax settings from the latest treasury page, deposits and payouts per member, recent bookings; filter by member | `economy.TreasurySnapshot`, `TreasuryTransaction` |

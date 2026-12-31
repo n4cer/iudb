@@ -42,6 +42,17 @@
 </table>
 </div>
 
+{% if flights %}
+<h4>Flugzeit zu deinen Planeten</h4>
+<div class="overflow-auto">
+<table class="compact">
+  <thead><tr><th>Planet</th><th>Flug</th></tr></thead>
+  <tbody>{% for f in flights %}<tr><td>{{ f.name }}{% if f.name != f.place %} <small class="muted">{{ f.place }}</small>{% endif %}</td><td>{% include "logistics/_offer_flight.html" %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+<p class="muted"><small>Eine Strecke, für alles, was noch frei ist, mit den Schiffen von {{ offer.provider }} auf {{ offer.coords }}. „Unbekannt“ heißt: iudb kennt dort kein passendes Schiff oder keine Flugzeit in die andere Galaxie.</small></p>
+{% endif %}
+
 {% if claim_form %}
 <article id="annehmen">
   <h4>Annehmen</h4>

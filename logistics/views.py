@@ -43,6 +43,7 @@ from .models import (
     TransferItem,
     TransferShip,
 )
+from .offer_flights import offer_flights
 from .ship_values import RESOURCE_FIELDS, apply_value, ranking_costs, tech_costs
 
 TRANSFER_PERIODS = [("7", "7 Tage"), ("30", "30 Tage"), ("90", "90 Tage"), ("all", "alle")]
@@ -355,8 +356,10 @@ def offer_list(request):
     if mine:
         offers = offers.filter(Q(provider=request.user) | Q(lines__claims__claimer=request.user)).distinct()
     page = Paginator(offers, 50).get_page(request.GET.get("page"))
+    flights = offer_flights(page, request.user, timezone.now())
     for offer in page:
         offer.claimable = offer.can_claim(request.user)
+        offer.flight = next(iter(flights.get(offer.pk, [])), None)  # to the planet that is reached first
     context = {"form": form, "page": page, "status": status, "mine": mine}
     return render(request, "logistics/offer_list.html", context)
 
@@ -440,6 +443,7 @@ def offer_detail(request, pk):
         "offer": offer,
         "lines": lines,
         "claims": claims,
+        "flights": offer_flights([offer], request.user, timezone.now()).get(offer.pk, []),
         "claim_form": claim_form,
         "assign_form": assign_form,
         "can_manage": offer.can_manage(request.user),

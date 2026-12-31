@@ -42,6 +42,7 @@ from ingest.services import submit
 from logistics.booking import BookingError, book_claim, book_delivery, form_messages
 from logistics.incoming import shipments_by_order
 from logistics.models import Offer, OfferClaim, OfferLine, Order, OrderLine
+from logistics.offer_flights import offer_flights
 from logistics.views import TRANSFER_PERIODS, period_start, transfer_rankings
 from planning.advice import advice
 from planning.changes import (
@@ -833,7 +834,8 @@ def orders(ctx: Context, args: dict) -> dict:
     "offers",
     "Angebote",
     "Angebote von Rohstoffen und Schiffen, die Mitglieder übrig haben, mit dem, was noch zu haben ist, und wer "
-    "schon etwas angenommen hat. Standard: offene Angebote.",
+    "schon etwas angenommen hat, bei offenen Angeboten anderer auch die Flugzeit zu meinen Planeten (leer: unbekannt). "
+    "Standard: offene Angebote.",
     {
         "status": {"type": "string", "enum": ["open", "done", "cancelled", "all"], "description": "Standard: open"},
         "mine": {"type": "boolean", "description": "nur meine Angebote und die, von denen ich etwas angenommen habe"},
@@ -861,7 +863,8 @@ def offers(ctx: Context, args: dict) -> dict:
         item = str(args["item"]).strip()
         found = found.filter(Q(lines__resource__name__icontains=item) | Q(lines__ship__name__icontains=item))
     found = found.distinct()
-    limit = _limit(args)
+    shown = list(found[: _limit(args)])
+    flights = offer_flights(shown, ctx.user, timezone.now())
     rows = [
         {
             "id": offer.pk,
@@ -889,8 +892,18 @@ def offers(ctx: Context, args: dict) -> dict:
                 }
                 for line in offer.lines.all()
             ],
+            "flights_to_my_planets": [
+                {
+                    "planet": flight.name,
+                    "coords": flight.place,
+                    "flight_minutes": ceil(flight.hours * 60) if flight.hours is not None else None,
+                    "flights_needed": flight.rounds,
+                    "other_galaxy": flight.far,
+                }
+                for flight in flights.get(offer.pk, [])
+            ],
         }
-        for offer in found[:limit]
+        for offer in shown
     ]
     return {"total": found.count(), "shown": len(rows), "offers": rows}
 

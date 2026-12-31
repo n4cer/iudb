@@ -9,11 +9,11 @@ from datetime import datetime
 from economy.models import PLAYER_WIDE, PlanetStatus, player_amounts
 from fleet.models import ShipStock, Yard
 from logistics.models import Offer, OfferClaim, Order, OrderLine
+from logistics.transport import Traffic, traffic_of
 from techtree.costs import government_factors, governments_of
 from techtree.models import MemberPlanet, MemberResearch, OwnedTech
 
 from .catalog import POPULATION
-from .transport import Traffic, traffic_of
 
 # A stock is worked out for now from its last page, but not further ahead than this.
 MAX_AGE_HOURS = 72

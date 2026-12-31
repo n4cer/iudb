@@ -92,7 +92,7 @@ least one) with its own stock and production, and names
 - what is part of an open order for this planet already;
 - the rest, with a link to an order form that is filled in for this planet.
 
-`planning/transport.py` works out the flights from the ships in the fleet overview, their cargo space
+`logistics/transport.py` works out the flights from the ships in the fleet overview, their cargo space
 (`logistics/calculator.py`) and `fleet/flight_time.py`, plus 5 minutes for unloading. A ship flies for one
 planet at a time and has to be home again first, also if it is in the air now. If all ships together have
 too little room, they fly several times.

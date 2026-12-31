@@ -6,7 +6,7 @@ least the next order, and compares it with the stock and production of that plan
 comes from other own planets, as far as they do not need it for their own next orders: from their
 stock, or as soon as they have produced it. The rest has to be ordered.
 
-``planning.transport`` knows how long the member's ships take. An order whose resources cannot be
+``logistics.transport`` knows how long the member's ships take. An order whose resources cannot be
 there in time starts later than the schedule said; ``supplies`` returns these times for
 ``forecast.hold``. What comes from others, or flies with ships iudb does not know, counts as in time.
 """
@@ -21,12 +21,12 @@ from math import ceil, floor, inf
 from economy.models import PLAYER_WIDE
 from ingest.parsers.util import parse_coords
 from logistics.models import NOT_TRANSPORTABLE
+from logistics.transport import UNLOAD, Transporters
 
 from .catalog import Catalog
 from .forecast import FAR, RESEARCH, SOON, Forecast, Held, at
 from .holdings import MemberState
 from .orders import order_link
-from .transport import UNLOAD, Transporters
 
 HORIZON = 24
 

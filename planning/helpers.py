@@ -16,13 +16,13 @@ from django.utils import timezone
 
 from accounts.models import Absence
 from logistics.models import Offer, OfferClaim, OfferLine
+from logistics.transport import Transporters
 
 from .catalog import Catalog
 from .holdings import MAX_AGE_HOURS, member_states
 from .outlook import Outlook, active_outlooks
 from .supply import Helper, OfferHint, Planner, Supply
 from .team import team_members
-from .transport import Transporters
 
 MAX_HELPERS = 3  # per planet and resource
 MIN_SHARE = 0.1  # of what is lacking; less is not worth a flight

@@ -20,7 +20,7 @@
     <tr>
       <td><a href="{{ offer.get_absolute_url }}">#{{ offer.pk }}</a></td>
       <td>{{ offer.provider }}</td>
-      <td><a href="{% url 'system_detail' offer.galaxy offer.system %}">{{ offer.coords }}</a></td>
+      <td><a href="{% url 'system_detail' offer.galaxy offer.system %}">{{ offer.coords }}</a>{% if offer.flight %}<br><small class="muted">{% if offer.flight.hours is not None %}{{ offer.flight.hours|hours_text }} Flug nach {{ offer.flight.name }}{% elif offer.flight.far %}andere Galaxie{% else %}Flugzeit unbekannt{% endif %}</small>{% endif %}</td>
       <td>{% include "logistics/_offer_lines.html" with lines=offer.lines.all url=offer.get_absolute_url %}</td>
       <td><small>{{ offer.note|truncatechars:80 }}</small></td>
       <td>{{ offer.created_at|date:"d.m. H:i" }}</td>
