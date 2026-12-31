@@ -1542,7 +1542,7 @@ def _plan_details(ctx: Context, view: PlanView, now) -> dict:
         ],
         "hints": [hint.text for hint in forecast.hints] if forecast else [],
         "suggestions": [
-            {"text": entry.text, "saves_hours": _round(entry.saves)}
+            {"text": entry.text, "saves_hours": None if entry.note else _round(entry.saves), "note": entry.note or None}
             for entry in (advice(outlook, view.goals, view.team.catalog, now) if own else [])
         ],
         "cycle": result.cycle,

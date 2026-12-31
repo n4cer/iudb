@@ -495,3 +495,56 @@ def test_a_rolling_mill_makes_vv4a_from_steel(plan, member):
     goal(plan, make_item("Panzer", costs={"VV4A": 211, "Stahl": 1}, duration="1 Std."), 1, HOME)
     # one per hour, 21 as soon as the mill is there
     assert round(forecast_of(plan).runs[-1].start, 2) == 11
+
+
+# --- making what would have to be delivered -----------------------------------------------------------
+
+
+@pytest.fixture
+def mill():
+    Resource.for_name("VV4A")
+    return make_item("Walzwerk", costs={"Stahl": 50}, duration="2 Std.", effects=["vv4a kapazitaet: 20"])
+
+
+def test_a_rolling_mill_is_suggested_instead_of_deliveries(plan, member, mill):
+    make_planet(member, {})
+    stock(member, stahl=(100, 200), vv4a=(0, 0))
+    goal(plan, make_item("Basis", costs={"VV4A": 2000}, duration="50 Std."), 1, HOME)
+    before = forecast_of(plan)
+    assert before.deliveries == {"vv4a": 2000}
+    tip = suggestions(plan)["make"]
+    assert tip.text.startswith("Stell VV4A selbst her: Bau zuerst") and "Walzwerk auf Heimat" in tip.text
+    assert "die 2.000 VV4A nicht liefern lassen" in tip.note and tip.saves < 0
+    # taken over, the plan counts on the mill and no longer on others
+    plan.add(mill, tip.goal.amount, tip.goal.planet, first=True)
+    after = forecast_of(plan)
+    assert not after.deliveries and before.end - after.end == pytest.approx(tip.saves, abs=0.1)
+    assert any("VV4A pro Stunde" in hint.text for hint in after.hints)
+    assert "make" not in suggestions(plan)
+
+
+def test_a_mill_that_needs_research_first_is_suggested_with_it(plan, member, robotics):
+    Resource.for_name("VV4A")
+    Resource.for_name("Stahl")
+    make_item("Walzwerk", requires=[robotics], duration="2 Std.", effects=["vv4a kapazitaet: 20"])
+    make_planet(member, {})
+    stock(member, rate=50, stahl=(100, 200), vv4a=(0, 0))
+    goal(plan, make_item("Basis", costs={"VV4A": 2000}, duration="50 Std."), 1, HOME)
+    assert "Walzwerk" in suggestions(plan)["make"].text
+
+
+def test_no_mill_without_enough_steel(plan, member, mill):
+    make_planet(member, {})
+    stock(member, stahl=(100, 2), vv4a=(0, 0))
+    goal(plan, make_item("Basis", costs={"VV4A": 20000}, duration="50 Std."), 1, HOME)
+    assert "make" not in suggestions(plan)  # one per hour would take more than two years
+    plan.add(mill, 1, HOME, first=True)
+    assert forecast_of(plan).deliveries == {"vv4a": 20000}
+
+
+def test_the_plan_page_offers_to_make_it(member_client, plan, member, mill):
+    make_planet(member, {})
+    stock(member, stahl=(100, 200), vv4a=(0, 0))
+    goal(plan, make_item("Basis", costs={"VV4A": 2000}, duration="50 Std."), 1, HOME)
+    page = member_client.get(plan.get_absolute_url()).content.decode()
+    assert "Stell VV4A selbst her" in page and "nicht liefern lassen" in page and "in den Plan" in page

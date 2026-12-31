@@ -66,12 +66,18 @@ too small and missing inhabitants are named as a hint.
 The plan is worked out with and without the new buildings of each kind running, and the schedule that
 finishes soonest counts; a hint names the amounts to set. A new conversion only takes what is produced and
 not reserved for an earlier goal, so it may run at a lower load. What the existing buildings make is in
-the reported production, and stays as it is.
+the reported production, and stays as it is. If a resource would have to be delivered otherwise, making it
+comes before the earlier date, unless the plan then takes longer than a year.
 
 "Was bremst?" follows the schedule back from its end: how much of the time goes into building, into
 research and into waiting for which resource. The suggestions below it are tried out, not guessed:
 the plan is worked out again with one change (a goal moved to the front, some more mines, everything
 missing delivered), and only what saves at least three hours and three percent is shown.
+
+A plan that counts on deliveries, because the member does not produce a resource at all, gets another kind
+of suggestion: "Stell VV4A selbst her", with the building, what need not be delivered any more, and how long
+the plan takes then. It is shown if own production covers at least 90 percent and the plan does not take
+more than twice as long (or 14 days longer). What the building itself needs first is added as usual.
 
 ## Team goals ("Teamziele")
 

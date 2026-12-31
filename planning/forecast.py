@@ -17,6 +17,7 @@ the population; ``Hint`` names the last two when they matter.
 New steel works turn iron and energy into steel, as much as the member sets; water and VV4A are made
 the same way. The schedule is worked out with and without each of these conversions, and the one that
 finishes soonest counts. They only take what is produced and not needed for a step planned already.
+If a resource would have to be delivered otherwise, making it comes first, unless that takes too long.
 
 The order of the goals is their priority. A later goal may start earlier, but it never takes
 resources an earlier one is waiting for.
@@ -42,6 +43,7 @@ from .holdings import MemberState, planet_place
 
 RESEARCH, BUILD, YARD = "research", "build", "yard"
 FAR = 24 * 365 * 5  # hours; what takes longer has no date
+OWN_LIMIT = 24 * 365  # hours; a plan that takes longer with own production counts on deliveries instead
 SOON = 0.05  # hours; what starts within three minutes can be started now
 
 
@@ -286,6 +288,11 @@ class Forecast:
     def delivered(self) -> list[tuple[str, int]]:
         """What is assumed to come from others: (resource name, amount)."""
         return [(self.names.get(key, key), amount) for key, amount in self.deliveries.items()]
+
+    def replaces(self, other: Forecast, key: str) -> bool:
+        """Own production takes the place of what others deliver in ``other``. A little may still come
+        from them, e.g. for the building that makes it."""
+        return 10 * self.deliveries.get(key, 0) <= other.deliveries.get(key, 0) > 0
 
     @property
     def current(self) -> list[Run]:
@@ -642,7 +649,9 @@ def forecast(result: Evaluation, catalog: Catalog, now: datetime) -> Forecast | 
     tried = [_Scheduler(result, catalog, now, chosen).run() for chosen in choices]
     # what a conversion uses up completely would count as delivered by others, and the plan look faster
     fair = [f for f in tried if all(n <= plain.deliveries.get(key, 0) for key, n in f.deliveries.items())]
-    return min([plain, *fair], key=_lateness)
+    # who plans a rolling mill wants to make VV4A, even if having it delivered in time would be faster
+    own = [f for f in fair if f.complete and f.end <= OWN_LIMIT and any(f.replaces(plain, kind) for kind in kinds)]
+    return min(own or [plain, *fair], key=_lateness)
 
 
 def _lateness(forecast: Forecast) -> tuple[int, float, float]:

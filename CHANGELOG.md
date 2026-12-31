@@ -19,6 +19,8 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Conversions in the forecast:** plans count what new steel works, water works and rolling mills make if
   that finishes the plan sooner, say how to set the conversion in the game, and suggest such buildings
   when a plan waits for steel, water or VV4A.
+- **Suggestions for what a plan counts on others for:** if a member does not produce a resource at all, e.g.
+  VV4A, the plan suggests the building to make it and says how long the plan takes then.
 
 ## [0.6.0] - 2026-12-31
 
