@@ -11,8 +11,10 @@ What it knows of the game:
 What it assumes: the stock has grown since the last page (``holdings``), production stays as it is
 now and grows by the base values of what the plan adds (``techtree.effects``); the resources of all
 planets count together, so they are sent where they are needed; what the member does not produce at
-all is delivered in time. It leaves out rising costs, bonuses of a planet, storages that fill up and
-the population; ``Hint`` names the last two when they matter.
+all is delivered in time. Transports take time only for the next orders of each planet (``supply``,
+``hold``); for later ones they can start early enough. What is in the air counts when it lands. It
+leaves out rising costs, bonuses of a planet, storages that fill up and the population; ``Hint`` names
+the last two when they matter.
 
 New steel works turn iron and energy into steel, as much as the member sets; water and VV4A are made
 the same way. The schedule is worked out with and without each of these conversions, and the one that
@@ -44,6 +46,7 @@ from .holdings import MemberState, planet_place
 RESEARCH, BUILD, YARD = "research", "build", "yard"
 FAR = 24 * 365 * 5  # hours; what takes longer has no date
 OWN_LIMIT = 24 * 365  # hours; a plan that takes longer with own production counts on deliveries instead
+TRANSPORT = "transport"  # what a block waits for if not a resource
 SOON = 0.05  # hours; what starts within three minutes can be started now
 
 
@@ -212,6 +215,8 @@ class Run:
         block = self.blocks[0]
         if self.starts_now:
             return ""
+        if block.waits_for == TRANSPORT:
+            return "wenn der Transport da ist"
         if block.waits_for:
             return f"wenn genug {self.names.get(block.waits_for, block.waits_for)} da ist"
         if block.after is None:
@@ -265,6 +270,10 @@ class Hint:
 Arrivals = dict[tuple[str, int] | int, list[tuple[float, int, Block | None]]]
 
 
+# (id of the step, number of its part) -> hours from now at which its resources are on the planet
+Held = dict[tuple[int, int], float]
+
+
 @dataclass
 class Forecast:
     now: datetime
@@ -277,6 +286,7 @@ class Forecast:
     hints: list[Hint] = field(default_factory=list)
     names: dict[str, str] = field(default_factory=dict)
     with_stock: bool = False  # waiting for resources is included
+    convert: set[str] = field(default_factory=set)  # the new conversions that run
 
     @property
     def runs(self) -> list[Run]:
@@ -370,15 +380,16 @@ class Forecast:
     def split(self, index: int | None = None) -> list[tuple[str, str, float]]:
         """The same for display: (CSS class, label, hours), longest first."""
         labels = {RESEARCH: "Forschen", BUILD: "Bauen", "busy": "Laufende Aufträge"}
+        names = {**self.names, TRANSPORT: "Transporte"}
         return [
-            (key if key in labels else "wait", labels.get(key) or f"Warten auf {self.names.get(key, key)}", hours)
+            (key if key in labels else "wait", labels.get(key) or f"Warten auf {names.get(key, key)}", hours)
             for key, hours in self._spent(index).most_common()
             if hours > SOON
         ]
 
     def waits(self) -> list[str]:
         """Keys of the resources the plan waits for, the longest first."""
-        work = (RESEARCH, BUILD, "busy")
+        work = (RESEARCH, BUILD, "busy", TRANSPORT)
         return [key for key, hours in self._spent(None).most_common() if key not in work and hours > SOON]
 
 
@@ -391,8 +402,9 @@ def _hours(now: datetime, moment: datetime | None) -> float:
 
 
 class _Scheduler:
-    def __init__(self, result: Evaluation, catalog: Catalog, now: datetime, convert: set[str] = frozenset()):
+    def __init__(self, result: Evaluation, catalog: Catalog, now: datetime, convert=frozenset(), held=None):
         self.result, self.catalog, self.now, self.convert = result, catalog, now, convert
+        self.held: Held = held or {}
         # what new conversions make and use up per hour, by resource key
         self.made: Counter = Counter()
         self.used: Counter = Counter()
@@ -407,6 +419,10 @@ class _Scheduler:
             if stock.planets
             else {}
         )
+        for hours, load in (entry for landed in self.member.traffic.cargo.values() for entry in landed):
+            for key, amount in load.items():
+                if key in self.accounts:
+                    self.accounts[key].change(amount, hours)
         self.pace = Pace(result.rate) if result.rate else None
         self.lanes: dict[tuple[str, str], Lane] = {}
         self.done: Arrivals = defaultdict(list)
@@ -498,23 +514,24 @@ class _Scheduler:
                 self.deliveries[key] += missing
             account.change(-amount, time)
 
-    def _schedule(self, lane: Lane, block: Block, needed: float, requirement: Block | None) -> None:
-        """Find the first time at which lane, requirements and resources allow the block to start."""
+    def _schedule(self, lane: Lane, block: Block, needed: float, requirement: Block | None, held: float) -> None:
+        """Find the first time at which lane, requirements and resources allow the block to start, not
+        before ``held``."""
         step, part = block.step, block.part
         block.ready, block.after, block.needs = needed, requirement, requirement is not None
         if needed == inf or self._duration(step, part, needed) == inf:
             return
         spend = {key: amount for key, amount in part.spend.items() if key in self.accounts and amount > 0}
-        block.queue_now = lane.slots > 0 and needed == 0 and self._payable(spend, 0)[0] <= SOON
+        block.queue_now = lane.slots > 0 and needed == held == 0 and self._payable(spend, 0)[0] <= SOON
         time = needed
         while True:
             time, moved, after = lane.fit(time, lambda start: self._duration(step, part, start))
             if moved:
                 block.ready, block.after, block.needs, block.waits_for = time, after, False, ""
-            paid, key = self._payable(spend, time)
+            paid, key = self._payable(spend, max(time, held))
             if paid <= time:
                 break
-            time, block.waits_for = paid, key
+            time, block.waits_for = paid, key or TRANSPORT
         block.behind_research = block.after is None and block.ready == self.research_end
         block.start, block.end = time, time + self._duration(step, part, time)
         self._pay(spend, time)
@@ -558,8 +575,8 @@ class _Scheduler:
         lane = self.lane(kind, step.place)
         needed, requirement = self._requirements(step)
         blocks = [Block(state, step, part) for part in step.parts]
-        for block in blocks:
-            self._schedule(lane, block, needed, requirement)
+        for index, block in enumerate(blocks):
+            self._schedule(lane, block, needed, requirement, self.held.get((id(step), index), 0))
             if block.end < inf:
                 self._effect(block)
             self._finished(step.place, step.item.pk, block.end, block.part.count, block)
@@ -568,6 +585,7 @@ class _Scheduler:
     def run(self) -> Forecast:
         forecast = Forecast(self.now, self.result.goals, self.done)
         forecast.names, forecast.with_stock = self.catalog.resources, bool(self.accounts)
+        forecast.convert = self.convert
         for state in self.result.goals:
             for step in state.steps:
                 self.place(state, step)
@@ -652,6 +670,11 @@ def forecast(result: Evaluation, catalog: Catalog, now: datetime) -> Forecast | 
     # who plans a rolling mill wants to make VV4A, even if having it delivered in time would be faster
     own = [f for f in fair if f.complete and f.end <= OWN_LIMIT and any(f.replaces(plain, kind) for kind in kinds)]
     return min(own or [plain, *fair], key=_lateness)
+
+
+def hold(forecast: Forecast, result: Evaluation, catalog: Catalog, held: Held) -> Forecast:
+    """The same schedule, but some blocks have to wait until a transport is there."""
+    return _Scheduler(result, catalog, forecast.now, forecast.convert, held).run()
 
 
 def _lateness(forecast: Forecast) -> tuple[int, float, float]:

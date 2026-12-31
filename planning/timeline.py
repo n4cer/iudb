@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from django.utils import timezone
 
-from .forecast import BUILD, RESEARCH, SOON, Forecast, Run
+from .forecast import BUILD, RESEARCH, SOON, TRANSPORT, Forecast, Run
 
 STEPS = (1, 3, 6, 12, 24, 48, 168, 336, 720, 2160, 8760)  # hours between two marks
 MAX_TICKS = 8
@@ -131,7 +131,7 @@ def timeline(forecast: Forecast | None) -> Timeline | None:
             number, first = numbers.get(id(run.state), 0), run.blocks[0]
             if run.waits_for and first.start - first.ready > span / 100:
                 width = 100 * (first.start - first.ready) / span
-                name = forecast.names.get(run.waits_for, run.waits_for)
+                name = "Transport" if run.waits_for == TRANSPORT else forecast.names.get(run.waits_for, run.waits_for)
                 detail = f"bis {_moment(now, first.start)}, für {run.step.title}"
                 row.bars.append(Bar(100 * first.ready / span, width, "wait", f"Warten auf {name}", detail, number))
             for start, end in _stretches(run):

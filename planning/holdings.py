@@ -8,10 +8,12 @@ from datetime import datetime
 
 from economy.models import PLAYER_WIDE, PlanetStatus, player_amounts
 from fleet.models import ShipStock, Yard
+from logistics.models import Order, OrderLine
 from techtree.costs import government_factors, governments_of
 from techtree.models import MemberPlanet, MemberResearch, OwnedTech
 
 from .catalog import POPULATION
+from .transport import Traffic, traffic_of
 
 # A stock is worked out for now from its last page, but not further ahead than this.
 MAX_AGE_HOURS = 72
@@ -180,6 +182,8 @@ class MemberState:
     planets: list[MemberPlanet] = field(default_factory=list)
     research: MemberResearch | None = None  # only while it runs
     yard_slots: dict[str, int] = field(default_factory=dict)  # place -> ships built at the same time
+    traffic: Traffic = field(default_factory=Traffic)
+    ordered: dict[str, Counter] = field(default_factory=dict)  # target -> open amounts of the own orders
 
     def planet_name(self, place: str) -> str:
         """The name of an own planet, or the place itself."""
@@ -198,6 +202,17 @@ def _add_research(state: MemberState, research: MemberResearch | None) -> None:
         state.have.owned.add(research.item_id)
     else:
         state.research, state.have.researching = research, research.item_id
+
+
+def _ordered(users) -> dict[int, dict[str, Counter]]:
+    """What is still open in the members' orders, by user id, target and resource key."""
+    lines = OrderLine.objects.with_delivered().filter(
+        order__requester__in=users, order__status=Order.Status.OPEN, resource__isnull=False
+    )
+    result = {user.pk: defaultdict(Counter) for user in users}
+    for line in lines.select_related("order", "resource"):
+        result[line.order.requester_id][line.order.coords][line.resource.key] += line.remaining
+    return result
 
 
 def member_states(users, now: datetime) -> dict[int, MemberState]:
@@ -220,6 +235,10 @@ def member_states(users, now: datetime) -> dict[int, MemberState]:
     factors = {info.key: {} for info in governments.values()}
     for key in factors:
         factors[key] = government_factors(key)
+    traffic = traffic_of(
+        {pk: {status.coords: status.seen_at for status in found} for pk, found in statuses.items()}, now
+    )
+    ordered = _ordered(users)
     states = {
         user.pk: MemberState(
             user,
@@ -234,6 +253,8 @@ def member_states(users, now: datetime) -> dict[int, MemberState]:
                 for p in planets[user.pk]
                 if p.game_id and slots[user.pk, p.game_id]
             },
+            traffic=traffic[user.pk],
+            ordered=ordered[user.pk],
         )
         for user in users
     }

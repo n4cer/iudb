@@ -85,13 +85,27 @@ The dates count the resources of all planets together, but the planet that build
 `planning/supply.py` compares what each planet needs for its next orders (what starts within 24 hours, at
 least one) with its own stock and production, and names
 
-- which own planet can send what is lacking right now: one that can send everything, then the nearest;
-  what a planet needs for its own next orders stays there;
-- what is part of an open order for this planet already, and what the other planets still produce until then;
+- which own planet can send what is lacking, now or as soon as it has produced it: one with a suitable ship
+  first, then one that can send everything, then the quickest; what a planet needs for its own next orders
+  stays there;
+- when the transport has to leave at the latest, with which ships, and how long it flies;
+- what is part of an open order for this planet already;
 - the rest, with a link to an order form that is filled in for this planet.
 
-Transports on their way (from the fleet overview) count as arrived. Flight times are not included, and the
-dates of the plan do not change: they still assume that everything is in the right place in time.
+`planning/transport.py` works out the flights from the ships in the fleet overview, their cargo space
+(`logistics/calculator.py`) and `fleet/flight_time.py`, plus 5 minutes for unloading. A ship flies for one
+planet at a time and has to be home again first, also if it is in the air now. If all ships together have
+too little room, they fly several times.
+
+If the resources cannot be there in time, the order waits for the transport, and the dates of the plan move
+(`forecast.hold`). This is worked out for the next orders only; for later ones there is time to send things
+early. Cargo in the air counts from when it is unloaded. No flight time is added for
+
+- what others deliver, and what is ordered: it counts as in time;
+- planets without a known suitable ship, and flights to another galaxy: the page says that the time is unknown;
+- research, because the pages do not show which planet pays for it.
+
+The suggestions compare plans without flight times on both sides.
 
 ## Team goals ("Teamziele")
 

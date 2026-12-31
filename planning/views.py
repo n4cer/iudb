@@ -28,7 +28,6 @@ from .holdings import Holdings, MemberState
 from .models import BuildPlan, PlanGoal, TeamGoal
 from .orders import order_url
 from .outlook import Outlook, look, with_goals
-from .supply import supplies
 from .team import Team, own_open_parts, team_members
 from .timeline import timeline
 
@@ -166,7 +165,7 @@ def _page(request, outlook: Outlook, team: Team, member: MemberState | None, **c
         "timeline": timeline(outlook.forecast),
         "rows": _rows(outlook, teams),
         "planets": member.planets if member else [],
-        "supplies": supplies(outlook, outlook.plan.name) if not context.get("as_template") else [],
+        "supplies": outlook.supplies if not context.get("as_template") else [],
     }
     return render(request, "planning/plan_detail.html", context)
 

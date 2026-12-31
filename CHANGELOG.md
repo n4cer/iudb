@@ -23,6 +23,9 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   VV4A, the plan suggests the building to make it and says how long the plan takes then.
 - **Resources per planet:** a plan says what each planet lacks for its next buildings and ships, which own
   planet can send it, and orders the rest for exactly this planet. Also in the MCP tool `build_plans`.
+- **Flight times in the plan:** for resources from another own planet, the plan says when they have to leave,
+  with which ships and how long they fly. If they cannot be there in time, the dates of the plan move. Cargo in
+  the air counts from when it lands.
 
 ### Fixed
 

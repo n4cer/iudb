@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from django.db.models import Prefetch
 
 from .catalog import Catalog
 from .evaluate import Evaluation, evaluate_goals
-from .forecast import Forecast, Run, forecast
+from .forecast import Forecast, Held, Run, forecast, hold
 from .holdings import MemberState
 from .models import BuildPlan, PlanGoal
+from .supply import Supply, supplies
+
+PASSES = 5  # a transport that arrives late moves other orders, and what they need
 
 
 @dataclass
@@ -19,6 +22,8 @@ class Outlook:
     plan: BuildPlan | None  # None: only what is under construction
     result: Evaluation
     forecast: Forecast | None  # None for a new start
+    supplies: list[Supply] = field(default_factory=list)  # what the planets lack for their next orders
+    pooled: Forecast | None = None  # as if transports took no time, to compare other plans with
 
     @property
     def percent(self) -> int:
@@ -45,9 +50,26 @@ class Outlook:
         return parts[:1] + ([waiting] if waiting else [])
 
 
+def compare(goals: list[PlanGoal], member: MemberState | None, catalog: Catalog, now: datetime) -> Forecast | None:
+    """The schedule of other goals or another stock, to compare with ``Outlook.pooled``."""
+    return forecast(evaluate_goals(member, goals, catalog), catalog, now)
+
+
 def look(plan: BuildPlan | None, goals: list[PlanGoal], member: MemberState | None, catalog: Catalog, now) -> Outlook:
     result = evaluate_goals(member, goals, catalog)
-    return Outlook(plan, result, forecast(result, catalog, now))
+    timed = pooled = forecast(result, catalog, now)
+    if pooled is None:
+        return Outlook(plan, result, None)
+    held: Held = {}
+    found, late = supplies(timed, member, catalog, plan.name if plan else "")
+    for _ in range(PASSES):
+        later = {key: hours for key, hours in late.items() if hours > held.get(key, 0) + 0.01}
+        if not later:
+            break
+        held |= later
+        timed = hold(pooled, result, catalog, held)
+        found, late = supplies(timed, member, catalog, plan.name if plan else "")
+    return Outlook(plan, result, timed, found, pooled)
 
 
 def with_goals(plans):

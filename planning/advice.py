@@ -1,7 +1,8 @@
 """What would make a plan finish sooner, found by trying it out.
 
 Every suggestion is worked out like the plan itself, with one thing changed: a goal moved to the
-front, some more buildings that bring what the plan waits for, or everything missing delivered. What
+front, some more buildings that bring what the plan waits for, or everything missing delivered. Both
+sides leave out how long transports take. What
 the member does not produce at all counts as delivered in time; for that, buildings to make it.
 """
 
@@ -14,10 +15,10 @@ from core.templatetags.iudb import de_number, hours_text
 from techtree.models import TechItem
 
 from .catalog import POPULATION, Catalog, has_levels
-from .forecast import FAR, RESEARCH
+from .forecast import FAR, RESEARCH, Forecast
 from .holdings import MemberState, Stock
 from .models import PlanGoal
-from .outlook import Outlook, look
+from .outlook import Outlook, compare
 
 MIN_HOURS, MIN_SHARE = 3, 0.03  # what is worth mentioning
 MORE = (3, 10)  # how many more buildings are tried
@@ -35,8 +36,8 @@ class Advice:
     note: str = ""  # what it brings, if that is not the time it saves
 
 
-def _end(outlook: Outlook) -> float:
-    return outlook.forecast.end if outlook.forecast.complete else FAR
+def _end(forecast: Forecast) -> float:
+    return forecast.end if forecast.complete else FAR
 
 
 def _producers(catalog: Catalog, key: str) -> list[TechItem]:
@@ -81,13 +82,13 @@ def _more(member: MemberState, there, catalog: Catalog, key: str, later: bool = 
 
 def _make(outlook: Outlook, goals: list[PlanGoal], catalog: Catalog, now: datetime, warnings: int) -> list[Advice]:
     """Buildings to make what the plan otherwise counts on others for."""
-    before, member = outlook.forecast, outlook.result.member
+    before, member = outlook.pooled, outlook.result.member
     longest = max(2 * before.end, before.end + 14 * 24)
     found = []
     for key, amount in sorted(before.deliveries.items(), key=lambda entry: -entry[1]):
         best = None
         for count, goal in _more(member, outlook.result.there, catalog, key, later=True):
-            after = look(None, [goal, *goals], member, catalog, now).forecast
+            after = compare([goal, *goals], member, catalog, now)
             others = any(n > before.deliveries.get(name, 0) for name, n in after.deliveries.items())
             if others or not after.complete or after.end > longest or not after.replaces(before, key):
                 continue
@@ -114,15 +115,15 @@ def _make(outlook: Outlook, goals: list[PlanGoal], catalog: Catalog, now: dateti
 
 def advice(outlook: Outlook, goals: list[PlanGoal], catalog: Catalog, now: datetime) -> list[Advice]:
     """The best few suggestions; none if the plan has no date to improve."""
-    forecast, result = outlook.forecast, outlook.result
+    forecast, result = outlook.pooled, outlook.result
     if forecast is None or not result.open_goals or not forecast.complete:
         return []
     member, end = result.member, forecast.end
     warnings = sum(hint.icon == "warning" for hint in forecast.hints)
 
     def saved(goals: list[PlanGoal], member: MemberState = member) -> float:
-        tried = look(None, goals, member, catalog, now)
-        if sum(hint.icon == "warning" for hint in tried.forecast.hints) > warnings:
+        tried = compare(goals, member, catalog, now)
+        if sum(hint.icon == "warning" for hint in tried.hints) > warnings:
             return 0  # finishes sooner, but only by spending more than there is
         return end - _end(tried)
 

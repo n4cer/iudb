@@ -6,13 +6,16 @@
     <span class="main"><strong>{{ s.name }}</strong>
       <small>{{ s.steps|join:", " }}{% if s.start %} · {{ s.start|moment }}{% endif %}</small>
       {% if not s.known %}<small>Bestand unbekannt: Füg eine Seite dieses Planeten ein.</small>
-      {% elif s.missing %}
+      {% else %}
+      {% for name, amount, when in s.coming %}<small>Unterwegs hierher: {{ amount|de_number }} {{ name }}, da {{ when|moment }}.</small>{% endfor %}
+      {% if s.missing %}
       <small>Hier fehlen {% include "planning/_amounts.html" with amounts=s.missing %}.</small>
-      {% for t in s.transfers %}<small class="fetch">{% icon "truck" %} Hol {% include "planning/_amounts.html" with amounts=t.amounts %} von <strong>{{ t.name }}</strong></small>{% endfor %}
+      {% for t in s.transfers %}<small class="fetch">{% icon "truck" %} Hol {% include "planning/_amounts.html" with amounts=t.amounts %} von <strong>{{ t.name }}</strong>{% if t.hours is not None %} · {% if t.urgent %}<strong>jetzt losschicken</strong>{% elif not t.leave_by or t.leave_by == t.ready_at %}los {{ t.ready_at|moment }}{% else %}{% if t.ready_at %}los ab {{ t.ready_at|moment }}, spätestens{% else %}los bis{% endif %} {{ t.leave_by|moment }}{% endif %}</small>
+      <small>Flug {{ t.hours|hours_text }} mit {% for ship, count in t.ships %}{{ count }} × {{ ship }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if t.rounds > 1 %}, {{ t.rounds }}-mal{% endif %}, frühestens da {{ t.arrives_at|moment }}{% else %}{% if t.ready_at %} · los ab {{ t.ready_at|moment }}{% endif %}</small>
+      <small>Flugzeit unbekannt: iudb kennt dort kein passendes Schiff.{% endif %}</small>{% endfor %}
       {% if s.ordered %}<small>Schon bestellt: {% include "planning/_amounts.html" with amounts=s.ordered %}.</small>{% endif %}
-      {% if s.produced %}<small>Stellen deine anderen Planeten bis dahin her: {% include "planning/_amounts.html" with amounts=s.produced %}.</small>{% endif %}
       {% if s.rest %}<small>Hast du nirgends übrig: {% include "planning/_amounts.html" with amounts=s.rest %}.</small>{% endif %}
-      {% endif %}</span>
+      {% endif %}{% endif %}</span>
     <span class="end">{% if s.known and not s.missing %}<span class="tag go">reicht</span>{% elif s.order_url and may_change %}<a href="{{ s.order_url }}" class="small-button">{% icon "truck" %}Rest bestellen</a>{% endif %}</span>
   </li>
   {% endfor %}

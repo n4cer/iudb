@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from math import ceil
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -57,7 +58,7 @@ from planning.forecast import at
 from planning.forms import GoalForm, NewGoalForm
 from planning.models import BuildPlan, PlanGoal, TeamGoal, TeamPart
 from planning.outlook import Outlook, look, with_goals
-from planning.supply import Supply, supplies
+from planning.supply import Supply
 from planning.team import PartState, Team, TeamGoalState, goals_with_parts, open_parts, team_members, team_need
 from planning.views import PlanView, view_plan
 from scans.filters import PROPERTY_FILTERS, SORTS, ScanFilterForm, UnscannedFilterForm
@@ -1501,9 +1502,23 @@ def _supply(ctx: Context, supply: Supply) -> dict:
         "starts_at": _date(supply.start),
         "stock_known": supply.known,
         "missing": dict(supply.missing),
-        "fetch": [{"from": t.name, "coords": t.place, "amounts": dict(t.amounts)} for t in supply.transfers],
+        "in_the_air": [{"resource": name, "amount": n, "usable_from": _date(when)} for name, n, when in supply.coming],
+        "fetch": [
+            {
+                "from": t.name,
+                "coords": t.place,
+                "amounts": dict(t.amounts),
+                "ready_at": _date(t.ready_at),
+                "leave_by": _date(t.leave_by),
+                "leave_now": t.urgent,
+                "flight_minutes": ceil(t.hours * 60) if t.hours is not None else None,
+                "arrives_at": _date(t.arrives_at),
+                "ships": dict(t.ships),
+                "flights_per_ship": t.rounds,
+            }
+            for t in supply.transfers
+        ],
         "already_ordered": dict(supply.ordered),
-        "own_production_until_then": dict(supply.produced),
         "to_order": dict(supply.rest),
         "order_url": ctx.base_url(supply.order_url) if supply.order_url else None,
     }
@@ -1551,7 +1566,7 @@ def _plan_details(ctx: Context, view: PlanView, now) -> dict:
         "progress_of": None if view.member is None else view.member.user.username,
         "goals": goals,
         "resources": _resource_needs(result),
-        "supply": [] if view.as_template else [_supply(ctx, entry) for entry in supplies(outlook, outlook.plan.name)],
+        "supply": [] if view.as_template else [_supply(ctx, entry) for entry in outlook.supplies],
         "stock_seen_at": _date(result.stock.oldest),
         "total_fp": result.fp,
         "fp_per_hour": _round(result.rate),
@@ -1621,8 +1636,10 @@ PLAN_SCOPES = {"mine": _own_plans, "templates": _template_plans, "members": _mem
     "(next) und wann alles fertig ist. Ohne Angaben meine Pläne; active ist der Plan, dem ich folge. Mit id ein "
     "Plan im Einzelnen: Ziele mit Schritten und Terminen, fehlende Rohstoffe, was bremst, und Vorschläge, die Zeit "
     "sparen. supply nennt je Planet, was dort für das Nächste fehlt, von welchem eigenen Planeten es kommen kann "
-    "(fetch) und was zu bestellen ist (to_order). Bei Vorlagen anderer gilt der Fortschritt für mich "
-    "(progress_of). Die Termine sind eine Schätzung; from_scratch: Neustart ab null, ohne Termine.",
+    "(fetch: bereit ab ready_at, spätestens los um leave_by, leer heißt jetzt bzw. sofort; ohne flight_minutes "
+    "kennt iudb dort kein passendes Schiff) und was zu bestellen ist (to_order). Bei Vorlagen anderer gilt der "
+    "Fortschritt für mich (progress_of). Die Termine sind eine Schätzung; from_scratch: Neustart ab null, ohne "
+    "Termine.",
     {
         "id": {"type": "integer", "description": "nur dieser Plan, mit allen Einzelheiten"},
         "scope": {
