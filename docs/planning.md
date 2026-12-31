@@ -79,6 +79,20 @@ of suggestion: "Stell VV4A selbst her", with the building, what need not be deli
 the plan takes then. It is shown if own production covers at least 90 percent and the plan does not take
 more than twice as long (or 14 days longer). What the building itself needs first is added as usual.
 
+### Resources per planet ("Rohstoffe je Planet")
+
+The dates count the resources of all planets together, but the planet that builds has to have them.
+`planning/supply.py` compares what each planet needs for its next orders (what starts within 24 hours, at
+least one) with its own stock and production, and names
+
+- which own planet can send what is lacking right now: one that can send everything, then the nearest;
+  what a planet needs for its own next orders stays there;
+- what is part of an open order for this planet already, and what the other planets still produce until then;
+- the rest, with a link to an order form that is filled in for this planet.
+
+Transports on their way (from the fleet overview) count as arrived. Flight times are not included, and the
+dates of the plan do not change: they still assume that everything is in the right place in time.
+
 ## Team goals ("Teamziele")
 
 A team goal is something the alliance wants to reach together, e.g. "Erste Kolonien" until the end

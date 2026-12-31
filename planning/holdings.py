@@ -126,6 +126,7 @@ class Stock:
     per_hour: dict[str, float] = field(default_factory=dict)
     storage: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> room
     at: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> amount
+    rates_at: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> per hour
     oldest: datetime | None = None
     planets: int = 0
 
@@ -154,6 +155,7 @@ def _stock(statuses: list[PlanetStatus], now: datetime) -> Stock:
                 result.amounts[key] = result.amounts.get(key, 0) + here[key]
             if values.get("per_hour") is not None:
                 result.per_hour[key] = result.per_hour.get(key, 0) + values["per_hour"]
+                result.rates_at.setdefault(status.coords, {})[key] = values["per_hour"]
             if values.get("storage") and not values.get("unlimited"):
                 room[key] = values["storage"]
         if status.population_free is not None:

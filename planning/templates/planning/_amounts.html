@@ -1,0 +1,1 @@
+{% load iudb %}{% for name, amount in amounts %}{{ amount|de_number }} {{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}

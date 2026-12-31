@@ -40,6 +40,8 @@ ul.plain li { list-style: none; }
 :is(.time-parts, .time-legend) .wait { --c: #b9c5d6; }
 :is(.time-parts, .time-legend) .busy, .legend .busy { --c: #4b5a74; }
 .tips { margin-top: .6rem; }
+.supplies .main small { display: block; }
+.supplies .fetch { color: var(--pico-color); }
 
 /* --- Timeline --------------------------------------------------------------------------------------- */
 .gantt-scroll { overflow-x: auto; margin: .3rem 0 .7rem; }

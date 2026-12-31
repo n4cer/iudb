@@ -1,0 +1,19 @@
+{% load iudb %}{# What each planet lacks for its next orders, and where it can come from. #}
+<ul class="tasks supplies">
+  {% for s in supplies %}
+  <li class="kind-building{% if s.known and not s.missing %} later{% endif %}">
+    <span class="mark">{% icon "planet" %}</span>
+    <span class="main"><strong>{{ s.name }}</strong>
+      <small>{{ s.steps|join:", " }}{% if s.start %} · {{ s.start|moment }}{% endif %}</small>
+      {% if not s.known %}<small>Bestand unbekannt: Füg eine Seite dieses Planeten ein.</small>
+      {% elif s.missing %}
+      <small>Hier fehlen {% include "planning/_amounts.html" with amounts=s.missing %}.</small>
+      {% for t in s.transfers %}<small class="fetch">{% icon "truck" %} Hol {% include "planning/_amounts.html" with amounts=t.amounts %} von <strong>{{ t.name }}</strong></small>{% endfor %}
+      {% if s.ordered %}<small>Schon bestellt: {% include "planning/_amounts.html" with amounts=s.ordered %}.</small>{% endif %}
+      {% if s.produced %}<small>Stellen deine anderen Planeten bis dahin her: {% include "planning/_amounts.html" with amounts=s.produced %}.</small>{% endif %}
+      {% if s.rest %}<small>Hast du nirgends übrig: {% include "planning/_amounts.html" with amounts=s.rest %}.</small>{% endif %}
+      {% endif %}</span>
+    <span class="end">{% if s.known and not s.missing %}<span class="tag go">reicht</span>{% elif s.order_url and may_change %}<a href="{{ s.order_url }}" class="small-button">{% icon "truck" %}Rest bestellen</a>{% endif %}</span>
+  </li>
+  {% endfor %}
+</ul>

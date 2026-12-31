@@ -57,6 +57,7 @@ from planning.forecast import at
 from planning.forms import GoalForm, NewGoalForm
 from planning.models import BuildPlan, PlanGoal, TeamGoal, TeamPart
 from planning.outlook import Outlook, look, with_goals
+from planning.supply import Supply, supplies
 from planning.team import PartState, Team, TeamGoalState, goals_with_parts, open_parts, team_members, team_need
 from planning.views import PlanView, view_plan
 from scans.filters import PROPERTY_FILTERS, SORTS, ScanFilterForm, UnscannedFilterForm
@@ -1492,6 +1493,22 @@ def _resource_needs(result: Evaluation) -> list[dict]:
     ]
 
 
+def _supply(ctx: Context, supply: Supply) -> dict:
+    return {
+        "planet": supply.name,
+        "coords": supply.place,
+        "for": supply.steps,
+        "starts_at": _date(supply.start),
+        "stock_known": supply.known,
+        "missing": dict(supply.missing),
+        "fetch": [{"from": t.name, "coords": t.place, "amounts": dict(t.amounts)} for t in supply.transfers],
+        "already_ordered": dict(supply.ordered),
+        "own_production_until_then": dict(supply.produced),
+        "to_order": dict(supply.rest),
+        "order_url": ctx.base_url(supply.order_url) if supply.order_url else None,
+    }
+
+
 def _plan_details(ctx: Context, view: PlanView, now) -> dict:
     outlook, result, forecast = view.outlook, view.outlook.result, view.outlook.forecast
     runs = {id(run.step): run for run in forecast.runs} if forecast else {}
@@ -1534,6 +1551,7 @@ def _plan_details(ctx: Context, view: PlanView, now) -> dict:
         "progress_of": None if view.member is None else view.member.user.username,
         "goals": goals,
         "resources": _resource_needs(result),
+        "supply": [] if view.as_template else [_supply(ctx, entry) for entry in supplies(outlook, outlook.plan.name)],
         "stock_seen_at": _date(result.stock.oldest),
         "total_fp": result.fp,
         "fp_per_hour": _round(result.rate),
@@ -1602,8 +1620,9 @@ PLAN_SCOPES = {"mine": _own_plans, "templates": _template_plans, "members": _mem
     "Ausbaupläne („Meine Planung“) mit Fortschritt, was jetzt gestartet werden kann (now), was als Nächstes kommt "
     "(next) und wann alles fertig ist. Ohne Angaben meine Pläne; active ist der Plan, dem ich folge. Mit id ein "
     "Plan im Einzelnen: Ziele mit Schritten und Terminen, fehlende Rohstoffe, was bremst, und Vorschläge, die Zeit "
-    "sparen. Bei Vorlagen anderer gilt der Fortschritt für mich (progress_of). Die Termine sind eine Schätzung; "
-    "from_scratch: Neustart ab null, ohne Termine.",
+    "sparen. supply nennt je Planet, was dort für das Nächste fehlt, von welchem eigenen Planeten es kommen kann "
+    "(fetch) und was zu bestellen ist (to_order). Bei Vorlagen anderer gilt der Fortschritt für mich "
+    "(progress_of). Die Termine sind eine Schätzung; from_scratch: Neustart ab null, ohne Termine.",
     {
         "id": {"type": "integer", "description": "nur dieser Plan, mit allen Einzelheiten"},
         "scope": {

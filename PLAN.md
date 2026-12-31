@@ -1030,6 +1030,10 @@ longest, and suggestions that are worked out by trying them (`planning/advice.py
 the effect texts (`techtree/effects.py`), so no new fields were needed. Confirmed by the stored build
 queues: a planet builds one building after the other, slots only limit the waiting orders.
 
+Done 2026-12-31 (wish of a member: look at every planet on its own): "Rohstoffe je Planet" on the plan page
+(`planning/supply.py`) says what each planet lacks for its next orders, which own planet can send it, and
+orders the rest. Open: stocks of other members as a source, and flight times in the dates.
+
 Known: base costs, build times, production, operating costs, maximum counts and requirements come
 from the game API; the spreadsheet values compared (mines, steel works, houses, labs, solar)
 match the game except one (iron of "kleiner Eisenminenkomplex": 200 there, 370 in the game).

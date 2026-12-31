@@ -21,6 +21,8 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   when a plan waits for steel, water or VV4A.
 - **Suggestions for what a plan counts on others for:** if a member does not produce a resource at all, e.g.
   VV4A, the plan suggests the building to make it and says how long the plan takes then.
+- **Resources per planet:** a plan says what each planet lacks for its next buildings and ships, which own
+  planet can send it, and orders the rest for exactly this planet. Also in the MCP tool `build_plans`.
 
 ### Fixed
 
