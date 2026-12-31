@@ -81,7 +81,7 @@ The user interface is in German, like the game. Code, comments and documentation
   transfers, geo surveys) a member opens in the game, without copying (passive; see [docs/parser.md](docs/parser.md)).
 - **AI assistants (optional, off by default):** an MCP server lets members ask iudb from Claude,
   ChatGPT or IDE agents, with their own rights; a second setting lets assistants also paste pages,
-  reserve planets and book deliveries and claims (see [docs/mcp.md](docs/mcp.md)).
+  reserve planets, book deliveries and claims and put goals on the own plan (see [docs/mcp.md](docs/mcp.md)).
 - **Monitoring (optional):** Prometheus metrics at `/metrics` behind a token, and logfmt lines
   for logins, failed logins and other audit events (see [docs/operations.md](docs/operations.md)).
 - **Start page:** what waits for the member (attacks, parts of team goals, free building slots, systems

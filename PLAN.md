@@ -905,7 +905,8 @@ Open:
 - More tools on demand. Done 2026-12-23: `solar_system`, `transfer_ranking`,
   `alliance_treasury`, `member_buildings`, and `get_alliance` with the score history. Done
   2026-12-31: `build_plans`, `team_goals` and `team_need` (read-only).
-- Write tools for the planning: put a goal on the own plan, take on a part of a team goal.
+  Write tools 2026-12-31: `add_plan_goal`, `take_team_part`, `release_team_part`.
+- More write tools for the planning if members ask: move, change or remove goals, tick off.
 - Which questions members actually ask; adjust tool descriptions if the assistant picks the
   wrong tool.
 

@@ -96,4 +96,5 @@ Progress comes from the pasted pages. Who does not paste can tick a part off by 
 | "Mitgliederpläne", "Bedarf" | no | no | yes |
 
 The MCP tools `build_plans`, `team_goals` and `team_need` read the same with the same rights (see
-[mcp.md](mcp.md)).
+[mcp.md](mcp.md)). If the settings allow assistants to write, `add_plan_goal`, `take_team_part` and
+`release_team_part` change the member's own plan and own parts, never those of others.

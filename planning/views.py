@@ -20,6 +20,7 @@ from techtree.views import group_items
 
 from .advice import advice
 from .catalog import Catalog, has_levels
+from .changes import MAX_GOALS, put_on_active_plan
 from .evaluate import GoalState, Step
 from .forecast import Run
 from .forms import GoalForm, NewGoalForm, PlanForm
@@ -31,7 +32,6 @@ from .team import Team, own_open_parts, team_members
 from .timeline import timeline
 
 MAX_PLANS = 20
-MAX_GOALS = 60
 
 
 def _own_plan(request, pk) -> BuildPlan:
@@ -313,23 +313,11 @@ def goal_add(request, pk):
 
 
 def add_to_active_plan(request, item: TechItem, amount: int, planet: str = "") -> BuildPlan:
-    """Put something on the member's active plan; a member without a plan gets a first one. A goal
-    that is there already only grows."""
-    plan = BuildPlan.objects.active_or_new(request.user)
-    goal = plan.goals.filter(item=item, planet=planet, done_at=None).first()
-    if goal is None and plan.goals.count() >= MAX_GOALS:
-        messages.error(request, f"Mehr als {MAX_GOALS} Ziele pro Plan gehen nicht.")
-    elif goal is None:
-        plan.add(item, amount, planet)
-        messages.success(request, f"„{item.name}“ steht jetzt in deinem Plan „{plan.name}“.")
-    elif goal.amount < amount:
-        goal.amount = amount
-        goal.save(update_fields=["amount"])
-        plan.save(update_fields=["updated_at"])
-        messages.success(request, f"„{item.name}“ steht schon in deinem Plan, jetzt mit {amount}.")
-    else:
-        messages.info(request, f"„{item.name}“ steht schon in deinem Plan „{plan.name}“.")
-    return plan
+    """``put_on_active_plan`` with its message on the next page."""
+    change = put_on_active_plan(request.user, item, amount, planet)
+    show = messages.error if change.refused else messages.success if change.changed else messages.info
+    show(request, change.text)
+    return change.plan
 
 
 @require_POST

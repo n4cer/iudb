@@ -10,6 +10,7 @@ from accounts.permissions import manager_required, submit_required
 from logistics.models import Order
 
 from .catalog import Catalog
+from .changes import PlanningError, give_back_part, still_planned, take_part
 from .evaluate import evaluate_goals
 from .forms import MAX_AMOUNT, MAX_PARTS, PartFormSet, TeamGoalForm
 from .models import BuildPlan, PlanGoal, TeamAssignment, TeamGoal, TeamPart
@@ -213,24 +214,21 @@ def team_part_assign(request, pk):
     if part.for_everyone:
         messages.info(request, "Dieser Teil gilt schon für alle Mitglieder.")
         return redirect(part.goal)
-    if request.POST.get("weg"):
-        TeamAssignment.objects.filter(part=part, user=user).delete()
-        verb = "entfernt"
-        if user == request.user:
-            kept = PlanGoal.objects.filter(plan__user=user, plan__is_active=True, item=part.item, done_at=None).exists()
-            rest = " In deinem Plan steht das Ziel weiterhin." if kept else ""
-            messages.info(request, f"„{part.item.name}“ ist nicht mehr dein Teil.{rest}")
-        if part.created_by_id == user.pk and not user.can_manage_members and not part.assignments.exists():
-            part.delete()  # the member's own contribution, and nobody else joined
-    else:
-        amount = _amount(request, "anzahl", part.amount) if part.together else None
-        if part.together and not amount:
-            messages.error(request, "Bitte angeben, wie viele du beisteuerst.")
-            return redirect(part.goal)
-        TeamAssignment.objects.update_or_create(part=part, user=user, defaults={"amount": amount})
-        verb = "eingeteilt"
-        if user == request.user:
-            add_to_active_plan(request, part.item, amount or part.amount)
+    try:
+        if request.POST.get("weg"):
+            give_back_part(part, user)
+            verb = "entfernt"
+            if user == request.user:
+                rest = " In deinem Plan steht das Ziel weiterhin." if still_planned(part, user) else ""
+                messages.info(request, f"„{part.item.name}“ ist nicht mehr dein Teil.{rest}")
+        else:
+            assignment = take_part(part, user, _amount(request, "anzahl", part.amount))
+            verb = "eingeteilt"
+            if user == request.user:
+                add_to_active_plan(request, part.item, assignment.amount or part.amount)
+    except PlanningError as error:
+        messages.error(request, str(error))
+        return redirect(part.goal)
     if user != request.user:
         AuditEvent.log(request, "teamgoal.assigned", f"{user} für „{part}“ im Teamziel „{part.goal}“ {verb}")
     return redirect(part.goal)

@@ -87,7 +87,7 @@ The activity is an estimate from the rankings, see [operations.md, "Player activ
 
 Listed in `tools/list` and callable only when both settings are on and the member may submit
 (never for guests); otherwise a call answers with a tool error. Each one uses the same service
-as its page, so the rules are the same, and logs the same `AuditEvent` with "(per MCP)" added.
+as its page, so the rules are the same, and logs the same `AuditEvent` with "(per MCP)" added. The planning tools log as well, although the pages do not.
 Annotations: `readOnlyHint: false`, `destructiveHint: false`.
 
 | Tool | What it does | Built on |
@@ -97,6 +97,9 @@ Annotations: `readOnlyHint: false`, `destructiveHint: false`.
 | `release_reservation` | releases the active reservation of a planet (own, or any as admin, HP or HC) | `universe.reservations.release` |
 | `add_delivery` | books what the member sent for an open order; items by name, e.g. `{"Eisen": 5000}`, at most what is missing | `logistics.booking.book_delivery` |
 | `claim_offer` | claims items of another member's open offer for one of the member's planets | `logistics.booking.book_claim` |
+| `add_plan_goal` | puts a research, building or ship on the member's active plan, or raises the amount of a goal that is there; the amount is the wanted total | `planning.changes.put_on_active_plan` |
+| `take_team_part` | takes on a part of an open team goal (`part_id` from `team_goals`) and puts it on the active plan | `planning.changes.take_part` |
+| `release_team_part` | gives a part back that the member took on; the goal stays on the plan | `planning.changes.give_back_part` |
 
 Results are JSON (`structuredContent`, and the same as text). Keys are English, values and
 labels German like the site; every planet, player, alliance and order carries its `url` on iudb.

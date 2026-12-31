@@ -12,6 +12,9 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 
 - **MCP tools for the planning** (read-only): `build_plans`, `team_goals` and `team_need`, with the
   same rights as the pages.
+- **MCP write tools for the planning:** `add_plan_goal`, `take_team_part` and `release_team_part`, only
+  if "KI-Assistenten dürfen auch schreiben" is on. If it is on already, the new tools are available
+  after the update.
 
 ## [0.6.0] - 2026-12-31
 

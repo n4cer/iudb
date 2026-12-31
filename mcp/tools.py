@@ -38,14 +38,16 @@ from fleet.incoming import incoming
 from fleet.models import Attack, FleetSnapshot, Flight, PlanetWatch, ShipOrder, Yard, surveys_by_coords
 from ingest.parsers.util import format_coords, parse_coords
 from ingest.services import submit
-from logistics.booking import BookingError, book_claim, book_delivery
+from logistics.booking import BookingError, book_claim, book_delivery, form_messages
 from logistics.incoming import shipments_by_order
 from logistics.models import Offer, OfferClaim, OfferLine, Order, OrderLine
 from logistics.views import TRANSFER_PERIODS, period_start, transfer_rankings
 from planning.advice import advice
+from planning.changes import PlanningError, give_back_part, put_on_active_plan, still_planned, take_part
 from planning.evaluate import Evaluation, evaluate_goals
 from planning.forecast import at
-from planning.models import BuildPlan, TeamGoal
+from planning.forms import NewGoalForm
+from planning.models import BuildPlan, TeamGoal, TeamPart
 from planning.outlook import Outlook, look, with_goals
 from planning.team import PartState, Team, TeamGoalState, goals_with_parts, open_parts, team_members, team_need
 from planning.views import PlanView, view_plan
@@ -147,10 +149,10 @@ def _limit(args: dict, default: int = 20) -> int:
     return min(value, MAX_LIMIT)
 
 
-def _id(args: dict) -> int:
-    value = args["id"]
+def _id(args: dict, key: str = "id") -> int:
+    value = args.get(key)
     if not isinstance(value, int) or isinstance(value, bool) or not 0 < value < 2**63:
-        raise ToolError("id muss eine positive ganze Zahl sein.")
+        raise ToolError(f"{key} muss eine positive ganze Zahl sein.")
     return value
 
 
@@ -1348,6 +1350,12 @@ def member_constructions(ctx: Context, args: dict) -> dict:
     return {"url": ctx.base_url(reverse("member_constructions")), "planets": rows}
 
 
+def _tech_items(name: str, **filters) -> list[TechItem]:
+    """Items with this name, otherwise up to ten that contain it."""
+    items = TechItem.objects.filter(is_placeholder=False, **filters)
+    return list(items.filter(name__iexact=name)) or list(items.filter(name__icontains=name).order_by("name")[:10])
+
+
 @tool(
     "tech_plan",
     "Weg zu Forschung oder Gebäude",
@@ -1364,8 +1372,7 @@ def tech_plan(ctx: Context, args: dict) -> dict:
     name = str(args.get("name") or "").strip()
     if not name:
         raise ToolError("name angeben.")
-    items = TechItem.objects.filter(is_placeholder=False)
-    matches = list(items.filter(name__iexact=name)) or list(items.filter(name__icontains=name).order_by("name")[:10])
+    matches = _tech_items(name)
     if not matches:
         raise ToolError(f"Nichts mit „{name}“ im Techtree.")
     if len(matches) > 1:
@@ -1620,6 +1627,7 @@ def build_plans(ctx: Context, args: dict) -> dict:
 def _team_part(state: PartState, now, with_members: bool) -> dict:
     part = state.part
     row = {
+        "part_id": part.pk,
         "what": part.title,
         "kind": part.item.get_kind_display(),
         "for": part.get_mode_display(),
@@ -1692,6 +1700,7 @@ def team_goals(ctx: Context, args: dict) -> dict:
         "mine": [
             {
                 "goal": entry.goal.title,
+                "part_id": entry.part.pk,
                 "what": entry.state.goal.title,
                 "have": entry.state.have,
                 "in_active_plan": entry.planned,
@@ -1937,3 +1946,131 @@ def claim_offer(ctx: Context, args: dict) -> dict:
     summary = ", ".join(f"{quantity} {line.item}" for line, quantity in items)
     _log(ctx, "offer.claimed", f"Angebot #{offer.pk}: {summary} an {target}")
     return {"claimed": summary, "to": target, "offer": offers(ctx, {"id": offer.pk, "status": "all"})["offers"][0]}
+
+
+@tool(
+    "add_plan_goal",
+    "Ziel in meinen Plan",
+    "Setzt eine Forschung, ein Gebäude oder Schiff ans Ende meines aktiven Ausbauplans. amount ist, wie viele ich am "
+    "Ende insgesamt haben will, nicht wie viele dazukommen, bei Gebäuden mit Stufen die Stufe. Steht das Ziel "
+    "schon im Plan, wird nur die Anzahl erhöht. Wer keinen aktiven Plan hat, bekommt einen. Voraussetzungen "
+    "ergänzt iudb selbst, die braucht man nicht einzeln einzutragen.",
+    {
+        "name": {"type": "string", "description": "Name der Forschung, des Gebäudes oder Schiffs"},
+        "kind": {
+            "type": "string",
+            "enum": list(TechItem.Kind.values),
+            "description": "nötig, wenn z. B. ein Schiff und seine Forschung gleich heißen",
+        },
+        "amount": {"type": "integer", "minimum": 1, "description": "Gesamtzahl oder Stufe, Standard 1"},
+        "planet": {"type": "string", "description": "Koordinaten, z. B. 3:42:3; ohne Angabe egal wo"},
+    },
+    required=("name",),
+    write=True,
+)
+def add_plan_goal(ctx: Context, args: dict) -> dict:
+    name = str(args.get("name") or "").strip()
+    if not name:
+        raise ToolError("name angeben.")
+    kind = args.get("kind")
+    if kind is not None and kind not in TechItem.Kind.values:
+        raise ToolError(f"kind: {', '.join(TechItem.Kind.values)}.")
+    matches = _tech_items(name, **({"kind": kind} if kind else {}))
+    if not matches:
+        raise ToolError(f"Nichts mit „{name}“ im Techtree.")
+    if len(matches) > 1:
+        found = ", ".join(f"{item.name} ({item.kind})" for item in matches)
+        raise ToolError(f"„{name}“ ist nicht eindeutig: {found}. Bitte genauer mit name und kind.")
+    planet = str(args.get("planet") or "")
+    form = NewGoalForm({"item": matches[0].slug, "amount": args.get("amount", 1), "planet": planet})
+    if not form.is_valid():
+        raise ToolError(" ".join(form_messages(form)))
+    data = form.cleaned_data
+    change = put_on_active_plan(ctx.user, data["item"], data["amount"], data["planet"])
+    if change.refused:
+        raise ToolError(change.text)
+    if change.changed:
+        _log(ctx, "plan.goal_added", f"Ziel „{data['item'].name}“ in den aktiven Plan gesetzt")
+    return {
+        "message": change.text,
+        "changed": change.changed,
+        "goal": data["item"].name,
+        "amount": data["amount"],
+        "planet": data["planet"] or None,
+        "plan": _plan_head(ctx, change.plan),
+    }
+
+
+def _part(args: dict) -> TeamPart:
+    part = TeamPart.objects.select_related("goal", "item").filter(pk=_id(args, "part_id")).first()
+    if part is None:
+        raise ToolError("Diesen Teil eines Teamziels gibt es nicht. Die Nummern (part_id) nennt das Tool team_goals.")
+    return part
+
+
+PART_ID = {"type": "integer", "description": "part_id des Teils aus dem Tool team_goals"}
+
+
+@tool(
+    "take_team_part",
+    "Teil eines Teamziels übernehmen",
+    "Ich übernehme einen Teil eines offenen Teamziels („Einige“ oder „Alle zusammen“); er kommt auch auf meinen "
+    "aktiven Ausbauplan. Teile für „Jeder“ gelten ohnehin für mich, dafür add_plan_goal nehmen.",
+    {
+        "part_id": PART_ID,
+        "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "nur bei „Alle zusammen“, dort nötig: wie viele ich am Ende insgesamt haben will",
+        },
+    },
+    required=("part_id",),
+    write=True,
+)
+def take_team_part(ctx: Context, args: dict) -> dict:
+    part, amount = _part(args), args.get("amount")
+    if amount is not None:
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount < 1:
+            raise ToolError("amount muss eine positive ganze Zahl sein.")
+        if not part.together:
+            raise ToolError("amount gibt es nur bei Teilen für „Alle zusammen“.")
+    try:
+        assignment = take_part(part, ctx.user, amount)
+    except PlanningError as error:
+        raise ToolError(str(error)) from error
+    _log(ctx, "teamgoal.taken", f"„{part.item.name}“ im Teamziel „{part.goal}“ übernommen")
+    change = put_on_active_plan(ctx.user, part.item, assignment.amount or part.amount)
+    return {
+        "taken": part.item.name,
+        "pledged": assignment.amount,
+        "goal": part.goal.title,
+        "url": ctx.base_url(part.goal.get_absolute_url()),
+        "in_active_plan": not change.refused,
+        "plan_message": change.text,
+    }
+
+
+@tool(
+    "release_team_part",
+    "Teil eines Teamziels zurückgeben",
+    "Ich gebe einen Teil eines Teamziels zurück, den ich übernommen habe. In meinem Ausbauplan bleibt das Ziel stehen. "
+    "Habe ich den Teil selbst beigesteuert und macht sonst niemand mit, verschwindet er aus dem Teamziel.",
+    {"part_id": PART_ID},
+    required=("part_id",),
+    write=True,
+)
+def release_team_part(ctx: Context, args: dict) -> dict:
+    part = _part(args)
+    if not part.for_everyone and not part.assignments.filter(user=ctx.user).exists():
+        raise ToolError("Diesen Teil hast du nicht übernommen.")
+    try:
+        give_back_part(part, ctx.user)
+    except PlanningError as error:
+        raise ToolError(str(error)) from error
+    _log(ctx, "teamgoal.released", f"„{part.item.name}“ im Teamziel „{part.goal}“ zurückgegeben")
+    return {
+        "released": part.item.name,
+        "goal": part.goal.title,
+        "url": ctx.base_url(part.goal.get_absolute_url()),
+        "still_in_active_plan": still_planned(part, ctx.user),
+    }

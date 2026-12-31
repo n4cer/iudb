@@ -19,7 +19,16 @@ from .test_mcp import call, rpc
 
 pytestmark = pytest.mark.django_db
 
-WRITE_TOOLS = {"submit_page", "reserve_planet", "release_reservation", "add_delivery", "claim_offer"}
+WRITE_TOOLS = {
+    "submit_page",
+    "reserve_planet",
+    "release_reservation",
+    "add_delivery",
+    "claim_offer",
+    "add_plan_goal",
+    "take_team_part",
+    "release_team_part",
+}
 
 
 @pytest.fixture(autouse=True)

@@ -147,7 +147,8 @@ class SiteSettings(models.Model):
         "KI-Assistenten dürfen auch schreiben",
         default=False,
         help_text="Zusätzlich zum MCP-Zugang: Ein verbundener Assistent darf im Namen des Mitglieds Spielseiten "
-        "einfügen, Planeten reservieren und freigeben, Lieferungen zu Bestellungen eintragen und Angebote annehmen. "
+        "einfügen, Planeten reservieren und freigeben, Lieferungen zu Bestellungen eintragen, Angebote annehmen, "
+        "Ziele in den eigenen Ausbauplan setzen und Teile von Teamzielen übernehmen oder zurückgeben. "
         "Alles wird im Protokoll vermerkt. Gäste können nie schreiben.",
     )
 
