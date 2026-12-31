@@ -4,12 +4,19 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from accounts.models import Absence
+from core.models import SiteSettings
+from economy.models import PlanetStatus
 from fleet.flight_time import Speed, flight_seconds
 from fleet.models import FleetSnapshot, Flight, ShipStock
-from logistics.models import Order, OrderLine
+from logistics.models import Offer, OfferClaim, OfferLine, Order, OrderLine
+from mcp.tools import TOOLS, Context
 from planning.models import BuildPlan
+from planning.views import view_plan
 from techtree.models import Resource, TechItem
 
 from .test_build_plan import HOME, goal, make_item, make_planet
@@ -308,3 +315,112 @@ def test_the_page_names_ships_and_times(member_client, plan, member, planets, ya
     page = member_client.get(plan.get_absolute_url()).content.decode()
     for text in ("jetzt losschicken", "Flug 2 Std.", "mit 1 × Systrans", "wenn der Transport da ist"):
         assert text in page, text
+
+
+# --- offers and stocks of other members --------------------------------------------------------------
+
+
+@pytest.fixture
+def other(make_user):
+    user = make_user("nova")
+    make_planet(user, {}, coords=(3, 42, 7), game_id=70, name="Novaheim")
+    return user
+
+
+def seen_by(plan, viewer=None):
+    """The planets as the plan page shows them."""
+    return view_plan(plan, viewer or plan.user, timezone.now()).outlook.supplies
+
+
+@pytest.fixture
+def short(plan, member, planets, yard):
+    """The colony lacks 1000 iron, and the member has none."""
+    stock(member, eisen=(0, 0))
+    stock(member, position=5, eisen=(0, 0))
+    goal(plan, yard, 1, COLONY)
+
+
+def test_a_member_with_stock_could_help(plan, short, other):
+    stock(other, position=7, eisen=(4000, 0))
+    park(other, (transporter(), 1), position=7)
+    [supply] = seen_by(plan)
+    [helper] = supply.helpers
+    assert (helper.user, helper.name, helper.amounts) == (other, "Novaheim", [("Eisen", 1000)])
+    assert round(helper.hours, 3) == round(FLIGHT, 3)
+    assert supply.rest == [("Eisen", 1000)] and supply.order_url  # still to be ordered
+
+
+def test_they_keep_what_their_own_plan_needs_next(plan, short, other):
+    stock(other, position=7, eisen=(1400, 0))
+    theirs = BuildPlan.objects.create(user=other, name="Geheim", is_active=True)
+    goal(theirs, make_item("Bunker", costs={"Eisen": 1000}, duration="1 Std."), 1, "3:42:7")
+    assert seen_by(plan)[0].helpers[0].amounts == [("Eisen", 400)]
+
+
+def test_who_is_not_asked(plan, short, other, make_user, guest):
+    status = stock(other, position=7, eisen=(4000, 0))
+    absence = Absence.objects.create(user=other, start=timezone.localdate(), end=timezone.localdate())
+    stock(guest, position=8, eisen=(4000, 0))
+    assert not seen_by(plan)[0].helpers  # absent, and a guest
+    absence.delete()
+    assert seen_by(plan)[0].helpers
+    PlanetStatus.objects.filter(pk=status.pk).update(seen_at=timezone.now() - timedelta(days=4))
+    assert not seen_by(plan)[0].helpers  # nobody knows what is there now
+
+
+def test_offers_come_first_and_count_once_claimed(plan, short, other, member):
+    stock(other, position=7, eisen=(1200, 0))
+    offer = Offer.objects.create(provider=other, galaxy=3, system=42, position=7)
+    line = OfferLine.objects.create(offer=offer, resource=Resource.for_name("Eisen"), quantity=700)
+    [supply] = seen_by(plan)
+    assert [(hint.offer, hint.amounts) for hint in supply.offers] == [(offer, [("Eisen", 700)])]
+    assert supply.helpers[0].amounts == [("Eisen", 300)]  # of the 500 that are not offered
+    OfferClaim.objects.create(line=line, claimer=member, galaxy=3, system=42, position=5, quantity=700)
+    [supply] = seen_by(plan)
+    assert supply.ordered == [("Eisen", 700)] and supply.rest == [("Eisen", 300)] and not supply.offers
+    assert supply.helpers[0].amounts == [("Eisen", 300)]
+
+
+def test_nobody_is_loaded_if_nothing_is_lacking(plan, member, planets, yard, other, monkeypatch):
+    stock(member, position=5, eisen=(5000, 0))
+    stock(other, position=7, eisen=(4000, 0))
+    goal(plan, yard, 1, COLONY)
+    monkeypatch.setattr("planning.helpers.member_states", lambda *a: pytest.fail("not needed"))
+    assert not seen_by(plan)[0].helpers
+
+
+def test_the_page_names_helpers_but_not_their_plans(member_client, plan, short, other, make_user, client):
+    stock(other, position=7, eisen=(1400, 0))
+    theirs = BuildPlan.objects.create(user=other, name="Geheim", is_active=True)
+    goal(theirs, make_item("Bunker", costs={"Eisen": 1000}, duration="1 Std."), 1, "3:42:7")
+    offer = Offer.objects.create(provider=make_user("albi"), galaxy=3, system=42, position=9)
+    OfferLine.objects.create(offer=offer, resource=Resource.for_name("Eisen"), quantity=100)
+    page = member_client.get(plan.get_absolute_url()).content.decode()
+    for text in ("Angebot von albi", "Könnten aushelfen", "<strong>nova</strong>: 400 Eisen von Novaheim"):
+        assert text in page, text
+    assert "Bunker" not in page.split("Rohstoffe je Planet</h3>")[1].split("</section>")[0] and "Geheim" not in page
+
+
+def test_many_members_need_no_more_queries(plan, short, make_user, django_assert_max_num_queries):
+    def add(number):
+        user = make_user(f"m{number}")
+        make_planet(user, {}, coords=(3, 50, number), game_id=100 + number, name=f"P{number}")
+        status = stock(user, position=number, eisen=(300, 0))
+        PlanetStatus.objects.filter(pk=status.pk).update(system=50)
+
+    add(1)
+    with CaptureQueriesContext(connection) as few:
+        seen_by(plan)
+    for number in range(2, 9):
+        add(number)
+    with django_assert_max_num_queries(len(few)):
+        assert len(seen_by(plan)[0].helpers) == 3
+
+
+def test_the_mcp_tool_names_them_too(plan, short, other, member):
+    stock(other, position=7, eisen=(4000, 0))
+    context = Context(user=member, site=SiteSettings.load(), base_url=lambda path: f"https://iudb.test{path}")
+    [supply] = TOOLS["build_plans"].run(context, {"id": plan.pk})["supply"]
+    [helper] = supply["members_with_stock"]
+    assert (helper["member"], helper["coords"], helper["amounts"]) == ("nova", "3:42:7", {"Eisen": 1000})
+    assert supply["open_offers"] == [] and supply["to_order"] == {"Eisen": 1000}

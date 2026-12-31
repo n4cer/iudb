@@ -52,6 +52,27 @@ class Transfer:
 
 
 @dataclass
+class OfferHint:
+    """An open offer of another member that has something of what is lacking."""
+
+    offer: object
+    amounts: list[tuple[str, int]]
+
+
+@dataclass
+class Helper:
+    """Another member who could send something, see ``planning.helpers``."""
+
+    user: object
+    place: str
+    name: str
+    amounts: list[tuple[str, int]] = field(default_factory=list)
+    keys: Counter = field(default_factory=Counter)  # the same by resource key
+    hours: float | None = None  # one way; None: no ship known there that can carry it
+    seen_at: datetime | None = None  # when the stock was seen
+
+
+@dataclass
 class Supply:
     """One planet and what it lacks. The amounts are (resource name, amount)."""
 
@@ -63,9 +84,12 @@ class Supply:
     coming: list[tuple[str, int, datetime]] = field(default_factory=list)  # in the air, and when it can be used
     missing: list[tuple[str, int]] = field(default_factory=list)
     transfers: list[Transfer] = field(default_factory=list)
-    ordered: list[tuple[str, int]] = field(default_factory=list)  # part of an open order
+    ordered: list[tuple[str, int]] = field(default_factory=list)  # part of an open order or a claimed offer
     rest: list[tuple[str, int]] = field(default_factory=list)
+    lacking: dict[str, int] = field(default_factory=dict)  # the rest by resource key
     order_url: str = ""  # a new order for the rest
+    offers: list[OfferHint] = field(default_factory=list)  # for the rest, only if ``planning.helpers`` looked
+    helpers: list[Helper] = field(default_factory=list)
 
 
 @dataclass
@@ -144,7 +168,7 @@ def _there(need: float, amount: float, rate: float, arrivals: list[tuple[float, 
     return inf
 
 
-class _Planner:
+class Planner:
     def __init__(self, forecast: Forecast, member: MemberState, catalog: Catalog):
         self.now, self.member, self.stock = forecast.now, member, member.stock
         self.names = {k: n for k, n in forecast.names.items() if k not in NOT_TRANSPORTABLE | PLAYER_WIDE}
@@ -306,6 +330,7 @@ class _Planner:
             for key, amount in load.amounts.items():
                 arrivals[key].append((arrives, amount))
         supply.rest = [(self.names[key], amount) for key, amount in rest.items()]
+        supply.lacking = rest
         supply.order_url = order_link(rest, place, purpose)
         self._hold(place, arrivals)
         return supply
@@ -331,5 +356,5 @@ def supplies(forecast: Forecast, member: MemberState, catalog: Catalog, purpose:
     have to wait for a transport. Nothing without a known stock of any planet."""
     if not member.stock.at:
         return [], {}
-    planner = _Planner(forecast, member, catalog)
+    planner = Planner(forecast, member, catalog)
     return [planner.supply(place, purpose) for place in planner.demands], planner.held

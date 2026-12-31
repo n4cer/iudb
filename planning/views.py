@@ -24,6 +24,7 @@ from .changes import MAX_GOALS, delete_goal, move_goal, put_on_active_plan
 from .evaluate import GoalState, Step
 from .forecast import Run
 from .forms import GoalForm, NewGoalForm, PlanForm
+from .helpers import add_helpers
 from .holdings import Holdings, MemberState
 from .models import BuildPlan, PlanGoal, TeamGoal
 from .orders import order_url
@@ -192,7 +193,10 @@ def view_plan(plan: BuildPlan, viewer, now: datetime) -> PlanView:
         user, as_template = viewer, True
     team = Team([user], now)
     member = None if plan.from_scratch else team.states[user.pk]
-    return PlanView(look(plan, goals, member, team.catalog, now), goals, team, member, as_template)
+    outlook = look(plan, goals, member, team.catalog, now)
+    if not as_template and viewer.can_see_economy:
+        add_helpers(outlook, team.catalog, now)
+    return PlanView(outlook, goals, team, member, as_template)
 
 
 @submit_required

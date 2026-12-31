@@ -107,6 +107,17 @@ early. Cargo in the air counts from when it is unloaded. No flight time is added
 
 The suggestions compare plans without flight times on both sides.
 
+For what no own planet has, `planning/helpers.py` names who could help:
+
+- open offers of other members, with a link to claim them; a claimed offer counts like an order;
+- up to three members per resource with something in stock, with the flight time of their own ships. Left
+  out are members who are absent today, stocks older than 72 hours, what is offered or promised already, and
+  what the member needs for the next orders of their own active plan.
+
+All members see the stocks on the economy page anyway, but plans are private. So the page names only the
+amount that is of use here, not how much a member keeps or what for. It is a hint: nothing is reserved,
+nobody is notified, and the dates do not change.
+
 ## Team goals ("Teamziele")
 
 A team goal is something the alliance wants to reach together, e.g. "Erste Kolonien" until the end

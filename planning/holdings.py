@@ -8,7 +8,7 @@ from datetime import datetime
 
 from economy.models import PLAYER_WIDE, PlanetStatus, player_amounts
 from fleet.models import ShipStock, Yard
-from logistics.models import Order, OrderLine
+from logistics.models import Offer, OfferClaim, Order, OrderLine
 from techtree.costs import government_factors, governments_of
 from techtree.models import MemberPlanet, MemberResearch, OwnedTech
 
@@ -129,6 +129,7 @@ class Stock:
     storage: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> room
     at: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> amount
     rates_at: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> per hour
+    seen: dict[str, datetime] = field(default_factory=dict)  # coordinates -> when the page was sent
     oldest: datetime | None = None
     planets: int = 0
 
@@ -148,6 +149,7 @@ def _stock(statuses: list[PlanetStatus], now: datetime) -> Stock:
     result = Stock(planets=len(statuses), oldest=min((s.seen_at for s in statuses), default=None))
     for status in statuses:
         here, room = result.at.setdefault(status.coords, {}), result.storage.setdefault(status.coords, {})
+        result.seen[status.coords] = status.seen_at
         hours = max((now - status.seen_at).total_seconds() / 3600, 0)
         for key, values in status.resources.items():
             if key == POPULATION:
@@ -183,7 +185,7 @@ class MemberState:
     research: MemberResearch | None = None  # only while it runs
     yard_slots: dict[str, int] = field(default_factory=dict)  # place -> ships built at the same time
     traffic: Traffic = field(default_factory=Traffic)
-    ordered: dict[str, Counter] = field(default_factory=dict)  # target -> open amounts of the own orders
+    ordered: dict[str, Counter] = field(default_factory=dict)  # target -> open orders and claims
 
     def planet_name(self, place: str) -> str:
         """The name of an own planet, or the place itself."""
@@ -205,13 +207,17 @@ def _add_research(state: MemberState, research: MemberResearch | None) -> None:
 
 
 def _ordered(users) -> dict[int, dict[str, Counter]]:
-    """What is still open in the members' orders, by user id, target and resource key."""
+    """What is still open in the members' orders, and what they claimed of offers and was not sent yet,
+    by user id, target and resource key."""
     lines = OrderLine.objects.with_delivered().filter(
         order__requester__in=users, order__status=Order.Status.OPEN, resource__isnull=False
     )
     result = {user.pk: defaultdict(Counter) for user in users}
     for line in lines.select_related("order", "resource"):
         result[line.order.requester_id][line.order.coords][line.resource.key] += line.remaining
+    claims = OfferClaim.objects.filter(claimer__in=users, sent_at__isnull=True, line__resource__isnull=False)
+    for claim in claims.exclude(line__offer__status=Offer.Status.CANCELLED).select_related("line__resource"):
+        result[claim.claimer_id][claim.coords][claim.line.resource.key] += claim.quantity
     return result
 
 

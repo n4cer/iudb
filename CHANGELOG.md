@@ -26,6 +26,8 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Flight times in the plan:** for resources from another own planet, the plan says when they have to leave,
   with which ships and how long they fly. If they cannot be there in time, the dates of the plan move. Cargo in
   the air counts from when it lands.
+- **Who can help out:** for what no own planet has, the plan names open offers and members who have it in
+  stock, with the flight time. What they need for their own next orders is left out.
 
 ### Fixed
 

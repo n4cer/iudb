@@ -1033,7 +1033,8 @@ queues: a planet builds one building after the other, slots only limit the waiti
 Done 2026-12-31 (wish of a member: look at every planet on its own): "Rohstoffe je Planet" on the plan page
 (`planning/supply.py`) says what each planet lacks for its next orders, which own planet can send it, and
 orders the rest. The same day flight times with the member's own ships (`planning/transport.py`), which also
-move the dates of the next orders. Open: stocks of other members as a source.
+move the dates of the next orders, and offers and stocks of other members as a hint (`planning/helpers.py`).
+Open: ask a member directly from the page (iudb has no notifications yet).
 
 Known: base costs, build times, production, operating costs, maximum counts and requirements come
 from the game API; the spreadsheet values compared (mines, steel works, houses, labs, solar)

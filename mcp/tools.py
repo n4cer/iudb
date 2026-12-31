@@ -1520,6 +1520,27 @@ def _supply(ctx: Context, supply: Supply) -> dict:
         ],
         "already_ordered": dict(supply.ordered),
         "to_order": dict(supply.rest),
+        "open_offers": [
+            {
+                "offer": hint.offer.pk,
+                "member": hint.offer.provider.username,
+                "from": hint.offer.coords,
+                "amounts": dict(hint.amounts),
+                "url": ctx.base_url(hint.offer.get_absolute_url()),
+            }
+            for hint in supply.offers
+        ],
+        "members_with_stock": [
+            {
+                "member": helper.user.username,
+                "from": helper.name,
+                "coords": helper.place,
+                "amounts": dict(helper.amounts),
+                "flight_minutes": ceil(helper.hours * 60) if helper.hours is not None else None,
+                "stock_seen_at": _date(helper.seen_at),
+            }
+            for helper in supply.helpers
+        ],
         "order_url": ctx.base_url(supply.order_url) if supply.order_url else None,
     }
 
@@ -1637,7 +1658,9 @@ PLAN_SCOPES = {"mine": _own_plans, "templates": _template_plans, "members": _mem
     "Plan im Einzelnen: Ziele mit Schritten und Terminen, fehlende Rohstoffe, was bremst, und Vorschläge, die Zeit "
     "sparen. supply nennt je Planet, was dort für das Nächste fehlt, von welchem eigenen Planeten es kommen kann "
     "(fetch: bereit ab ready_at, spätestens los um leave_by, leer heißt jetzt bzw. sofort; ohne flight_minutes "
-    "kennt iudb dort kein passendes Schiff) und was zu bestellen ist (to_order). Bei Vorlagen anderer gilt der "
+    "kennt iudb dort kein passendes Schiff) und was zu bestellen ist (to_order). Dafür nennt es offene Angebote "
+    "(open_offers) und Mitglieder, die etwas übrig haben könnten (members_with_stock, nicht abgesprochen). "
+    "Bei Vorlagen anderer gilt der "
     "Fortschritt für mich (progress_of). Die Termine sind eine Schätzung; from_scratch: Neustart ab null, ohne "
     "Termine.",
     {
