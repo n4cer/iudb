@@ -42,7 +42,7 @@ def _producers(catalog: Catalog, key: str) -> list[TechItem]:
         if item.kind != TechItem.Kind.BUILDING or item.is_placeholder or has_levels(item):
             continue
         effects = catalog.effects(item)
-        gain = effects.research if key == RESEARCH else effects.per_hour.get(key, 0)
+        gain = effects.research if key == RESEARCH else effects.per_hour.get(key, 0) + effects.conversion.get(key, 0)
         if gain > 0:
             price = sum(amount for name, amount in catalog.costs.get(item.pk, {}).items() if name != POPULATION)
             found.append((-gain / (price or 1), item.name, item))
@@ -90,7 +90,8 @@ def advice(outlook: Outlook, goals: list[PlanGoal], catalog: Catalog, now: datet
     moves = []
     for state in result.open_goals[1:]:
         effects = catalog.effects(state.goal.item)
-        if not effects.research and not any(amount > 0 for amount in effects.per_hour.values()):
+        gains = [effects.research, *effects.per_hour.values(), *effects.conversion.values()]
+        if not any(amount > 0 for amount in gains):
             continue
         others = [goal for goal in goals if goal is not state.goal]
         text = f"Zieh „{state.goal.item.name}“ ganz nach vorn"

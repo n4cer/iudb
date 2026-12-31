@@ -1,8 +1,10 @@
 """Numbers behind the effect texts of a building ("+20 Eisen", "Betriebskosten: −1 Energie/h").
 
 The texts are written by the parsers from the building page and the game API. They are base values:
-densities, government and other bonuses of a planet come on top. A conversion the player sets by
-hand ("Bis zu 20 Stahl/h (über Umwandlung einstellbar)") is left out, and so are percentages.
+densities, government and other bonuses of a planet come on top. Percentages are left out.
+
+A conversion the player sets by hand ("Bis zu 20 Stahl/h (über Umwandlung einstellbar)", in the game
+API "stahl kapazitaet: 20") is kept apart from the fixed production, as what it does at full load.
 """
 
 from __future__ import annotations
@@ -18,6 +20,19 @@ PER_HOUR = re.compile(rf"([+\-−])\s*({NUMBER})\s+([^\d%/()]+?)(?:/h)?(?:\s*\(e
 # "+50.000 chemie_lagerkapazitaet", "+2.500 eis_wasser_lagerkapazitaet"
 STORAGE = re.compile(rf"\+\s*({NUMBER})\s+(\w+)_lagerkapazitaet")
 HOUSING = re.compile(rf"\+\s*({NUMBER})\s+Einwohnerkapazität")
+# "Bis zu 20 Stahl/h (über Umwandlung einstellbar)", "stahl kapazitaet: 20",
+# "wasserproduktionskapazitaet: 10"
+CONVERSION = re.compile(
+    rf"Bis zu ({NUMBER})\s+(\w+)/h \(über Umwandlung einstellbar\)|(\w+?)(?: |produktions)kapazitaet: ({NUMBER})"
+)
+# What one unit takes. Two to one is a rule of the game (from a member, 2026-12-31). The energy is what
+# the game names: "−40 Eisen/h · −10 Energie/h" for 20 Stahl on the page of the small steel works,
+# "Wasser-Energie pro Stunde: 5" for 10 Wasser in the API. The rolling mills have fixed upkeep instead.
+CONVERTED_FROM = {
+    "stahl": {"eisen": 2, "energie": 0.5},
+    "wasser": {"eis": 2, "energie": 0.5},
+    "vv4a": {"stahl": 2},
+}
 UPKEEP = "Betriebskosten:"
 RESEARCH_POINTS = "forschungspunkte"
 
@@ -30,9 +45,16 @@ class Effects:
     research: float = 0  # research points per hour
     storage: dict[str, float] = field(default_factory=dict)  # resource key -> capacity
     housing: float = 0  # room for inhabitants
+    # resource key -> amount per hour at full load, negative for what is used up
+    conversion: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def converts_to(self) -> str:
+        """Key of the resource a conversion makes, "" without one."""
+        return next((key for key, amount in self.conversion.items() if amount > 0), "")
 
     def __bool__(self) -> bool:
-        return bool(self.per_hour or self.research or self.storage or self.housing)
+        return bool(self.per_hour or self.research or self.storage or self.housing or self.conversion)
 
 
 def _number(text: str) -> float:
@@ -46,6 +68,13 @@ def effects_of(texts: list[str]) -> Effects:
             for name in storage[2].split("_"):
                 if name in Resource.ALIASES:
                     result.storage[Resource.key_for(name)] = _number(storage[1])
+            continue
+        if conversion := CONVERSION.fullmatch(text.strip()):
+            name, amount = conversion[2] or conversion[3], _number(conversion[1] or conversion[4])
+            key = Resource.key_for(name) if name.lower() in Resource.ALIASES else ""
+            if key in CONVERTED_FROM:
+                used = {source: -amount * share for source, share in CONVERTED_FROM[key].items()}
+                result.conversion = {key: amount} | used
             continue
         if housing := HOUSING.search(text):
             result.housing += _number(housing[1])

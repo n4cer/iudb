@@ -43,11 +43,19 @@ from logistics.incoming import shipments_by_order
 from logistics.models import Offer, OfferClaim, OfferLine, Order, OrderLine
 from logistics.views import TRANSFER_PERIODS, period_start, transfer_rankings
 from planning.advice import advice
-from planning.changes import PlanningError, give_back_part, put_on_active_plan, still_planned, take_part
+from planning.changes import (
+    PlanningError,
+    delete_goal,
+    give_back_part,
+    move_goal,
+    put_on_active_plan,
+    still_planned,
+    take_part,
+)
 from planning.evaluate import Evaluation, evaluate_goals
 from planning.forecast import at
-from planning.forms import NewGoalForm
-from planning.models import BuildPlan, TeamGoal, TeamPart
+from planning.forms import GoalForm, NewGoalForm
+from planning.models import BuildPlan, PlanGoal, TeamGoal, TeamPart
 from planning.outlook import Outlook, look, with_goals
 from planning.team import PartState, Team, TeamGoalState, goals_with_parts, open_parts, team_members, team_need
 from planning.views import PlanView, view_plan
@@ -92,11 +100,12 @@ class Tool:
     run: Callable[[Context, dict], dict]
     write: bool = False
     idempotent: bool = True
+    destructive: bool = False
 
     def describe(self) -> dict:
         annotations = {"readOnlyHint": not self.write, "openWorldHint": False}
         if self.write:
-            annotations.update(destructiveHint=False, idempotentHint=self.idempotent)
+            annotations.update(destructiveHint=self.destructive, idempotentHint=self.idempotent)
         return {
             "name": self.name,
             "title": self.title,
@@ -120,12 +129,13 @@ def tool(
     required: tuple = (),
     write: bool = False,
     idempotent: bool = True,
+    destructive: bool = False,
 ):
     def register(func):
         schema = {"type": "object", "properties": properties, "additionalProperties": False}
         if required:
             schema["required"] = list(required)
-        TOOLS[name] = Tool(name, title, description, schema, func, write, idempotent)
+        TOOLS[name] = Tool(name, title, description, schema, func, write, idempotent, destructive)
         return func
 
     return register
@@ -1486,6 +1496,7 @@ def _plan_details(ctx: Context, view: PlanView, now) -> dict:
     outlook, result, forecast = view.outlook, view.outlook.result, view.outlook.forecast
     runs = {id(run.step): run for run in forecast.runs} if forecast else {}
     planet_name = view.member.planet_name if view.member else str
+    own = outlook.plan.user_id == ctx.user.pk
     goals = []
     for index, state in enumerate(result.goals):
         steps = []
@@ -1505,6 +1516,7 @@ def _plan_details(ctx: Context, view: PlanView, now) -> dict:
             )
         goals.append(
             {
+                **({"goal_id": state.goal.pk} if own else {}),
                 "goal": state.goal.title,
                 "kind": state.goal.item.get_kind_display(),
                 "planet": state.planet or None,
@@ -1517,7 +1529,6 @@ def _plan_details(ctx: Context, view: PlanView, now) -> dict:
                 "notes": state.notes,
             }
         )
-    own = outlook.plan.user_id == ctx.user.pk
     return {
         **_plan_summary(ctx, outlook),
         "progress_of": None if view.member is None else view.member.user.username,
@@ -1999,6 +2010,98 @@ def add_plan_goal(ctx: Context, args: dict) -> dict:
         "planet": data["planet"] or None,
         "plan": _plan_head(ctx, change.plan),
     }
+
+
+def _own_goal(ctx: Context, args: dict) -> PlanGoal:
+    """A goal of one of the member's own plans. Others' goals are answered like unknown ones."""
+    goals = PlanGoal.objects.select_related("plan__user", "item").filter(plan__user=ctx.user)
+    goal = goals.filter(pk=_id(args, "goal_id")).first()
+    if goal is None:
+        raise ToolError("Dieses Ziel gibt es in deinen Plänen nicht. Die goal_id nennt build_plans mit id.")
+    return goal
+
+
+def _plan_after(ctx: Context, plan: BuildPlan) -> dict:
+    """The plan with its goals in their order, after a change."""
+    goals = plan.goals.select_related("item")
+    return {
+        **_plan_head(ctx, plan),
+        "goals": [{"goal_id": goal.pk, "goal": goal.title, "planet": goal.planet or None} for goal in goals],
+    }
+
+
+GOAL_ID = {"type": "integer", "description": "goal_id des Ziels aus build_plans mit id"}
+
+
+@tool(
+    "change_plan_goal",
+    "Ziel in meinem Plan ändern",
+    "Ändert bei einem Ziel meiner Ausbaupläne die Gesamtzahl bzw. Stufe oder den Planeten. Was nicht angegeben ist, "
+    "bleibt. Die Forschung, das Gebäude oder Schiff selbst lässt sich nicht tauschen: dafür löschen und neu anlegen.",
+    {
+        "goal_id": GOAL_ID,
+        "amount": {"type": "integer", "minimum": 1, "description": "neue Gesamtzahl oder Stufe"},
+        "planet": {"type": "string", "description": "Koordinaten, z. B. 3:42:3; leer: egal wo"},
+    },
+    required=("goal_id",),
+    write=True,
+)
+def change_plan_goal(ctx: Context, args: dict) -> dict:
+    goal = _own_goal(ctx, args)
+    if "amount" not in args and "planet" not in args:
+        raise ToolError("amount oder planet angeben.")
+    before = (goal.amount, goal.planet)
+    form = GoalForm(
+        {"amount": args.get("amount", goal.amount), "planet": str(args.get("planet", goal.planet) or "")}, instance=goal
+    )
+    if not form.is_valid():
+        raise ToolError(" ".join(form_messages(form)))
+    changed = (goal.amount, goal.planet) != before
+    if changed:
+        form.save()
+        goal.plan.save(update_fields=["updated_at"])
+        _log(ctx, "plan.goal_changed", f"Ziel „{goal.title}“ im Plan „{goal.plan.name}“ geändert")
+    return {"changed": changed, "plan": _plan_after(ctx, goal.plan)}
+
+
+@tool(
+    "move_plan_goal",
+    "Ziel in meinem Plan verschieben",
+    "Setzt ein Ziel meiner Ausbaupläne an eine andere Stelle. Die Reihenfolge ist die Rangfolge: Ein späteres Ziel "
+    "nimmt einem früheren nie Rohstoffe weg. Passt zu den Vorschlägen (suggestions) aus build_plans.",
+    {
+        "goal_id": GOAL_ID,
+        "position": {"type": "integer", "minimum": 1, "description": "neue Stelle, 1 ist ganz vorn"},
+    },
+    required=("goal_id", "position"),
+    write=True,
+)
+def move_plan_goal(ctx: Context, args: dict) -> dict:
+    goal, position = _own_goal(ctx, args), _id(args, "position")
+    count = goal.plan.goals.count()
+    if position > count:
+        raise ToolError(f"Der Plan hat nur {count} Ziele.")
+    changed = move_goal(goal, position - 1)
+    if changed:
+        _log(ctx, "plan.goal_moved", f"Ziel „{goal.title}“ im Plan „{goal.plan.name}“ an Stelle {position} gesetzt")
+    return {"changed": changed, "plan": _plan_after(ctx, goal.plan)}
+
+
+@tool(
+    "remove_plan_goal",
+    "Ziel aus meinem Plan löschen",
+    "Löscht ein Ziel aus einem meiner Ausbaupläne. Das lässt sich nicht rückgängig machen, nur neu anlegen. "
+    "Übernommene Teile von Teamzielen bleiben übernommen, dafür gibt es release_team_part.",
+    {"goal_id": GOAL_ID},
+    required=("goal_id",),
+    write=True,
+    destructive=True,
+)
+def remove_plan_goal(ctx: Context, args: dict) -> dict:
+    goal = _own_goal(ctx, args)
+    delete_goal(goal)
+    _log(ctx, "plan.goal_removed", f"Ziel „{goal.title}“ aus dem Plan „{goal.plan.name}“ gelöscht")
+    return {"removed": goal.title, "plan": _plan_after(ctx, goal.plan)}
 
 
 def _part(args: dict) -> TeamPart:

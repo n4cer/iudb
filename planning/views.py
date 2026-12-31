@@ -20,7 +20,7 @@ from techtree.views import group_items
 
 from .advice import advice
 from .catalog import Catalog, has_levels
-from .changes import MAX_GOALS, put_on_active_plan
+from .changes import MAX_GOALS, delete_goal, move_goal, put_on_active_plan
 from .evaluate import GoalState, Step
 from .forecast import Run
 from .forms import GoalForm, NewGoalForm, PlanForm
@@ -350,14 +350,8 @@ def goal_edit(request, pk):
 def goal_move(request, pk):
     """Swap a goal with the one before ("hoch") or after it, or put it first ("anfang")."""
     goal = _own_goal(request, pk)
-    with transaction.atomic():
-        goals = list(goal.plan.goals.all())
-        index = goals.index(goal)
-        direction = request.POST.get("richtung")
-        other = {"anfang": 0, "hoch": index - 1}.get(direction, index + 1)
-        if 0 <= other < len(goals):
-            goals.insert(other, goals.pop(index))
-            goal.plan.sort(goals)
+    index = list(goal.plan.goals.all()).index(goal)
+    move_goal(goal, {"anfang": 0, "hoch": index - 1}.get(request.POST.get("richtung"), index + 1))
     return _to_goals(goal.plan)
 
 
@@ -389,8 +383,7 @@ def goal_done(request, pk):
 @submit_required
 def goal_delete(request, pk):
     goal = _own_goal(request, pk)
-    goal.delete()
-    goal.plan.save(update_fields=["updated_at"])
+    delete_goal(goal)
     return _to_goals(goal.plan)
 
 

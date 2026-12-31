@@ -14,6 +14,10 @@ planets count together, so they are sent where they are needed; what the member 
 all is delivered in time. It leaves out rising costs, bonuses of a planet, storages that fill up and
 the population; ``Hint`` names the last two when they matter.
 
+New steel works turn iron and energy into steel, as much as the member sets; water and VV4A are made
+the same way. The schedule is worked out with and without each of these conversions, and the one that
+finishes soonest counts. They only take what is produced and not needed for a step planned already.
+
 The order of the goals is their priority. A later goal may start earlier, but it never takes
 resources an earlier one is waiting for.
 """
@@ -24,6 +28,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from itertools import combinations
 from math import ceil, inf
 
 from django.utils import timezone
@@ -90,6 +95,16 @@ class Account:
         if short + 1 < len(self.times):
             time = min(time, self.times[short + 1])
         return max(ready, time)
+
+    def spare(self, time: float) -> float:
+        """How much per hour can be taken from ``time`` on for good, without lacking it for
+        something planned later."""
+        index = bisect_right(self.times, time) - 1
+        rates = self.rates[index:]
+        reserves = (
+            level / (when - time) for when, level in zip(self.times[index + 1 :], self.levels[index + 1 :], strict=True)
+        )
+        return max(min([*rates, *reserves]), 0)
 
     def shortage(self, amount: float, time: float) -> float:
         """How much is lacking to spend ``amount`` at ``time``."""
@@ -369,8 +384,11 @@ def _hours(now: datetime, moment: datetime | None) -> float:
 
 
 class _Scheduler:
-    def __init__(self, result: Evaluation, catalog: Catalog, now: datetime):
-        self.result, self.catalog, self.now = result, catalog, now
+    def __init__(self, result: Evaluation, catalog: Catalog, now: datetime, convert: set[str] = frozenset()):
+        self.result, self.catalog, self.now, self.convert = result, catalog, now, convert
+        # what new conversions make and use up per hour, by resource key
+        self.made: Counter = Counter()
+        self.used: Counter = Counter()
         self.member: MemberState = result.member
         stock = result.stock
         self.accounts = (
@@ -505,6 +523,27 @@ class _Scheduler:
                 self.accounts[key].speed_up(amount * block.part.count, block.end)
         if effects.research and self.pace:
             self.pace.speed_up(effects.research * block.part.count, block.end)
+        if effects.converts_to in self.convert:
+            self._convert({key: amount * block.part.count for key, amount in effects.conversion.items()}, block.end)
+
+    def _convert(self, conversion: dict[str, float], ready: float) -> None:
+        """Run a new conversion at full load as soon as there is enough to spare, otherwise at the
+        highest load that is possible for good."""
+        used = {key: -amount for key, amount in conversion.items() if amount < 0}
+        if not all(key in self.accounts for key in conversion):
+            return
+        starts = {ready} | {time for key in used for time in self.accounts[key].times if time > ready}
+        load, start = 0.0, ready
+        for time in sorted(starts):
+            possible = min(1, *(self.accounts[key].spare(time) / amount for key, amount in used.items()))
+            if possible > load:
+                load, start = possible, time
+            if load == 1:
+                break
+        if load:
+            for key, amount in conversion.items():
+                self.accounts[key].speed_up(amount * load, start)
+                (self.made if amount > 0 else self.used)[key] += abs(amount) * load
 
     def place(self, state: GoalState, step: Step) -> None:
         """Put the parts of a step on their lane."""
@@ -552,6 +591,12 @@ class _Scheduler:
                     if key not in costs or amount > costs[key][0]:
                         costs[key] = (amount, step)
         hints = []
+        if self.made:
+            names = self.catalog.resources
+            made = ", ".join(f"+{_de(amount)} {names.get(key, key)}" for key, amount in self.made.items())
+            used = ", ".join(f"−{_de(amount)} {names.get(key, key)}" for key, amount in self.used.items())
+            text = f"Neue Umwandlung ist mit {made} pro Stunde eingerechnet ({used}). Stell sie im Spiel so ein."
+            hints.append(Hint("info", text))
         stock, names = self.result.stock, self.catalog.resources
         for key, amount in added.items():
             before = stock.per_hour.get(key)
@@ -588,4 +633,19 @@ def _de(value: float) -> str:
 
 def forecast(result: Evaluation, catalog: Catalog, now: datetime) -> Forecast | None:
     """None for a new start: without a member there is neither a stock nor a queue to start from."""
-    return _Scheduler(result, catalog, now).run() if result.member is not None else None
+    if result.member is None:
+        return None
+    kinds = sorted({kind for _, step in result.steps if (kind := catalog.effects(step.item).converts_to)})
+    plain = _Scheduler(result, catalog, now).run()
+    # every combination, because one conversion may help while another one takes what is needed
+    choices = [set(chosen) for count in range(1, len(kinds) + 1) for chosen in combinations(kinds, count)]
+    tried = [_Scheduler(result, catalog, now, chosen).run() for chosen in choices]
+    # what a conversion uses up completely would count as delivered by others, and the plan look faster
+    fair = [f for f in tried if all(n <= plain.deliveries.get(key, 0) for key, n in f.deliveries.items())]
+    return min([plain, *fair], key=_lateness)
+
+
+def _lateness(forecast: Forecast) -> tuple[int, float, float]:
+    """The smaller, the better: goals without a date, the last date, and all dates together."""
+    dated = [end for end in forecast.ends if end < FAR]
+    return len(forecast.ends) - len(dated), round(max(dated, default=0), 3), round(sum(dated), 3)

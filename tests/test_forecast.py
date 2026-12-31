@@ -17,6 +17,7 @@ from planning.holdings import MAX_AGE_HOURS, Holdings, member_state
 from planning.models import BuildPlan, PlanGoal
 from planning.outlook import look
 from planning.timeline import timeline
+from techtree.models import Resource
 
 from .test_build_plan import HOME, build, goal, make_item, make_planet
 
@@ -395,3 +396,102 @@ def test_goals_reached_at_the_same_time_share_a_mark():
         ("2, 3, 4", "3 Ziele erreicht"),
     ]
     assert [label for _, label in picture.ticks] == ["Do 31.12.", "Fr 01.01.", "Sa 02.01.", "So 03.01."]
+
+
+# --- steel works ------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def works():
+    Resource.for_name("Energie")
+    return make_item("Stahlwerk", costs={"Eisen": 100}, duration="1 Std.", effects=["stahl kapazitaet: 20"])
+
+
+@pytest.fixture
+def frame():
+    return make_item("Gerüst", costs={"Stahl": 200}, duration="1 Std.")
+
+
+def test_what_can_be_spared_for_good():
+    account = Account(100, 10)
+    assert account.spare(0) == 10
+    account.change(-150, 10)  # 50 left after ten hours
+    assert account.spare(0) == 5
+    assert account.spare(10) == 10
+    account.speed_up(-8, 20)
+    assert account.spare(10) == 2
+    assert Account(100, -5).spare(0) == 0
+
+
+def test_a_new_steel_works_brings_steel_from_iron(plan, member, works, frame):
+    make_planet(member, {})
+    stock(member, eisen=(100, 100), stahl=(0, 5), energie=(0, 50))
+    goal(plan, works, 1, HOME)
+    goal(plan, frame, 1, HOME)
+    forecast = forecast_of(plan)
+    # 5 steel in the first hour, then 25 per hour, instead of 40 hours
+    assert runs(forecast)[-1] == ("Gerüst", "Heimat", 8.8, 9.8)
+    assert any("+20 Stahl pro Stunde" in hint.text and "−40 Eisen" in hint.text for hint in forecast.hints)
+
+
+def test_a_steel_works_runs_only_as_far_as_the_production_goes(plan, member, works, frame):
+    make_planet(member, {})
+    stock(member, eisen=(5000, 20), stahl=(0, 5), energie=(0, 50))
+    goal(plan, works, 1, HOME)
+    goal(plan, frame, 1, HOME)
+    forecast = forecast_of(plan)
+    assert round(forecast.runs[-1].start, 2) == 14  # half the load: 15 steel per hour
+    assert any("+10 Stahl" in hint.text for hint in forecast.hints)
+
+
+def test_steel_works_stand_still_when_the_iron_is_needed(plan, member, works):
+    make_planet(member, {})
+    stock(member, eisen=(100, 50), stahl=(0, 5), energie=(0, 50))
+    goal(plan, works, 1, HOME)
+    goal(plan, make_item("Halle", costs={"Eisen": 1000}, duration="1 Std."), 1, HOME)
+    forecast = forecast_of(plan)
+    assert runs(forecast)[-1][2] == 20 and not forecast.hints
+
+
+def test_a_steel_works_takes_nothing_from_an_earlier_goal(plan, member, works, frame):
+    make_planet(member, {})
+    make_planet(member, {}, coords=(3, 42, 5), game_id=2, name="Kolonie")
+    stock(member, eisen=(100, 50), stahl=(0, 5), energie=(0, 50))
+    hall = goal(plan, make_item("Halle", costs={"Eisen": 1000}, duration="1 Std."), 1, HOME)
+    goal(plan, works, 1, COLONY)
+    goal(plan, frame, 1, COLONY)
+    forecast = forecast_of(plan)
+    assert hall.item.name == forecast.goals[0].goal.item.name
+    assert forecast.goals[0].steps and round(forecast.ends[0], 2) == 19  # as without the steel works
+
+
+def test_steel_works_are_suggested_when_steel_is_missing(plan, member, works):
+    make_planet(member, {})
+    stock(member, eisen=(5000, 500), stahl=(0, 5), energie=(0, 500))
+    goals = [goal(plan, make_item("Gerüst", costs={"Stahl": 2000}, duration="1 Std."), 1, HOME)]
+    outlook = outlook_of(plan)
+    found = advice(outlook, goals, Catalog(), timezone.now())
+    assert any(entry.kind == "add" and "Stahlwerk" in entry.text for entry in found)
+
+
+def test_each_conversion_is_decided_on_its_own(plan, member, works, frame):
+    """The steel works help, while the rolling mill would take the steel the last goal waits for."""
+    make_planet(member, {})
+    stock(member, eisen=(1000, 100), stahl=(0, 5), energie=(0, 50), vv4a=(0, 0))
+    mill = make_item("Walzwerk", costs={"Eisen": 10}, duration="1 Std.", effects=["vv4a kapazitaet: 20"])
+    Resource.for_name("VV4A")
+    goal(plan, works, 1, HOME)
+    goal(plan, mill, 1, HOME)
+    goal(plan, frame, 1, HOME)
+    [hint] = [hint.text for hint in forecast_of(plan).hints if "Umwandlung" in hint.text]
+    assert "+20 Stahl" in hint and "VV4A" not in hint
+
+
+def test_a_rolling_mill_makes_vv4a_from_steel(plan, member):
+    make_planet(member, {})
+    stock(member, stahl=(0, 40), vv4a=(0, 1))
+    mill = make_item("Walzwerk", duration="1 Std.", effects=["vv4a kapazitaet: 20"])
+    goal(plan, mill, 1, HOME)
+    goal(plan, make_item("Panzer", costs={"VV4A": 211, "Stahl": 1}, duration="1 Std."), 1, HOME)
+    # one per hour, 21 as soon as the mill is there
+    assert round(forecast_of(plan).runs[-1].start, 2) == 11

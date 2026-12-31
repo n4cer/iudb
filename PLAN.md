@@ -906,7 +906,8 @@ Open:
   `alliance_treasury`, `member_buildings`, and `get_alliance` with the score history. Done
   2026-12-31: `build_plans`, `team_goals` and `team_need` (read-only).
   Write tools 2026-12-31: `add_plan_goal`, `take_team_part`, `release_team_part`.
-- More write tools for the planning if members ask: move, change or remove goals, tick off.
+  Also 2026-12-31: `change_plan_goal`, `move_plan_goal`, `remove_plan_goal`.
+- More write tools for the planning if members ask: tick a goal off, create or switch plans.
 - Which questions members actually ask; adjust tool descriptions if the assistant picks the
   wrong tool.
 
@@ -1035,10 +1036,11 @@ match the game except one (iron of "kleiner Eisenminenkomplex": 200 there, 370 i
 So nothing is imported from the spreadsheet.
 
 Still missing in the forecast: effect of densities, nebula, genetics and government on the production of
-new buildings (what stands already is counted as reported); steel works as a conversion of iron;
+new buildings (what stands already is counted as reported);
 falling yield of further labs (thresholds are in the API); costs rising with the count of a building;
 population growth and satisfaction. The running research is included since 2026-12-30
-(`techtree.MemberResearch`). Copied pages give build queues, buildings per planet and the running research as well
+(`techtree.MemberResearch`), conversions into steel, water and VV4A since 2026-12-31
+(`techtree/effects.py`). Copied pages give build queues, buildings per planet and the running research as well
 (done 2026-12-30). Still only with the userscript: ships in the queue ("SCHIFFSBAU" on the start page and the
 shipyard page show them), yard slots, and foreign fleets ("FREMDE FLOTTENBEWEGUNGEN", one copy so far). `min_level` of requirements is ignored today because owned marks
 carry no level; `PlanetBuilding.level` could supply it.

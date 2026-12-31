@@ -148,8 +148,8 @@ class SiteSettings(models.Model):
         default=False,
         help_text="Zusätzlich zum MCP-Zugang: Ein verbundener Assistent darf im Namen des Mitglieds Spielseiten "
         "einfügen, Planeten reservieren und freigeben, Lieferungen zu Bestellungen eintragen, Angebote annehmen, "
-        "Ziele in den eigenen Ausbauplan setzen und Teile von Teamzielen übernehmen oder zurückgeben. "
-        "Alles wird im Protokoll vermerkt. Gäste können nie schreiben.",
+        "Ziele in den eigenen Ausbauplänen anlegen, ändern und löschen und Teile von Teamzielen übernehmen oder "
+        "zurückgeben. Alles wird im Protokoll vermerkt. Gäste können nie schreiben.",
     )
 
     class Meta:

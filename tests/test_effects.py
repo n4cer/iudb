@@ -36,7 +36,9 @@ def test_storage_and_housing():
 @pytest.mark.parametrize(
     "text",
     [
-        "Bis zu 20 Stahl/h (über Umwandlung einstellbar)",
+        "Bis zu 10 Credits/h (über Umwandlung einstellbar)",
+        "+1.000 eis_wasser_bunkerkapazitaet",
+        "+1.000 stahlbunkerkapazitaet",
         "Zufriedenheit: +0,1 pro Gebäude",
         "Bringt: Einmalig +500 Eisen",
         "+5 % Eisen",
@@ -46,6 +48,34 @@ def test_storage_and_housing():
 )
 def test_what_is_no_fixed_production_is_left_out(text):
     assert not effects_of([text])
+
+
+@pytest.mark.parametrize("text", ["Bis zu 20 Stahl/h (über Umwandlung einstellbar)", "stahl kapazitaet: 20"])
+def test_a_conversion_is_no_fixed_production(text):
+    # the building page names the consumption as well, which must not count twice
+    effects = effects_of([text, "Verbrauch: −40 Eisen/h · −10 Energie/h (über Umwandlung einstellbar)"])
+    assert effects.conversion == {"stahl": 20, "eisen": -40, "energie": -10}
+    assert not effects.per_hour
+
+
+@pytest.mark.parametrize(
+    ("texts", "conversion"),
+    [
+        (["Bis zu 10 Wasser/h (über Umwandlung einstellbar)"], {"wasser": 10, "eis": -20, "energie": -5}),
+        (
+            ["wasserproduktionskapazitaet: 108", "Wasser-Energie pro Stunde: 54"],
+            {"wasser": 108, "eis": -216, "energie": -54},
+        ),
+        (["vv4a kapazitaet: 20"], {"vv4a": 20, "stahl": -40}),
+    ],
+)
+def test_water_and_vv4a(texts, conversion):
+    effects = effects_of(texts)
+    assert effects.conversion == conversion and effects.converts_to in ("wasser", "vv4a")
+
+
+def test_a_rolling_mill_has_fixed_upkeep():
+    assert effects_of(["vv4a kapazitaet: 20", "Betriebskosten: −20 Energie/h"]).per_hour == {"energie": -20}
 
 
 def test_without_texts():

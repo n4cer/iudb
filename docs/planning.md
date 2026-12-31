@@ -52,8 +52,21 @@ The order of the goals is their priority. A later goal may start earlier if it i
 but it never takes resources an earlier one is waiting for.
 
 Left out, because the rules are not known well enough: costs that rise with the number of a
-building, bonuses of a planet and the government on production, population growth, and steel works
-as a conversion of iron. A storage that is too small and missing inhabitants are named as a hint.
+building, bonuses of a planet and the government on production, and population growth. A storage that is
+too small and missing inhabitants are named as a hint.
+
+**Conversions** run as far as the member sets them in the game ("Umwandlung"), always two to one:
+
+| From | To | Energy per unit | Buildings |
+|---|---|---|---|
+| 2 Eisen | 1 Stahl | 0.5 (page of the small steel works) | steel works |
+| 2 Eis | 1 Wasser | 0.5 (game API) | Tauchsieder MK4, Wasserwerk, Eisschmelzanlage |
+| 2 Stahl | 1 VV4A | none, but fixed upkeep of the building | rolling mills ("Walzwerk") |
+
+The plan is worked out with and without the new buildings of each kind running, and the schedule that
+finishes soonest counts; a hint names the amounts to set. A new conversion only takes what is produced and
+not reserved for an earlier goal, so it may run at a lower load. What the existing buildings make is in
+the reported production, and stays as it is.
 
 "Was bremst?" follows the schedule back from its end: how much of the time goes into building, into
 research and into waiting for which resource. The suggestions below it are tried out, not guessed:
@@ -97,4 +110,5 @@ Progress comes from the pasted pages. Who does not paste can tick a part off by 
 
 The MCP tools `build_plans`, `team_goals` and `team_need` read the same with the same rights (see
 [mcp.md](mcp.md)). If the settings allow assistants to write, `add_plan_goal`, `take_team_part` and
-`release_team_part` change the member's own plan and own parts, never those of others.
+`release_team_part` change the member's own plan and own parts, never those of others; `change_plan_goal`,
+`move_plan_goal` and `remove_plan_goal` do so with the goals of any of the member's own plans.

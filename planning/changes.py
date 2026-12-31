@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from django.db import transaction
+
 from techtree.models import TechItem
 
 from .models import BuildPlan, PlanGoal, TeamAssignment, TeamPart
@@ -41,6 +43,23 @@ def put_on_active_plan(user, item: TechItem, amount: int, planet: str = "") -> P
         plan.save(update_fields=["updated_at"])
         return PlanChange(plan, f"„{item.name}“ steht schon in deinem Plan, jetzt mit {amount}.")
     return PlanChange(plan, f"„{item.name}“ steht schon in deinem Plan „{plan.name}“.", changed=False)
+
+
+def move_goal(goal: PlanGoal, index: int) -> bool:
+    """Put a goal at this place of its plan, counted from 0; False if it does not change anything."""
+    with transaction.atomic():
+        goals = list(goal.plan.goals.all())
+        before = goals.index(goal)
+        if index == before or not 0 <= index < len(goals):
+            return False
+        goals.insert(index, goals.pop(before))
+        goal.plan.sort(goals)
+    return True
+
+
+def delete_goal(goal: PlanGoal) -> None:
+    goal.delete()
+    goal.plan.save(update_fields=["updated_at"])
 
 
 def _check_part(part: TeamPart) -> None:

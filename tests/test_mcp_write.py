@@ -26,6 +26,9 @@ WRITE_TOOLS = {
     "add_delivery",
     "claim_offer",
     "add_plan_goal",
+    "change_plan_goal",
+    "move_plan_goal",
+    "remove_plan_goal",
     "take_team_part",
     "release_team_part",
 }
