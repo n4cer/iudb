@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 import pytest
+from django.core.cache import cache
 from django.utils import timezone
 
 from accounts.models import ApiToken, AuditEvent
@@ -36,6 +37,7 @@ WRITE_TOOLS = {
 
 @pytest.fixture(autouse=True)
 def _write_allowed():
+    cache.clear()  # the rate limit counts by token id, and SQLite uses the ids of rolled-back tests again
     site = SiteSettings.load()
     site.allow_mcp = True
     site.allow_mcp_write = True
