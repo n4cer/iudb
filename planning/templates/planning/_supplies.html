@@ -15,9 +15,9 @@
       <small>Flugzeit unbekannt: iudb kennt dort kein passendes Schiff.{% endif %}</small>{% endfor %}
       {% if s.ordered %}<small>Schon bestellt oder angenommen: {% include "planning/_amounts.html" with amounts=s.ordered %}.</small>{% endif %}
       {% if s.rest %}<small>Hast du nirgends übrig: {% include "planning/_amounts.html" with amounts=s.rest %}.</small>{% endif %}
-      {% for hint in s.offers %}<small class="fetch">{% icon "box" %} <a href="{{ hint.offer.get_absolute_url }}">Angebot von {{ hint.offer.provider.username }}</a>: {% include "planning/_amounts.html" with amounts=hint.amounts %} ab {{ hint.offer.coords }}</small>{% endfor %}
+      {% for hint in s.offers %}<small class="fetch">{% icon "box" %} <a href="{{ hint.offer.get_absolute_url }}">Angebot von {{ hint.offer.provider.username }}</a>: {% include "planning/_amounts.html" with amounts=hint.amounts %} ab {{ hint.offer.coords }}, {% if hint.hours is not None %}Flug {{ hint.hours|hours_text }}{% elif hint.far %}andere Galaxie, Flugzeit unbekannt{% else %}Flugzeit unbekannt{% endif %}</small>{% endfor %}
       {% for h in s.helpers %}{% if forloop.first %}<small>Könnten aushelfen, frag nach oder bestell:</small>{% endif %}
-      <small class="fetch">{% icon "people" %} <strong>{{ h.user.username }}</strong>: {% include "planning/_amounts.html" with amounts=h.amounts %} von {{ h.name }}{% if h.name != h.place %} ({{ h.place }}){% endif %}, {% if h.hours is not None %}Flug {{ h.hours|hours_text }}{% else %}Flugzeit unbekannt{% endif %}, Stand {{ h.seen_at|moment }}</small>{% endfor %}
+      <small class="fetch">{% icon "people" %} <strong>{{ h.user.username }}</strong>: {% include "planning/_amounts.html" with amounts=h.amounts %} von {{ h.name }}{% if h.name != h.place %} ({{ h.place }}){% endif %}, {% if h.hours is not None %}Flug {{ h.hours|hours_text }}{% elif h.far %}andere Galaxie, Flugzeit unbekannt{% else %}Flugzeit unbekannt{% endif %}, Stand {{ h.seen_at|moment }}</small>{% endfor %}
       {% endif %}{% endif %}</span>
     <span class="end">{% if s.known and not s.missing %}<span class="tag go">reicht</span>{% elif s.order_url and may_change %}<a href="{{ s.order_url }}" class="small-button">{% icon "truck" %}Rest bestellen</a>{% endif %}</span>
   </li>

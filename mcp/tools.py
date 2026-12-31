@@ -1526,6 +1526,8 @@ def _supply(ctx: Context, supply: Supply) -> dict:
                 "member": hint.offer.provider.username,
                 "from": hint.offer.coords,
                 "amounts": dict(hint.amounts),
+                "flight_minutes": ceil(hint.hours * 60) if hint.hours is not None else None,
+                "other_galaxy": hint.far,
                 "url": ctx.base_url(hint.offer.get_absolute_url()),
             }
             for hint in supply.offers

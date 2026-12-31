@@ -381,6 +381,26 @@ def test_offers_come_first_and_count_once_claimed(plan, short, other, member):
     assert supply.helpers[0].amounts == [("Eisen", 300)]
 
 
+def test_an_offer_tells_the_flight_time(member_client, plan, short, other, make_user):
+    Resource.for_name("Eisen")
+
+    def offer(provider, amount, *coords):
+        found = Offer.objects.create(provider=provider, galaxy=coords[0], system=coords[1], position=coords[2])
+        OfferLine.objects.create(offer=found, resource=Resource.for_name("Eisen"), quantity=amount)
+        return found
+
+    albi = make_user("albi")
+    far, unknown, near = offer(albi, 300, 2, 10, 1), offer(albi, 300, 3, 40, 2), offer(other, 300, 3, 42, 7)
+    park(other, (transporter(), 1), position=7)
+    Absence.objects.create(user=other, start=timezone.localdate(), end=timezone.localdate())  # offered all the same
+    hints = seen_by(plan)[0].offers
+    assert [(hint.offer, hint.far) for hint in hints] == [(near, False), (unknown, False), (far, True)]
+    assert round(hints[0].hours, 3) == round(FLIGHT, 3) and hints[1].hours is None and hints[2].hours is None
+    page = member_client.get(plan.get_absolute_url()).content.decode()
+    for text in ("ab 3:42:7, Flug 2 Std.", "ab 3:40:2, Flugzeit unbekannt", "ab 2:10:1, andere Galaxie, Flugzeit"):
+        assert text in page, text
+
+
 def test_nobody_is_loaded_if_nothing_is_lacking(plan, member, planets, yard, other, monkeypatch):
     stock(member, position=5, eisen=(5000, 0))
     stock(other, position=7, eisen=(4000, 0))

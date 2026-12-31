@@ -57,6 +57,8 @@ class OfferHint:
 
     offer: object
     amounts: list[tuple[str, int]]
+    hours: float | None = None  # one way with the provider's ships; None: not known
+    far: bool = False  # in another galaxy
 
 
 @dataclass
@@ -69,6 +71,7 @@ class Helper:
     amounts: list[tuple[str, int]] = field(default_factory=list)
     keys: Counter = field(default_factory=Counter)  # the same by resource key
     hours: float | None = None  # one way; None: no ship known there that can carry it
+    far: bool = False  # in another galaxy
     seen_at: datetime | None = None  # when the stock was seen
 
 

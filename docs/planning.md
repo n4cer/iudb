@@ -109,7 +109,8 @@ The suggestions compare plans without flight times on both sides.
 
 For what no own planet has, `planning/helpers.py` names who could help:
 
-- open offers of other members, with a link to claim them; a claimed offer counts like an order;
+- open offers of other members, with a link to claim them and the flight time of the provider's ships; the same
+  galaxy and the shortest flight first; a claimed offer counts like an order;
 - up to three members per resource with something in stock, with the flight time of their own ships. Left
   out are members who are absent today, stocks older than 72 hours, what is offered or promised already, and
   what the member needs for the next orders of their own active plan.
