@@ -22,6 +22,12 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Suggestions for what a plan counts on others for:** if a member does not produce a resource at all, e.g.
   VV4A, the plan suggests the building to make it and says how long the plan takes then.
 
+### Fixed
+
+- A copy of only a part of the start page, as it happens on phones, was not recognized. The build queues
+  and the running research are now read without the planet status. `manage.py reparse` reads such
+  stored texts again.
+
 ## [0.6.0] - 2026-12-31
 
 ### Updating from 0.5.0

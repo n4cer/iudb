@@ -54,6 +54,9 @@ handler finds the planet among the member's known ones.
 The block belongs to the active planet of the member who copied the page. ``ingest.services``
 adds this record to every paste that contains the block; on its own (a page without a parser
 of its own) the parser has a very low score.
+
+On a phone it is easy to select only a part of the start page. The blocks "AUSBAUSTATUS" and
+"FORSCHUNGSSTATUS" are read without "PLANETENSTATUS" as well.
 """
 
 from __future__ import annotations
@@ -332,7 +335,8 @@ def research_record(text: str) -> ParsedRecord | None:
 
 def queue_record(text: str) -> ParsedRecord | None:
     """The build queues of the start page ("AUSBAUSTATUS"). ``complete``: planets it does not list
-    have nothing to build."""
+    have nothing to build. If the text ends within the block, the last planet may be cut off and is
+    left out: its missing orders would look like free slots."""
     lines = clean_lines(text)
     start = _index(lines, "AUSBAUSTATUS")
     if start is None:
@@ -344,6 +348,13 @@ def queue_record(text: str) -> ParsedRecord | None:
             blocks.append((match, []))
         elif blocks:
             blocks[-1][1].append(line)
+    warnings = []
+    if end is None and blocks:
+        cut = blocks.pop()[0]
+        warnings.append(
+            f"Der Text endet mitten in „AUSBAUSTATUS“. {cut[4][:100]} fehlt vielleicht etwas und wurde ausgelassen: "
+            "bitte die ganze Seite kopieren."
+        )
     planets = []
     for match, block in blocks:
         slots, orders = start_page_slots(block)
@@ -357,6 +368,7 @@ def queue_record(text: str) -> ParsedRecord | None:
         kind="build_queue",
         label=f"Bauschleifen von {len(planets)} Planeten ({count} Gebäude)",
         data={"planets": planets, "complete": end is not None},
+        warnings=warnings,
     )
 
 
@@ -369,11 +381,15 @@ def sidebar_records(text: str) -> list[ParsedRecord]:
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 6  # 6: running research and the build queues of the start page
+    # 6: running research and the build queues of the start page
+    # 7: these blocks also without "PLANETENSTATUS"; a planet that is cut off is left out
+    version = 7
 
     def recognize(self, text: str) -> float:
         # Only for pages without a parser of their own; every other parser scores higher.
-        return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0
+        if not any(block in text for block in ("PLANETENSTATUS", "AUSBAUSTATUS", "FORSCHUNGSSTATUS")):
+            return 0.0
+        return 0.05 if sidebar_records(text) else 0.0
 
     def parse(self, text: str) -> ParseResult:
         return ParseResult(records=sidebar_records(text))

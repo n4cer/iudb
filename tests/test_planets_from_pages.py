@@ -64,6 +64,39 @@ def test_the_start_page_on_the_phone():
     assert [(o["name"], o["waiting"]) for o in colony["orders"]] == [("Solarplatten", False), ("Tauchsieder MK4", True)]
 
 
+def part_of_the_start_page(end="SCHIFFSBAU"):
+    """What is left if somebody selects from "AUSBAUSTATUS" on, up to and including ``end``."""
+    text = fixture_text(PHONE)
+    start = text.index("AUSBAUSTATUS")
+    return text[start : text.index(end, start) + len(end)]
+
+
+def test_a_part_of_the_start_page_is_enough(member):
+    text = part_of_the_start_page()
+    assert "PLANETENSTATUS" not in text
+    paste = send(text, member, timezone.now())
+    assert (paste.parser_key, paste.status) == ("planet_status", "ok")
+    assert MemberPlanet.objects.count() == 2
+    names = set(Construction.objects.values_list("name", flat=True))
+    assert names == {"Bevölkerungszentrum", "Solarplatten", "Tauchsieder MK4"}
+
+
+def test_a_planet_that_is_cut_off_is_left_out(member):
+    text = part_of_the_start_page(end="Solarplatten\nIm Bau")
+    record = queue_record(text)
+    assert [planet["name"] for planet in record.data["planets"]] == ["Homeworld"]
+    assert not record.data["complete"] and "Kolonie" in record.warnings[0]
+    # what is known of the other planet stays
+    send(part_of_the_start_page(), member, timezone.now() - timedelta(minutes=5))
+    send(text, member, timezone.now())
+    assert Construction.objects.filter(planet__name="Kolonie").count() == 2
+    assert queue_record(part_of_the_start_page(end="Bevölkerungszentrum\nIm Bau")) is None
+
+
+def test_the_word_alone_is_no_start_page(member):
+    assert send("AUSBAUSTATUS\nnichts weiter", member, timezone.now()).status == "unrecognized"
+
+
 def test_the_start_page_on_the_desktop_has_an_entry_on_one_line():
     data = queue_record(fixture_text(DESKTOP)).data
     assert data["complete"]
