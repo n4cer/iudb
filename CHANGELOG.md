@@ -39,6 +39,8 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   abroad was stored as a second transfer next to the one the userscript sent, and booked on the order
   again. Such reports are now recognized as the same one. Transfers already stored twice stay until
   they are removed.
+- **Payouts of the alliance treasury counted as deposits** if the userscript sent them: the game API gives
+  their amount without a minus. `manage.py reparse --outdated` corrects stored ones.
 - **Plans did not count new buildings** of members who copy pages from the phone layout of the game:
   - The buildings page names no planet there, so a member with several planets got "Planet nicht erkannt". The
     planet is now also recognized by its production and storage. `manage.py reparse --outdated` reads stored

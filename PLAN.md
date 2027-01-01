@@ -411,9 +411,8 @@ Open:
   as they come).
 - No fallback to `innerText` for pages without JSON yet (the bookmarklet covers those).
 - Check the alliance paths with an HP and a member without rights (`/alliances/treasury`
-  answered with `"role":"hc"`; other roles may get less) and with a withdrawal in the treasury
-  (only `tax` and `deposit` seen so far; a negative booking with `recipient` is taken as
-  "Auszahlung" with a warning that names its code, so add the code to `TRANSACTION_KINDS`).
+  answered with `"role":"hc"`; other roles may get less). A withdrawal in the treasury was first
+  seen on 2027-01-01: code `withdrawal`, amount without a minus (done, `api_treasury` version 3).
 - Watch for a CSP or a client change that stops the hook. Since 2026-12-23 iudb notes the time of
   the last delivered page per token (`ApiToken.last_capture_at`, also for known texts) and reports
   it as `iudb_last_capture_timestamp_seconds` and `iudb_userscripts_active`; my-observability

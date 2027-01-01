@@ -15,7 +15,7 @@ from ingest.parsers.api_alliance import (
     ApiTreasuryParser,
 )
 from ingest.parsers.base import all_parsers, detect
-from ingest.services import submit
+from ingest.services import process, submit
 from techtree.models import Government, MemberGovernment
 from universe.models import Alliance
 
@@ -156,10 +156,10 @@ def test_treasury_parts():
 
 
 def test_treasury_unknown_kind_is_kept_with_a_warning():
-    text = fixture_text(HISTORY).replace('"deposit"', '"withdrawal"', 1)
+    text = fixture_text(HISTORY).replace('"deposit"', '"bonus"', 1)
     (record,) = ApiTreasuryParser().parse(text).records
-    assert record.data["transactions"][2]["kind"] == "withdrawal"
-    assert record.warnings == ["Unbekannte Buchungsart „withdrawal“; der Wert wird so übernommen."]
+    assert record.data["transactions"][2]["kind"] == "bonus"
+    assert record.warnings == ["Unbekannte Buchungsart „bonus“; der Wert wird so übernommen."]
 
 
 def test_treasury_payout_names_actor_and_recipient_like_the_page():
@@ -174,8 +174,48 @@ def test_treasury_payout_names_actor_and_recipient_like_the_page():
     assert record.data["transactions"][1]["member"] == original["actor"]
 
 
+PAYOUT = {  # as the API sent it on 2027-01-01: the amount has no sign
+    "id": "1662",
+    "transaction_type": "withdrawal",
+    "amount": "10000.000000",
+    "balance_after": "10383.346443",
+    "created_at": "2027-01-01T13:05:47.397Z",
+    "actor": "SpielerB",
+    "recipient": "SpielerB",
+}
+
+
+def _with_payout(**changes):
+    data = json.loads(fixture_text(HISTORY))
+    return json.dumps({**data, "transactions": [{**PAYOUT, **changes}, *data["transactions"]]})
+
+
+@pytest.mark.parametrize("code", ["withdrawal", "some_code"])
+def test_treasury_payout_without_a_sign_is_negative(code):
+    (record,) = ApiTreasuryParser().parse(_with_payout(transaction_type=code)).records
+    entry = record.data["transactions"][0]
+    assert (entry["kind"], entry["amount"], entry["member"]) == ("Auszahlung", "-10000", "SpielerB → SpielerB")
+    assert not any("fehlt etwas" in warning for warning in record.warnings)
+    assert (record.warnings == []) == (code == "withdrawal")
+
+
+def test_treasury_payout_stored_as_deposit_is_corrected(member):
+    wrong = TreasuryTransaction.objects.create(
+        key="old",
+        kind="withdrawal",
+        member_name="SpielerB → SpielerB",
+        booked_at="2027-01-01T13:05:00Z",
+        amount=10000,
+        balance="10383.346443",
+    )
+    paste = submit(_with_payout(), member).paste
+    process(paste)
+    payout = TreasuryTransaction.objects.get(member_name="SpielerB → SpielerB")
+    assert payout.pk != wrong.pk and (payout.kind, payout.amount) == ("Auszahlung", -10000)
+
+
 def test_treasury_payout_from_text_and_json_is_stored_once(member):
-    """The payout's code in the API is not known yet; any code must give the page's booking."""
+    """Any code of the API must give the page's booking."""
     submit(fixture_text("alliance_treasury_payouts_2026-12-18.txt"), member)
     count = TreasuryTransaction.objects.count()
     data = json.loads(fixture_text(HISTORY))

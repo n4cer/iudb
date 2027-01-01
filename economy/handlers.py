@@ -267,6 +267,14 @@ def save_alliance_treasury(record, paste):
             },
         )
         new += made
+        if made:
+            # until version 3 of ``api_treasury`` a payout was stored as a deposit
+            TreasuryTransaction.objects.filter(
+                booked_at=transaction.booked_at,
+                member_name=transaction.member_name,
+                balance=transaction.balance,
+                amount=-transaction.amount,
+            ).exclude(pk=transaction.pk).delete()
         if not made and member is not None and transaction.member_id != member.pk:
             transaction.member = member
             transaction.save(update_fields=["member"])

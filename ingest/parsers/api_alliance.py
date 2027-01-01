@@ -28,8 +28,8 @@ from .genetics import _de
 
 ROLES = {"hp": ("hp", "HP"), "hc": ("hc", "HC"), "member": ("member", "Mitglied")}
 RELATIONS = {"nap": "Nichtangriffspakt", "war": "Krieg", "ally": "Bündnis"}
-TRANSACTION_KINDS = {"tax": "Allianzsteuer", "deposit": "Einzahlung"}
 PAYOUT = "Auszahlung"
+TRANSACTION_KINDS = {"tax": "Allianzsteuer", "deposit": "Einzahlung", "withdrawal": PAYOUT}
 TAX_MODELS = {"income": "Einkommenssteuer"}
 TAX_INTERVALS = {"weekly": "Wöchentlich"}
 TAX_STATUS = {"paid": "Bezahlt", "zero_due": "Nichts fällig"}
@@ -175,7 +175,8 @@ class ApiTreasuryParser(Parser):
 
     key = "api_treasury"
     label = "Allianzkasse (JSON aus der Spiel-API, inoffiziell)"
-    version = 2  # 2: payouts as "actor → recipient", like the page
+    # 2: payouts as "actor → recipient", like the page; 3: payouts are negative
+    version = 3
 
     @staticmethod
     def _part(data: dict | None) -> str | None:
@@ -231,14 +232,22 @@ class ApiTreasuryParser(Parser):
 
     @staticmethod
     def _transactions(entries, warnings: list[str]) -> list[dict]:
-        """Newest first, like the page and the response."""
+        """Newest first, like the page and the response. The API gives the amount of a payout without a
+        sign (first real one on 2027-01-01), the page with a minus."""
         transactions = []
-        for entry in _dicts(entries):
+        entries = _dicts(entries)
+        balances = [_money(entry.get("balance_after")) for entry in entries]
+        for index, entry in enumerate(entries):
             actor, recipient = str(entry.get("actor") or ""), str(entry.get("recipient") or "")
             code, amount = entry.get("transaction_type"), _money(entry.get("amount"))
+            balance, before = balances[index], (balances[index + 1 : index + 2] or [None])[0]
+            if amount and not amount.startswith("-") and Decimal(amount):
+                fell = None not in (balance, before) and Decimal(before) - Decimal(amount) == Decimal(balance)
+                if code == "withdrawal" or (fell and code not in TRANSACTION_KINDS):
+                    amount = f"-{amount}"
             if recipient and amount and amount.startswith("-") and code not in TRANSACTION_KINDS:
-                # The code of a payout is not known yet. The kind is part of the booking's key, so it
-                # must be the page's word, or a payout pasted and sent would count twice.
+                # Another code for a payout. The kind is part of the booking's key, so it must be
+                # the page's word, or a payout pasted and sent would count twice.
                 kind = PAYOUT
                 warnings.append(f"Unbekannte Buchungsart „{code}“ mit Empfänger; als „{PAYOUT}“ übernommen.")
             else:
@@ -250,7 +259,7 @@ class ApiTreasuryParser(Parser):
                     "member": f"{actor} → {recipient}" if recipient else actor,
                     "at": _minute(entry.get("created_at")),
                     "amount": amount,
-                    "balance": _money(entry.get("balance_after")),
+                    "balance": balance,
                 }
             )
         return transactions
