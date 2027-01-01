@@ -39,6 +39,10 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   abroad was stored as a second transfer next to the one the userscript sent, and booked on the order
   again. Such reports are now recognized as the same one. Transfers already stored twice stay until
   they are removed.
+- **Old reports on newer orders:** a transport or ship transfer report pasted late was booked on orders made
+  after it. Now only orders that existed at the time of the report are filled. Assigning one by hand under
+  "Letzte Transporte" still works. In the same way a report no longer marks claims on offers made after
+  it as sent.
 
 ## [0.6.0] - 2026-12-31
 

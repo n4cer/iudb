@@ -149,7 +149,8 @@ entry, or the base values of the building JSON.
 - **Transport report:** Nachrichten → Flottenberichte → open the "Transportbericht" → copy.
   Stores the transfer once, even if sender and receiver both paste it. The delivered resources
   are booked as deliveries by the sender on the receiver's open orders at the target planet,
-  oldest order first (each up to its open quantity, once per transport). What is left can be
+  oldest order first (each up to its open quantity, once per transport). Orders made after the time
+  of the report are left out, so an old report pasted late does not fill them. What is left can be
   assigned to an open order by hand on the page "Transfers" (sender, receiver, admins, HP, HC).
 - **Ship transfer report:** Nachrichten → Flottenberichte → open the "Schiffsübergabebericht" →
   copy. Stored like a transport (once, with the unloaded resources) plus the ships. Ships of a
@@ -160,6 +161,7 @@ entry, or the base values of the building JSON.
   (`logistics.ShipValue`: own values per resource, or "zählt nicht"; the tech tree is not
   changed).
 
+Reports older than an offer leave its claims alone.
 Transport and ship transfer reports also take claims that were already marked as sent by hand
 but have no report yet: they get the report and its time. In the same way, deliveries the sender
 booked by hand on the receiver's orders at the target planet get the report (also on an order

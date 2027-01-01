@@ -83,7 +83,9 @@ def match_transfer(transfer: Transfer) -> str:
     Runs once per transfer (``matched_at``), so a booking a member deleted on purpose is not
     made again by ``reparse``. Claims come first: they name the sender as provider, so they are
     the more specific match. Then deliveries the sender booked by hand get the report; what is
-    left goes to an order of the receiver. A transport between one's own planets books nothing.
+    left goes to an order of the receiver. Offers and orders made after the report are left
+    alone: an old report pasted late did not supply them. A transport between one's own planets
+    books nothing.
     """
     if transfer.matched_at is not None:
         return ""
@@ -97,7 +99,8 @@ def match_transfer(transfer: Transfer) -> str:
 
 def match_claims(transfer: Transfer, available: dict[tuple[str, int], int]) -> str:
     """Mark the receiver's unsent claims on the sender's offers for the target planet as sent,
-    oldest first, if the transport carried their full quantity. Uses up ``available``.
+    oldest first, if the transport carried their full quantity. Uses up ``available``. As in
+    ``link_claims`` only reports since the offer was made count.
 
     A claim someone marked as sent by hand before the report was pasted has no transfer yet: it
     gets this one, with the time of the report, so a ship in it counts in the rankings."""
@@ -108,6 +111,7 @@ def match_claims(transfer: Transfer, available: dict[tuple[str, int], int]) -> s
             Q(sent_at__isnull=True) | Q(transfer__isnull=True),
             claimer=transfer.receiver,
             line__offer__provider=transfer.sender,
+            line__offer__created_at__lte=transfer.sent_at,
             galaxy=galaxy,
             system=system,
             position=position,
@@ -175,6 +179,7 @@ def link_deliveries(transfer: Transfer, available: dict[tuple[str, int], int]) -
             line__order__galaxy=galaxy,
             line__order__system=system,
             line__order__position=position,
+            line__order__created_at__lte=transfer.sent_at,
         )
         .exclude(line__order__status=Order.Status.CANCELLED)
         .select_related("line")  # not the nullable resource/ship, see match_claims
@@ -196,10 +201,11 @@ def link_deliveries(transfer: Transfer, available: dict[tuple[str, int], int]) -
 
 
 def match_orders(transfer: Transfer, available: dict[tuple[str, int], int]) -> str:
-    """Book what is left of a transport as deliveries on the receiver's open orders at the target
-    planet, oldest order first: what the oldest does not need goes on to the next one."""
+    """Book what is left of a transport as deliveries on the orders of the receiver at the target
+    planet that are open and were made before the report, oldest first: what the oldest does not
+    need goes on to the next one."""
     parts = []
-    for order in open_orders_for(transfer).select_for_update():
+    for order in open_orders_for(transfer).filter(created_at__lte=transfer.sent_at).select_for_update():
         booked = book_on_order(order, transfer, available)
         if booked:
             parts.append(f"#{order.pk}: {', '.join(booked)}")

@@ -1,6 +1,6 @@
 """Planet status from the sidebar, production overview, transport reports and transfers."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -398,8 +398,18 @@ def test_transport_is_stored_once(make_user):
     assert (item.resource.key, item.delivered) == ("chemie", 1000)
 
 
-def _order(user, quantity=1500):
-    order = Order.objects.create(requester=user, galaxy=3, system=42, position=3)
+ORDERED = datetime(2026, 12, 1, tzinfo=UTC)  # before the reports of the fixtures
+
+
+def _made(entry, created_at=ORDERED):
+    """Orders and offers get the current time; the reports of the fixtures are older."""
+    type(entry).objects.filter(pk=entry.pk).update(created_at=created_at)
+    entry.refresh_from_db()
+    return entry
+
+
+def _order(user, quantity=1500, created_at=ORDERED):
+    order = _made(Order.objects.create(requester=user, galaxy=3, system=42, position=3), created_at)
     OrderLine.objects.create(order=order, resource=Resource.for_name("Chemie"), quantity=quantity)
     return order
 
@@ -415,6 +425,28 @@ def test_transport_is_booked_on_matching_order(make_user):
     process(paste)
     submit(fixture_text(TRANSPORT).replace("Eingehend", "Ausgehend"), sender)
     assert Delivery.objects.count() == 1
+
+
+def test_old_report_is_not_booked_on_a_newer_order(client, make_user):
+    """The report is of 2026-12-09 01:06:24 UTC; the order made a second later needs its own transport."""
+    sender, receiver = make_user("SpielerA"), make_user("SpielerB")
+    arrival = datetime(2026, 12, 9, 1, 6, 24, tzinfo=UTC)
+    newer = _order(receiver, created_at=arrival + timedelta(seconds=1))
+    manual = Delivery.objects.create(line=newer.lines.get(), supplier=sender, quantity=200)
+    submit(fixture_text(TRANSPORT), receiver)
+    manual.refresh_from_db()
+    assert manual.transfer is None and Delivery.objects.count() == 1
+    # by hand it can still be booked, e.g. if the order was written down after the transport
+    client.force_login(sender)
+    client.post(reverse("transfer_assign", args=[Transfer.objects.get().pk]), {"order": newer.pk, "period": "all"})
+    assert newer.lines.get().delivered == 1200
+
+
+def test_order_made_while_the_transport_flies_is_booked(make_user):
+    make_user("SpielerA")
+    order = _order(make_user("SpielerB"), created_at=datetime(2026, 12, 9, 1, 6, 24, tzinfo=UTC))
+    submit(fixture_text(TRANSPORT), order.requester)
+    assert order.lines.get().delivered == 1000
 
 
 def test_transport_booking_is_capped_and_completes_order(make_user):
@@ -541,7 +573,7 @@ def test_requester_deletes_wrong_booking_and_assigns_again(client, make_user):
 
 
 def _claim(provider, claimer, quantity, galaxy=3, system=42, position=3):
-    offer = Offer.objects.create(provider=provider, galaxy=3, system=94, position=3)
+    offer = _made(Offer.objects.create(provider=provider, galaxy=3, system=94, position=3))
     line = OfferLine.objects.create(offer=offer, resource=Resource.for_name("Chemie"), quantity=2000)
     return OfferClaim.objects.create(
         line=line, claimer=claimer, galaxy=galaxy, system=system, position=position, quantity=quantity
@@ -565,6 +597,19 @@ def test_transport_marks_claim_sent_before_booking_orders(make_user):
     assert "als verschickt markiert: 400 Chemie" in paste.result[0]["message"]
     process(paste)  # reparse marks and books nothing more
     assert OfferClaim.objects.filter(sent_at__isnull=False).count() == 1 and Delivery.objects.count() == 1
+
+
+@pytest.mark.parametrize("marked_by_hand", [False, True])
+def test_old_report_is_not_used_for_a_newer_offer(make_user, marked_by_hand):
+    """The report is of 2026-12-09 01:06:24 UTC; the offer was made a second later."""
+    sender, receiver = make_user("SpielerA"), make_user("SpielerB")
+    claim = _claim(sender, receiver, 400)
+    _made(claim.line.offer, datetime(2026, 12, 9, 1, 6, 25, tzinfo=UTC))
+    sent_at = timezone.now() if marked_by_hand else None
+    OfferClaim.objects.update(sent_at=sent_at)
+    submit(fixture_text(TRANSPORT), receiver)
+    claim.refresh_from_db()
+    assert claim.transfer is None and claim.sent_at == sent_at
 
 
 def test_transport_from_someone_else_does_not_mark_claim(make_user):
@@ -772,7 +817,7 @@ def test_ship_transfer_links_ship_pasted_later(make_user):
 
 
 def _ship_order(user, ship, quantity=2):
-    order = Order.objects.create(requester=user, galaxy=3, system=94, position=3)
+    order = _made(Order.objects.create(requester=user, galaxy=3, system=94, position=3))
     OrderLine.objects.create(order=order, ship=ship, quantity=quantity)
     return order
 
@@ -791,7 +836,7 @@ def test_ship_transfer_is_booked_on_ship_order(make_user):
 def test_ship_transfer_marks_ship_claim_sent(make_user):
     sender, receiver = make_user("SpielerB"), make_user("SpielerA")
     ship = _kis()
-    offer = Offer.objects.create(provider=sender, galaxy=3, system=42, position=3)
+    offer = _made(Offer.objects.create(provider=sender, galaxy=3, system=42, position=3))
     line = OfferLine.objects.create(offer=offer, ship=ship, quantity=3)
     claim = OfferClaim.objects.create(line=line, claimer=receiver, galaxy=3, system=94, position=3, quantity=1)
     submit(fixture_text(SHIP_TRANSFER), sender)
@@ -803,7 +848,7 @@ def test_ship_transfer_links_claim_marked_sent_by_hand(member_client, make_user)
     """A claim marked as sent before the report was pasted gets the report; the ship then counts."""
     sender, receiver = make_user("SpielerB"), make_user("SpielerA")
     ship = _kis(Stahl=1200)
-    offer = Offer.objects.create(provider=sender, galaxy=3, system=42, position=3)
+    offer = _made(Offer.objects.create(provider=sender, galaxy=3, system=42, position=3))
     line = OfferLine.objects.create(offer=offer, ship=ship, quantity=1)
     claim = OfferClaim.objects.create(
         line=line, claimer=receiver, galaxy=3, system=94, position=3, quantity=1, sent_at=timezone.now()

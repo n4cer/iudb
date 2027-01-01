@@ -1800,7 +1800,8 @@ help to match the name (2026-12-21, idea from the fork of Frighty91). Transport 
 transport, even if both sides paste it); the page "Transfers" sums what each player sent and
 received per resource for 7/30/90 days or all time. A transport is booked as a delivery on
 the receiver's open orders at the target planet, oldest order first, each capped at its open
-quantity (once per transport). Until 2026-12-21 only a single open order was booked; with two
+quantity (once per transport). Only orders made before the report count (user, 2027-01-01): an old
+report pasted late was booked on a newer order. Claims on offers follow the same rule. Until 2026-12-21 only a single open order was booked; with two
 open orders at one planet (e.g. a repeating order whose predecessor was not complete) nothing
 was booked (user, 2026-12-21). What a transport carried and no delivery or claim booked can be
 assigned to an open order of the receiver by hand under "Letzte Transporte" (sender, receiver,

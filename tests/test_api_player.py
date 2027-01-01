@@ -1,7 +1,7 @@
 """Game API responses about the member's planet, fleet and fleet reports (2026-12-21)."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.urls import reverse
@@ -523,6 +523,7 @@ def kis_order(make_user, ships):
     """SpielerA ordered more than the report hands over, so a second booking would fit."""
     make_user("SpielerB")
     order = Order.objects.create(requester=make_user("SpielerA"), galaxy=3, system=94, position=3)
+    Order.objects.update(created_at=datetime(2026, 12, 1, tzinfo=UTC))  # before the report
     return OrderLine.objects.create(order=order, ship=ships["kis"], quantity=5)
 
 
