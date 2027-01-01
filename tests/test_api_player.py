@@ -17,7 +17,7 @@ from ingest.parsers.api_player import (
 )
 from ingest.parsers.base import detect
 from ingest.services import process, submit
-from logistics.models import Transfer
+from logistics.models import Order, OrderLine, Transfer
 from scans.models import GeoScan, Planet
 from techtree.models import TechItem
 from tests.helpers import fixture_text
@@ -497,3 +497,59 @@ def test_survey_result_time(member, ships):
     assert survey.direction == "Sondiert" and survey.result_at == survey.arrival_at
     assert Flight.objects.surveys().filter(user=member).count() == 2  # scanning still counts
     assert Flight.objects.get(user=member, mission="Transport").result_at is None
+
+
+# --------------------------------------------------------------------------- reports from a device in another time zone
+
+
+def _json_report(hour=16):
+    """The ship transfer of the text fixture (17:07:21 German time) as JSON, by default at the same moment."""
+    data = json.loads(fixture_text(REPORTS))
+    entry = next(r for r in data["reports"] if r["id"] == "mission:2518")
+    entry.update(sender_username="SpielerB", recipient_username="SpielerA", target_coordinate="3-94-3")
+    entry["report"].update(originCoordinate="3-42-3", destinationCoordinate="3-94-3")
+    entry["created_at"] = f"2026-12-20T{hour}:07:21.000Z"
+    return json.dumps({"reports": [entry], "page": 1, "totalCount": 1})
+
+
+def _text_abroad():
+    text = fixture_text(SHIP_TRANSFER_TEXT)
+    assert "17:07:21" in text
+    return text.replace("17:07:21", "18:07:21")
+
+
+@pytest.fixture
+def kis_order(make_user, ships):
+    """SpielerA ordered more than the report hands over, so a second booking would fit."""
+    make_user("SpielerB")
+    order = Order.objects.create(requester=make_user("SpielerA"), galaxy=3, system=94, position=3)
+    return OrderLine.objects.create(order=order, ship=ships["kis"], quantity=5)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("json_first", [True, False])
+def test_report_copied_in_another_time_zone_is_booked_once(member, kis_order, json_first):
+    texts = [_json_report(), _text_abroad()]
+    pastes = [submit(text, member).paste for text in (texts if json_first else reversed(texts))]
+    for paste in pastes:
+        process(paste)  # reparse finds the same transfer again
+    transfer = Transfer.objects.get()
+    assert transfer.sent_at.isoformat() == "2026-12-20T16:07:21+00:00"  # the exact time wins
+    assert kis_order.delivered == 1
+
+
+@pytest.mark.django_db
+def test_reports_with_exact_times_an_hour_apart_are_two(member, kis_order):
+    submit(_json_report(), member)
+    submit(_json_report(hour=17), member)
+    assert Transfer.objects.count() == 2 and kis_order.delivered == 2
+
+
+@pytest.mark.django_db
+def test_other_ships_an_hour_apart_are_another_report(member, kis_order):
+    submit(_json_report(), member)
+    text = _text_abroad()
+    changed = text.replace("KIS-01 (Systemkolonieschiff)\t1\t", "KIS-01 (Systemkolonieschiff)\t2\t")
+    assert changed != text
+    submit(changed, member)
+    assert Transfer.objects.count() == 2 and kis_order.delivered == 3

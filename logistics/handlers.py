@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils import timezone
@@ -6,6 +8,11 @@ from ingest.handlers import Outcome, handles
 from techtree.models import Resource, TechItem
 
 from .models import Delivery, Offer, OfferClaim, Order, Transfer, TransferItem, TransferShip
+
+# The parser whose report times are exact moments. A copied page shows the clock of the member's device.
+EXACT_TIME_PARSER = "api_fleet_reports"
+# Whole hours that the clocks of two devices can be apart because of their time zones.
+CLOCK_OFFSETS = [timedelta(hours=hours) for hours in range(-14, 15) if hours]
 
 
 def _user(name: str):
@@ -201,6 +208,42 @@ def match_orders(transfer: Transfer, available: dict[tuple[str, int], int]) -> s
     return f" Als Lieferung gebucht auf Bestellung {'; '.join(parts)}."
 
 
+def _has_exact_time(paste) -> bool:
+    return paste is not None and paste.parser_key == EXACT_TIME_PARSER
+
+
+def _same_report(key: dict, amounts: dict[int, dict], ships: dict[str, dict], paste) -> Transfer | None:
+    """The same report stored with another clock: the game shows report times in the time zone of
+    the device, so a copy from a device abroad is whole hours off.
+
+    Route, players, minute, second and everything handed over must be equal. Two reports with
+    exact times are never the same one."""
+    goods = {pk: values["delivered"] for pk, values in amounts.items() if values["delivered"]}
+    counts = {name: values["count"] for name, values in ships.items()}
+    route = {field: value for field, value in key.items() if field != "sent_at"}
+    candidates = (
+        Transfer.objects.filter(**route, sent_at__in=[key["sent_at"] + offset for offset in CLOCK_OFFSETS])
+        .select_related("paste")
+        .prefetch_related("items", "ships")
+        .order_by("pk")
+    )
+    for transfer in candidates:
+        if _has_exact_time(paste) and _has_exact_time(transfer.paste):
+            continue
+        if goods == {item.resource_id: item.delivered for item in transfer.items.all() if item.delivered} and (
+            counts == {ship.ship_name: ship.count for ship in transfer.ships.all()}
+        ):
+            return transfer
+    return None
+
+
+def _correct_time(transfer: Transfer, sent_at, paste) -> None:
+    """Take over the exact time of a report first stored from a copy, also for its claims."""
+    transfer.claims.filter(sent_at=transfer.sent_at).update(sent_at=sent_at)
+    transfer.sent_at, transfer.paste = sent_at, paste
+    transfer.save(update_fields=["sent_at", "paste"])
+
+
 @handles("transport")
 def save_transport(record, paste):
     data = record.data
@@ -208,6 +251,13 @@ def save_transport(record, paste):
         # the ships flew back: no transfer, nothing to book on orders, claims or rankings
         reason = data.get("failure_reason") or data.get("status") or ""
         return Outcome("skipped", f"Schiffsübergabe gescheitert: {reason} Nichts gebucht.".replace("  ", " "))
+    amounts: dict[int, dict] = {}
+    for cargo in data["cargo"]:
+        resource = Resource.for_name(cargo["resource"])
+        entry = amounts.setdefault(resource.pk, {"delivered": 0, "expired": 0, "returned": 0})
+        for field in entry:
+            entry[field] += cargo[field]
+    ships = _ship_counts(data.get("ships", []))
     key = {
         "sent_at": data["sent_at"],
         "sender_name": data["sender"][:100],
@@ -216,6 +266,10 @@ def save_transport(record, paste):
         "target": _coords(data["target"]),
     }
     transfer = Transfer.objects.filter(**key).first()
+    corrected = False
+    if transfer is None and (transfer := _same_report(key, amounts, ships, paste)) and _has_exact_time(paste):
+        _correct_time(transfer, key["sent_at"], paste)
+        corrected = True
     created = transfer is None
     if created:
         transfer = Transfer.objects.create(**key, paste=paste)
@@ -224,20 +278,14 @@ def save_transport(record, paste):
     transfer.status_text = data.get("status", "")[:100]
     transfer.save(update_fields=["sender", "receiver", "status_text"])
 
-    amounts: dict[int, dict] = {}
-    for cargo in data["cargo"]:
-        resource = Resource.for_name(cargo["resource"])
-        entry = amounts.setdefault(resource.pk, {"delivered": 0, "expired": 0, "returned": 0})
-        for field in entry:
-            entry[field] += cargo[field]
-    changed = created
+    changed = created or corrected
     for resource_id, values in amounts.items():
         _, item_created = TransferItem.objects.update_or_create(
             transfer=transfer, resource_id=resource_id, defaults=values
         )
         changed = changed or item_created
     TransferItem.objects.filter(transfer=transfer).exclude(resource_id__in=amounts).delete()
-    changed = _save_ships(transfer, data.get("ships", [])) or changed
+    changed = _save_ships(transfer, ships) or changed
 
     noun = "Schiffsübergabe" if "ships" in data else "Transport"
     message = f"{noun} {transfer}" + match_transfer(transfer)
@@ -246,8 +294,8 @@ def save_transport(record, paste):
     return Outcome("duplicate" if not changed else "updated", message)
 
 
-def _save_ships(transfer: Transfer, ships: list[dict]) -> bool:
-    """Store the ships of a ship transfer report; True if something changed."""
+def _ship_counts(ships: list[dict]) -> dict[str, dict]:
+    """Number and crew per ship name of a ship transfer report."""
     counts: dict[str, dict] = {}
     for ship in ships:
         # the game API names ships by game id; use the German name so a report pasted as text and
@@ -256,6 +304,11 @@ def _save_ships(transfer: Transfer, ships: list[dict]) -> bool:
         entry = counts.setdefault(name[:150], {"count": 0, "crew": 0})
         entry["count"] += ship["count"]
         entry["crew"] += ship["crew"]
+    return counts
+
+
+def _save_ships(transfer: Transfer, counts: dict[str, dict]) -> bool:
+    """Store the ships of a ship transfer report; True if something changed."""
     changed = False
     for name, values in counts.items():
         row, created = TransferShip.objects.get_or_create(transfer=transfer, ship_name=name, defaults=values)

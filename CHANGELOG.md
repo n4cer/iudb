@@ -35,6 +35,10 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - A copy of only a part of the start page, as it happens on phones, was not recognized. The build queues
   and the running research are now read without the planet status. `manage.py reparse` reads such
   stored texts again.
+- **Deliveries booked twice:** the game shows report times in the time zone of the device. A report copied
+  abroad was stored as a second transfer next to the one the userscript sent, and booked on the order
+  again. Such reports are now recognized as the same one. Transfers already stored twice stay until
+  they are removed.
 
 ## [0.6.0] - 2026-12-31
 
