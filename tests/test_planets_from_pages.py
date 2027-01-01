@@ -29,6 +29,7 @@ from .test_constructions import wrapped
 PHONE = "start_page_phone_2026-12-20.txt"
 DESKTOP = "start_page_colony_2026-12-21.txt"
 ALL = "buildings_all_2026-12-09.txt"  # with the hidden ones
+ALL_SENT = timezone.make_aware(datetime(2026, 12, 9, 7, 49))  # when it was made: 13:18 minus 05:29:08
 SOME = "buildings_innertext_2026-12-22.txt"  # 22 hidden
 
 pytestmark = pytest.mark.django_db
@@ -258,7 +259,7 @@ def test_the_game_api_adopts_a_planet_known_from_copies(member):
 
 
 def test_a_planet_known_by_id_and_by_copy_becomes_one(member):
-    now = timezone.now()
+    now = ALL_SENT + timedelta(hours=1)  # its queue depends on the time of day
     send(wrapped(API_BUILDINGS, "/planet-buildings?planetId=27"), member, now - timedelta(hours=2))  # no coordinates
     send(fixture_text(ALL), member, now - timedelta(hours=1))
     assert MemberPlanet.objects.count() == 2
@@ -356,9 +357,9 @@ def test_only_certain_owners_count(member, other):
 
 
 def test_the_plan_counts_with_copied_pages(member):
-    submit(fixture_text(ALL), member)  # sent now, so its queue still runs
+    send(fixture_text(ALL), member, ALL_SENT)
     mine = TechItem.objects.get(name="kleine Eisenmine")
-    have = member_state(member, timezone.now()).have
+    have = member_state(member, ALL_SENT).have
     count = PlanetBuilding.objects.get(item=mine).count
     assert have.at[HOME][mine.pk] == have.counts[mine.pk] == count
     steel = TechItem.objects.get(name="kleines Stahlwerk")
