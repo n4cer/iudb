@@ -357,7 +357,11 @@ def queue_state(planet: MemberPlanet, now) -> dict:
     entries = list(planet.constructions.all())
     running = [c for c in entries if (c.started_at is None or c.started_at <= now) and (c.completes_at or now) > now]
     waiting = [c for c in entries if c.started_at is not None and c.started_at > now]
-    finished = [c for c in entries if c.completes_at is not None and c.completes_at <= now]
+    # older ones are only kept for counting (``techtree.handlers._replace_queue``)
+    since = planet.queue_seen_at
+    finished = [
+        c for c in entries if c.completes_at and c.completes_at <= now and (not since or c.completes_at > since)
+    ]
     free = None if planet.slots is None else max(planet.slots - len(running) - len(waiting), 0)
     ends = [c.completes_at for c in running + waiting if c.completes_at]
     return {

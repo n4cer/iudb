@@ -428,9 +428,16 @@ def _take_over(copied: MemberPlanet, planet: MemberPlanet) -> None:
     copied.delete()
 
 
-def _planet_of_page(user, entry: dict) -> MemberPlanet | None:
-    """The planet a copied page is about: by its coordinates, else by a name only one planet has."""
+def _planet_of_page(user, entry: dict, when: datetime) -> MemberPlanet | None:
+    """The planet a copied page is about: by its coordinates, else by a name only one planet has. A
+    page that names no planet is matched by the production in its sidebar."""
     known = MemberPlanet.objects.filter(user=user)
+    if not entry["coords"] and entry.get("sidebar"):
+        # imported here to keep the apps' import graph flat: economy builds on techtree
+        from economy.handlers import planet_by_production
+
+        if match := planet_by_production(entry["sidebar"], user, when):
+            entry = {**entry, "coords": match[0], "name": match[1]}
     if entry["coords"]:
         galaxy, system, position = entry["coords"]
         where = {"galaxy": galaxy, "system": system, "position": position}
@@ -450,10 +457,37 @@ def _first_seen(planet, buildings, when) -> list:
     Orders are compared with the planet's previous report by the game's order id, so a waiting
     order that has started since is not new. Without a previous report, or without ids in it,
     nothing can be said. Call it before the planet's queue is replaced."""
-    previous = {c.order_id: c.first_seen_at for c in planet.constructions.all()}
-    if planet.queue_seen_at is None or None in previous:
+    if planet.queue_seen_at is None:
+        return [None] * len(buildings)
+    # without the finished orders that are only kept for counting
+    queue = planet.constructions.exclude(completes_at__lte=planet.queue_seen_at)
+    previous = {c.order_id: c.first_seen_at for c in queue}
+    if None in previous:
         return [None] * len(buildings)
     return [previous.get(b["order_id"], when) if b["order_id"] else None for b in buildings]
+
+
+def _replace_queue(planet: MemberPlanet, orders: list[Construction], when: datetime) -> None:
+    """Store ``orders`` as the queue seen at ``when``. Orders that were finished by then and are not in
+    the building list yet stay, so the building counts until the next list (``planning.holdings``)."""
+    kept = []
+    if planet.buildings_seen_at:
+        finished = planet.constructions.filter(completes_at__lte=when, completes_at__gt=planet.buildings_seen_at)
+        kept = [entry.pk for entry in finished if not any(_same_order(entry, o.name, o.completes_at) for o in orders)]
+    planet.constructions.exclude(pk__in=kept).delete()
+    for order in orders:
+        order.planet = planet
+    Construction.objects.bulk_create(orders)
+
+
+def _same_order(entry: Construction, name: str, end: datetime | None) -> bool:
+    """Whether a stored order is the one a page shows; pages tell the end to the minute."""
+    return bool(
+        entry.name.casefold() == name.casefold()
+        and entry.completes_at
+        and end
+        and abs(entry.completes_at - end) < timedelta(minutes=3)
+    )
 
 
 def _ship_orders(orders: list[dict]) -> list[dict]:
@@ -490,10 +524,8 @@ def save_construction_status(record, paste):
         first_seen = _first_seen(planet, entry["buildings"], when)
         planet.queue_seen_at, planet.queue_ships = when, _ship_orders(entry["ships"])
         planet.save()
-        planet.constructions.all().delete()
-        Construction.objects.bulk_create(
+        orders = [
             Construction(
-                planet=planet,
                 order_id=b["order_id"],
                 item=_building(b["game_id"], b["name"]),
                 game_id=b["game_id"][:100],
@@ -506,7 +538,8 @@ def save_construction_status(record, paste):
                 first_seen_at=seen,
             )
             for b, seen in zip(entry["buildings"], first_seen, strict=True)
-        )
+        ]
+        _replace_queue(planet, orders, when)
         updated += 1
         building += len(entry["buildings"])
         ships += sum(len(order["running"]) + order["waiting"] for order in entry["ships"])
@@ -563,7 +596,9 @@ UNKNOWN_PLANET = (
 
 def _order_end(order: dict, when: datetime) -> datetime | None:
     """When an order is done. The page tells the time left and the clock time, but not when it was
-    copied, so the clock time decides unless the page was sent right away."""
+    copied, so the clock time decides unless the page was sent right away. The clock is the one of the
+    device: a page sent late makes ``guess`` too late, never too early, so a clock time behind it
+    is from a time zone further east."""
     left, clock, date = order["remaining_seconds"], order["clock"], order["date"]
     guess = when + timedelta(seconds=left or 0)
     if clock is None:
@@ -582,6 +617,8 @@ def _order_end(order: dict, when: datetime) -> datetime | None:
         except ValueError:  # no such day (29 February) or time
             continue
     end = min(ends, key=lambda moment: abs(moment - guess), default=guess)
+    while left is not None and end - guess >= timedelta(seconds=90):
+        end -= timedelta(hours=1)
     return guess if left is not None and abs(end - guess) < timedelta(seconds=90) else end
 
 
@@ -592,17 +629,7 @@ def _queue_of_page(planet: MemberPlanet, orders: list[dict], when: datetime) -> 
     before = None
     for order in orders:
         end = _order_end(order, when)
-        same = next(
-            (
-                entry
-                for entry in known
-                if entry.name.casefold() == order["name"].casefold()
-                and entry.completes_at
-                and end
-                and abs(entry.completes_at - end) < timedelta(minutes=3)
-            ),
-            None,
-        )
+        same = next((entry for entry in known if _same_order(entry, order["name"], end)), None)
         if same is not None:
             known.remove(same)
             same.pk = None
@@ -625,10 +652,7 @@ def _queue_of_page(planet: MemberPlanet, orders: list[dict], when: datetime) -> 
 def _store_queue(planet: MemberPlanet, orders: list[Construction], when: datetime) -> None:
     planet.queue_seen_at = when
     planet.save()
-    planet.constructions.all().delete()
-    for entry in orders:
-        entry.planet = planet
-    Construction.objects.bulk_create(orders)
+    _replace_queue(planet, orders, when)
 
 
 @handles("build_queue")
@@ -642,7 +666,7 @@ def save_build_queue(record, paste):
     if _of_another_member(user, [(None, entry["coords"]) for entry in record.data["planets"]]):
         return Outcome("skipped", OTHER_MEMBERS_PLANET, url)
     for entry in record.data["planets"]:
-        planet = _planet_of_page(user, entry)
+        planet = _planet_of_page(user, entry, when)
         if planet is None:
             return Outcome("skipped", UNKNOWN_PLANET, url)
         if planet.pk:
@@ -675,7 +699,7 @@ def save_planet_building_list(record, paste):
         return Outcome("skipped", "Ohne Mitglied nicht zuzuordnen.")
     if _of_another_member(user, [(None, data["coords"])]):
         return Outcome("skipped", OTHER_MEMBERS_PLANET, url)
-    planet = _planet_of_page(user, data)
+    planet = _planet_of_page(user, data, when)
     if planet is None:
         return Outcome("skipped", UNKNOWN_PLANET, url)
     if planet.buildings_seen_at and planet.buildings_seen_at > when:
@@ -683,7 +707,7 @@ def save_planet_building_list(record, paste):
     planet.name = data["name"] or planet.name
     planet.slots = data["slots"] or planet.slots
     planet.save()
-    in_queue = Counter(entry.name.casefold() for entry in planet.constructions.all())
+    in_queue = Counter(entry.name.casefold() for entry in planet.constructions.exclude(completes_at__lte=when))
     rows, items = {}, set()
     for entry in data["buildings"]:
         item = _building("", entry["name"])

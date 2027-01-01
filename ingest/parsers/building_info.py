@@ -29,7 +29,7 @@ import re
 
 from .base import ParsedRecord, Parser, ParseResult, register
 from .build_queue import SLOT_RE, buildings_page_slots
-from .planet_status import active_planet
+from .planet_status import active_planet, parse_status
 from .tech_common import parse_cost_line, parse_names, split_sections, strip_symbols
 from .util import clean_lines, parse_int
 
@@ -217,6 +217,9 @@ def _planet_records(lines: list[str], headers: dict[int, str], entries: list, co
         return
     coords, name = active_planet(clean_lines(text))
     planet = {"coords": list(coords) if coords else None, "name": name}
+    if not coords and not name and (status := parse_status(text)):
+        # the phone layout names no planet; its production and storage may tell which one it is
+        planet["sidebar"] = {"resources": status["resources"], "storage": status["storage"]}
     first = next((i for i, line in enumerate(lines) if SLOT_RE.match(line)), None)
     slots, orders = buildings_page_slots(lines[first : min(headers)]) if first is not None else (None, [])
     if slots:
@@ -257,7 +260,8 @@ class BuildingInfoParser(Parser):
     # 5: "Vorhanden: 0" removes no owned mark (the page counts the active planet only);
     # 6: base costs of level 1 for buildings with levels
     # 7: buildings and build queue of the active planet
-    version = 7
+    # 8: production and storage of a planet the page does not name
+    version = 8
 
     def recognize(self, text: str) -> float:
         starts = len(re.findall(r"^\W*(?:Ausblenden|Einblenden)\s*$", text, re.MULTILINE))

@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -69,14 +69,47 @@ def _known_planets(user, before) -> dict[tuple, str]:
     return planets
 
 
+# What tells the planets of a member apart on a page that names none of them.
+PRODUCTION_KEYS = ("eisen", "stahl", "chemie")
+STORAGE_KEYS = ("chemie", "eis", "energie")
+PRODUCTION_AGE = timedelta(days=7)
+
+
+def planet_by_production(data: dict, user, when) -> tuple[tuple[int, int, int], str] | None:
+    """(coordinates, name) of the member's only planet whose newest status before ``when`` has the
+    same storage and production as the sidebar in ``data``; None if none or several fit.
+
+    The rates depend on the buildings and the density of a planet, so two planets hardly share
+    them. At least two rates above 0 have to be equal: young colonies may all produce nothing."""
+    resources = _resources(data)
+
+    def values(source, keys, field):
+        return [(source.get(key) or {}).get(field) for key in keys]
+
+    rates, rooms = values(resources, PRODUCTION_KEYS, "per_hour"), values(resources, STORAGE_KEYS, "storage")
+    newest = {}
+    before = PlanetStatus.objects.filter(user=user, seen_at__lt=when, seen_at__gte=when - PRODUCTION_AGE)
+    for status in before.order_by("seen_at", "pk"):
+        newest[status.galaxy, status.system, status.position] = status
+    found = []
+    for coords, status in newest.items():
+        known = values(status.resources, PRODUCTION_KEYS, "per_hour")
+        # the pages round to one digit, the game API does not
+        same = sum(bool(a and b and abs(a - b) < 0.15) for a, b in zip(rates, known, strict=True))
+        if same >= 2 and rooms == values(status.resources, STORAGE_KEYS, "storage"):
+            found.append((coords, status.planet_name))
+    return found[0] if len(found) == 1 else None
+
+
 def _find_planet(data: dict, user, when) -> tuple[tuple | None, str, str]:
     """(coordinates, planet name, how they were found) for a sidebar without coordinates.
 
     The compact sidebar (since about 2026-12-11) names no planet. The desktop sidebar may name it
     without coordinates, a page may name it ("Wirtschaftsübersicht von …"); otherwise a member with
-    exactly one known planet is on it. Own planets the same page lists ("AUSBAUSTATUS") help to
-    match the name and may show that there are several; as that list holds only planets with work
-    in progress, they alone never make a planet the only one.
+    exactly one known planet is on it, and one with several on the one that produces the same. Own
+    planets the same page lists ("AUSBAUSTATUS") help to match the name and may show that there are
+    several; as that list holds only planets with work in progress, they alone never make a planet
+    the only one.
     """
     planets = _known_planets(user, when)
     known_before = bool(planets)
@@ -106,6 +139,8 @@ def _find_planet(data: dict, user, when) -> tuple[tuple | None, str, str]:
         return coords, known, "einziger bekannter Planet"
     if not known_before:
         return None, "", "Aktiver Planet nicht erkannt; trag deinen Heimatplaneten im Profil ein."
+    if match := planet_by_production(data, user, when):
+        return *match, "über Produktion und Lager"
     return None, "", "Aktiver Planet nicht erkannt; du hast mehrere Planeten."
 
 

@@ -6,6 +6,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from economy.models import PlanetStatus
 from ingest.models import Paste
 from ingest.parsers.build_queue import buildings_page_slots, start_page_slots
 from ingest.parsers.building_info import BuildingInfoParser
@@ -16,6 +17,7 @@ from planning.holdings import member_state
 from planning.models import BuildPlan
 from techtree.handlers import _order_end
 from techtree.models import Construction, MemberPlanet, OwnedTech, PlanetBuilding, TechItem
+from techtree.views import queue_state
 from universe.visibility import sights
 
 from .helpers import fixture_text
@@ -178,6 +180,10 @@ def test_a_single_opened_building_is_no_list():
         ((60, None, None), local(2026, 12, 20, 12, 0), local(2026, 12, 20, 12, 1)),
         ((None, None, None), local(2026, 12, 20, 12, 0), None),
         ((60, [25, 0], None), local(2026, 12, 20, 12, 0), local(2026, 12, 20, 12, 1)),
+        # a device one hour further east: sent right away, and 20 minutes later
+        ((3 * 3600, [16, 0], None), local(2026, 12, 20, 12, 0, 20), local(2026, 12, 20, 15, 0, 20)),
+        ((3 * 3600, [16, 0], None), local(2026, 12, 20, 12, 20), local(2026, 12, 20, 15, 0)),
+        ((3 * 3600, [0, 30], [21, 12, 2026]), local(2026, 12, 20, 20, 30), local(2026, 12, 20, 23, 30)),
     ],
 )
 def test_the_end_of_an_order(order, sent, end):
@@ -380,3 +386,95 @@ def test_pages_say_when_buildings_are_missing(member, member_client):
     submit(fixture_text(SOME), member)
     assert "22 Arten fehlen" in member_client.get(reverse("member_buildings")).content.decode()
     assert not any(sight.buildings_known for sight in sights())
+
+
+# --- pages that name no planet, and buildings finished since the last list --------------------------
+
+SENT = local(2026, 12, 22, 10, 47)  # when the copy SOME was made: 16:51 minus 06:04:39
+
+
+def without_planet(mines=54):
+    """The buildings page as the phone layout gives it, with another number of mines."""
+    text = fixture_text(SOME)
+    head, tail = text[text.index("PLANETENSTATUS") :].split("kleine Eisenmine", 1)
+    assert "54" in tail[:80]
+    return head + "kleine Eisenmine" + tail.replace("54", str(mines), 1)
+
+
+def mines(planet):
+    return planet.buildings.get(name="kleine Eisenmine").count
+
+
+def colony_status(user, **rates):
+    PlanetStatus.objects.create(
+        paste=Paste.objects.create(raw_text="Kolonie", submitted_by=user),
+        user=user,
+        galaxy=3,
+        system=50,
+        position=1,
+        planet_name="Kolonie",
+        seen_at=SENT - timedelta(hours=1),
+        is_latest=True,
+        resources={
+            **{key: {"per_hour": rate} for key, rate in rates.items()},
+            "chemie": {"per_hour": 185, "storage": 45000},
+            "eis": {"storage": 5000},
+            "energie": {"storage": 45000},
+        },
+    )
+
+
+def test_a_page_without_a_planet_is_matched_by_production(member):
+    """A member with two planets: the sidebar names none, its production fits one of them."""
+    send(fixture_text(SOME), member, SENT - timedelta(hours=2))
+    colony_status(member, eisen=208.9, stahl=26.3)
+    paste = send(without_planet(mines=57), member, SENT)
+    planet = MemberPlanet.objects.get()
+    assert (planet.coords, planet.name, planet.buildings_seen_at) == ("3:42:3", "Homeworld", SENT)
+    assert mines(planet) == 57 and planet.queue_seen_at == SENT
+    assert any("über Produktion und Lager" in entry["message"] for entry in paste.result)
+
+
+def test_two_planets_with_the_same_production_are_not_guessed(member):
+    send(fixture_text(SOME), member, SENT - timedelta(hours=2))
+    colony_status(member, eisen=490, stahl=320)
+    paste = send(without_planet(mines=57), member, SENT)
+    assert mines(MemberPlanet.objects.get()) == 54
+    assert sum("nicht erkannt" in entry["message"] for entry in paste.result) == 3
+
+
+def test_planets_without_production_are_not_matched(member):
+    send(fixture_text(SOME), member, SENT - timedelta(hours=2))
+    PlanetStatus.objects.update(resources={"eisen": {"per_hour": 0}, "stahl": {"per_hour": 0}})
+    colony_status(member, eisen=1, stahl=1)
+    send(without_planet(mines=57), member, SENT)
+    assert mines(MemberPlanet.objects.get()) == 54
+
+
+def test_a_finished_building_counts_after_the_next_queue(member):
+    """The start page sent after a building is done no longer shows it, and has no counts."""
+    now = timezone.now()
+    lab = make_item("Großes Forschungslabor")
+    planet = make_planet(member, {lab: 8}, seen=now - timedelta(hours=10))
+    build(planet, lab, hours=-2)
+    build(planet, lab, hours=4)  # no longer in the queue below: cancelled
+    page = send(fixture_text(PHONE), member, now)
+    process(page)  # a reparse counts nothing twice
+    assert member_state(member, now).have.at[HOME][lab.pk] == 9
+    plan = BuildPlan.objects.create(user=member, name="Labore", is_active=True)
+    goal(plan, lab, 30, HOME)
+    assert evaluate(plan, now).goals[0].missing == 21
+    # a newer building list has it in its count
+    MemberPlanet.objects.filter(pk=planet.pk).update(buildings_seen_at=now - timedelta(hours=1))
+    assert member_state(member, now).have.at[HOME][lab.pk] == 8
+
+
+def test_kept_orders_are_not_on_the_page_of_the_queues(member):
+    now = timezone.now()
+    lab = make_item("Großes Forschungslabor")
+    planet = make_planet(member, {lab: 8}, seen=now - timedelta(hours=10))
+    build(planet, lab, hours=-2)
+    send(fixture_text(PHONE), member, now)
+    planet = MemberPlanet.objects.get(pk=planet.pk)
+    assert planet.constructions.filter(item=lab).exists()
+    assert lab.name not in [entry.name for entry in queue_state(planet, now)["finished"]]

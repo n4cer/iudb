@@ -39,6 +39,13 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   abroad was stored as a second transfer next to the one the userscript sent, and booked on the order
   again. Such reports are now recognized as the same one. Transfers already stored twice stay until
   they are removed.
+- **Plans did not count new buildings** of members who copy pages from the phone layout of the game:
+  - The buildings page names no planet there, so a member with several planets got "Planet nicht erkannt". The
+    planet is now also recognized by its production and storage. `manage.py reparse --outdated` reads stored
+    pages again.
+  - A building that was finished before the next copy of the build queue was forgotten. It now counts until the
+    next building list.
+  - The end of an order was an hour or more late if the device was in a time zone further east.
 - **Old reports on newer orders:** a transport or ship transfer report pasted late was booked on orders made
   after it. Now only orders that existed at the time of the report are filled. Assigning one by hand under
   "Letzte Transporte" still works. In the same way a report no longer marks claims on offers made after

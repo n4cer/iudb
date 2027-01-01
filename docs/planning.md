@@ -38,7 +38,8 @@ ticks itself off.
 Build queues and the buildings of a planet come from the game API (userscript) or from copies of the start
 page and the buildings page (`ingest/parsers/build_queue.py`, `building_info.py`). A copy shows no hidden
 buildings (`MemberPlanet.buildings_hidden`): what the member owns, but no planet lists, then counts as
-there, and a goal with buildings as prerequisites names the gap.
+there, and a goal with buildings as prerequisites names the gap. An order of the queue counts as built once
+its time is up, also after a newer queue no longer shows it, until the next building list of the planet.
 
 What it assumes:
 

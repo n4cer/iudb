@@ -174,6 +174,7 @@ def test_queue_state_counts_running_waiting_and_free_slots(member_data):
 
     colony = MemberPlanet.objects.get(game_id=136)
     first, second = colony.constructions.all()
+    colony.queue_seen_at = first.started_at  # the fixture is older than the time it was sent
     state = queue_state(colony, first.started_at + timedelta(minutes=1))
     assert (state["running"], state["waiting"], state["free"]) == ([first], [second], 0)
     assert state["queue_ends_at"] == second.completes_at
@@ -187,6 +188,7 @@ def test_queue_state_counts_running_waiting_and_free_slots(member_data):
 
 
 def test_pages(member_data, member_client, client, guest):
+    MemberPlanet.objects.update(queue_seen_at="2026-12-23T00:00:00Z")  # before the orders of the fixture ended
     page = member_client.get(reverse("member_constructions")).content.decode()
     assert "Bauschleifen der Mitglieder" in page and "Tauchsieder MK4" in page and "3:41:8" in page
 
