@@ -355,6 +355,19 @@ def _level_rows(levels) -> list[dict]:
     return [{column: row.get(column, "") for column in columns} for row in rows]
 
 
+def _research_tiers(preview) -> list[list]:
+    """What one more laboratory brings, by the research points without bonuses of all planets together:
+    [[0, 25], [500, 15], …] means 25, from 500 on only 15. Empty if it is always the same.
+
+    Until 2026-12-22 some thresholds were not "inclusive" (more than 500); now all are."""
+    if not isinstance(preview, dict):
+        return []
+    nominal = _number(preview.get("nominalProduction"))
+    found = [(_number(t.get("threshold")), _number(t.get("production"))) for t in _dicts(preview.get("tiers"))]
+    tiers = sorted([threshold, points] for threshold, points in found if threshold is not None and points is not None)
+    return [[0, nominal], *tiers] if tiers and nominal is not None else []
+
+
 def _building_effects(entry: dict) -> list[str]:
     effects = []
     production = entry.get("production") if isinstance(entry.get("production"), dict) else {}
@@ -364,6 +377,11 @@ def _building_effects(entry: dict) -> list[str]:
         if amount and key in RESOURCE_NAMES:
             effects.append(f"{'+' if amount > 0 else '−'}{_de(abs(amount))} {RESOURCE_NAMES[key]}")
     bringt = entry.get("bringt") if isinstance(entry.get("bringt"), dict) else {}
+    # only the preview names the points of the "geheimes Vulkanlabor"
+    preview = entry.get("researchPreview") if isinstance(entry.get("researchPreview"), dict) else {}
+    if not _number(production.get("research_points")) and "forschungspunkte" not in bringt:
+        if points := _number(preview.get("nominalProduction")):
+            effects.append(f"+{_de(points)} {RESOURCE_NAMES['research_points']}")
     if not production:
         effects += _plain_effects({k: v for k, v in bringt.items() if k in GERMAN_RESOURCES})
     # effects without a normalized counterpart, e.g. "forschung_prozent"
@@ -508,6 +526,9 @@ def _building_record(entry: dict, building_names: dict[str, str]) -> ParsedRecor
         attributes["max_level"] = len(levels)
     if not costs and not levels:
         attributes["free"] = True
+    tiers = _research_tiers(entry.get("researchPreview"))
+    if tiers:
+        attributes["research_tiers"] = tiers
     for key, attribute in (("kolotyp", "colony_types"), ("planeteigenschaften", "planet_features")):
         values = [str(v) for v in requires_groups.get(key) or [] if v]
         if key == "planeteigenschaften":
@@ -581,8 +602,9 @@ class ApiBuildingsParser(Parser):
     key = "api_buildings"
     label = "Gebäude (JSON aus der Spiel-API, inoffiziell)"
     # 2: owned_count from globalCount; 3: neutral base costs, personal cost factors;
-    # 4: alternatives of required buildings; 5: costs of level 1 for buildings with levels
-    version = 5
+    # 4: alternatives of required buildings; 5: costs of level 1 for buildings with levels;
+    # 6: research_tiers, points of a lab that only its preview names
+    version = 6
 
     def recognize(self, text: str) -> float:
         data = load(text)

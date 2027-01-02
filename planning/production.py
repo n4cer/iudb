@@ -10,6 +10,8 @@ Checked on 2027-01-02 against the production the game reports for planets whose 
   "+15 % Forschungspunkte pro Stunde". Upkeep is not changed.
 - Research bonuses ("forschung prozent: 5") multiply each other: Internet, Universität and planetarer
   Supercomputer make 1.05 × 1.08 × 1.13 = 1.2814, and a lab of 50 brings 64,07 points.
+- A bonus building works on its own planet, research on all. Laboratories bring less the more there are
+  (``lab_points``). The game API says both itself ("researchPreview" of a laboratory).
 - The ice of the Mondbergwerk is the same everywhere (22,32), its iron and chemicals are not.
 """
 
@@ -90,6 +92,16 @@ def densities(statuses: dict[int, list[PlanetStatus]]) -> dict[int, dict[str, di
         if coords not in result[pk] and scanned.get(coords):
             result[pk][coords] = scanned[coords]
     return result
+
+
+def lab_points(item: TechItem, effects: Effects, base: float) -> float:
+    """What one more laboratory brings without bonuses. ``base``: the research points of all planets
+    without bonuses at the time it is finished; what it brings then stays."""
+    points = effects.research
+    for threshold, fewer in (item.attributes or {}).get("research_tiers") or []:
+        if base >= threshold - 0.01:
+            points = fewer
+    return points
 
 
 @dataclass

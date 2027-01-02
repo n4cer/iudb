@@ -9,12 +9,12 @@ What it knows of the game:
 - A step is paid when it starts, and its requirements have to be finished by then.
 
 What it assumes: the stock has grown since the last page (``holdings``), production stays as it is
-now and grows by what the plan adds, with the density of the planet and the member's bonuses
-(``planning.production``); the resources of all planets count together, so they are sent where they
-are needed; what the member does not produce at all is delivered in time. Transports take time only for
-the next orders of each planet (``supply``, ``hold``); for later ones they can start early enough. What
-is in the air counts when it lands. It leaves out rising costs, storages that fill up and the population;
-``Hint`` names the last two when they matter.
+now and grows by what is under construction and what the plan adds, with the density of the planet
+and the member's bonuses (``planning.production``); the resources of all planets count together, so
+they are sent where they are needed; what the member does not produce at all is delivered in time.
+Transports take time only for the next orders of each planet (``supply``, ``hold``); for later ones
+they can start early enough. What is in the air counts when it lands. It leaves out rising costs,
+storages that fill up and the population; ``Hint`` names the last two when they matter.
 
 New steel works turn iron and energy into steel, as much as the member sets; water and VV4A are made
 the same way. The schedule is worked out with and without each of these conversions, and the one that
@@ -42,6 +42,7 @@ from techtree.ship_queue import ship_queue
 from .catalog import POPULATION, Catalog
 from .evaluate import Evaluation, GoalState, Part, Step
 from .holdings import MemberState, planet_place
+from .production import lab_points
 
 RESEARCH, BUILD, YARD = "research", "build", "yard"
 FAR = 24 * 365 * 5  # hours; what takes longer has no date
@@ -410,14 +411,18 @@ class _Research:
         known = at and abs(sum(at.values()) - rate) < 0.01 * rate
         # (place, from when, points per hour); "" may be on any planet
         self.parts = [(place, 0.0, points) for place, points in at.items()] if known else [("", 0.0, rate)]
+        self.reported = len(self.parts)
         self.later: list[tuple[str, float, float]] = []  # the same for bonuses: (place, from when, share)
+        self.fresh: set[tuple[int, str]] = set()  # (item, place) of bonuses under construction
+        # points without bonuses of all planets, which decide what one more laboratory brings
+        self.base = 0.0
 
     def _share(self, place: str) -> float:
         """What the member has already makes of one point at ``place``."""
         have, factor = self.member.have, self.member.yields.bonus.research
         for pk, (share, everywhere) in self.catalog.research_bonuses.items():
             there = have.owned if everywhere or place not in have.at else +have.at[place]
-            if pk in there:
+            if pk in there and (pk, place) not in self.fresh and (pk, "") not in self.fresh:
                 factor *= 1 + share
         return factor
 
@@ -430,9 +435,22 @@ class _Research:
             if not place or not where or where == place:
                 self._add(where, max(since, time), points * share)
 
-    def add_labs(self, place: str, time: float, points: float) -> None:
+    def not_yet(self, pk: int, place: str) -> None:
+        """The reported points do not have this bonus yet, even if the member counts as its owner."""
+        self.fresh.add((pk, "" if self.catalog.research_bonuses[pk][1] else place))
+
+    def measure(self) -> None:
+        """Work out ``base`` from the reported points."""
+        self.base = sum(points / self._share(place) for place, _, points in self.parts[: self.reported])
+
+    def add_labs(self, item: TechItem, effects, place: str, time: float, count: int) -> None:
+        total = 0.0
+        for _ in range(count):
+            points = lab_points(item, effects, self.base)
+            self.base += points
+            total += points
         before = len(self.parts)
-        self._add(place, time, points * self._share(place))
+        self._add(place, time, total * self._share(place))
         for bonus in self.later:
             self._raise(self.parts[before:], *bonus)
 
@@ -470,6 +488,7 @@ class _Scheduler:
         self.done: Arrivals = defaultdict(list)
         self.deliveries: Counter = Counter()
         self.research_end: float | None = None  # of the running research
+        self.coming: Counter = Counter()  # production per hour of what is under construction
         self._running()
 
     def _finished(self, place: str, item_id: int, time: float, count: int, block: Block | None) -> None:
@@ -478,11 +497,20 @@ class _Scheduler:
 
     def _running(self) -> None:
         """What the member builds already."""
+        brings = []  # (item, place, when) of what the reported production does not have yet
+        seen = self.result.stock.seen
         for planet in self.member.planets:
             place = planet_place(planet)
             lane, before = self.lane(BUILD, place), 0.0
             for entry in planet.constructions.all():  # sorted by their end
                 end = _hours(self.now, entry.completes_at)
+                item = self.catalog.items.get(entry.item_id)
+                if (
+                    item
+                    and entry.completes_at
+                    and (end > 0 or entry.completes_at > seen.get(place, entry.completes_at))
+                ):
+                    brings.append((item, place, max(end, 0)))
                 if end <= 0:
                     continue
                 lane.busy.append((entry.name, before, end))
@@ -496,15 +524,33 @@ class _Scheduler:
                 yard, end = self.lane(YARD, place), _hours(self.now, max(ends))
                 yard.busy.append(("Schiffe im Bau", 0, end))
                 yard.take(None, 0, end)
+        self._add_running(brings)
         research = self.member.research
         if research is not None:
             ends_at = research.ends_at(self.member.rate)
-            self.research_end = end = _hours(self.now, ends_at) if ends_at else inf
+            end = _hours(self.now, ends_at) if ends_at else inf
+            if self.research and self.member.rate and end < FAR:
+                # laboratories that are finished meanwhile make it faster
+                end = self.research.pace.end(0, end * self.member.rate)
+            self.research_end = end
+            if self.research and research.item_id in self.catalog.research_bonuses and end < FAR:
+                self.research.add_bonus(research.item_id, "", end)
             self._finished("", research.item_id, end, 1, None)
             if end < FAR:
                 lane = self.lane(RESEARCH, "")
                 lane.busy.append((research.item.name, 0, end))
                 lane.take(None, 0, end)
+
+    def _add_running(self, brings: list[tuple[TechItem, str, float]]) -> None:
+        """What the reported production does not have yet, soonest first."""
+        if self.research:
+            for item, place, _ in brings:
+                if item.pk in self.catalog.research_bonuses:
+                    self.research.not_yet(item.pk, place)
+            self.research.measure()
+        for item, place, end in sorted(brings, key=lambda entry: entry[2]):
+            self._bring(item, place, end, 1)
+            self.coming.update(self.member.yields.per_hour(item, self.catalog.effects(item), place))
 
     def lane(self, kind: str, place: str) -> Lane:
         place = "" if kind == RESEARCH else place
@@ -581,21 +627,18 @@ class _Scheduler:
         if lane.slots and (block.queue_now or block.start <= SOON):
             lane.slots -= 1
 
-    def _effect(self, block: Block) -> None:
+    def _bring(self, item: TechItem, place: str, end: float, count: int) -> None:
         """What a finished building adds to production and research."""
-        item, place = block.step.item, block.step.place
         effects, yields = self.catalog.effects(item), self.member.yields
         for key, amount in yields.per_hour(item, effects, place).items():
             if key in self.accounts:
-                self.accounts[key].speed_up(amount * block.part.count, block.end)
+                self.accounts[key].speed_up(amount * count, end)
         if effects.research and self.research:
-            self.research.add_labs(place, block.end, effects.research * block.part.count)
+            self.research.add_labs(item, effects, place, end, count)
         if effects.research_bonus and self.research:
-            self.research.add_bonus(item.pk, place, block.end)
+            self.research.add_bonus(item.pk, place, end)
         if effects.converts_to in self.convert:
-            self._convert(
-                {key: amount * block.part.count for key, amount in yields.conversion(effects).items()}, block.end
-            )
+            self._convert({key: amount * count for key, amount in yields.conversion(effects).items()}, end)
 
     def _convert(self, conversion: dict[str, float], ready: float) -> None:
         """Run a new conversion at full load as soon as there is enough to spare, otherwise at the
@@ -625,7 +668,7 @@ class _Scheduler:
         for index, block in enumerate(blocks):
             self._schedule(lane, block, needed, requirement, self.held.get((id(step), index), 0))
             if block.end < inf:
-                self._effect(block)
+                self._bring(block.step.item, block.step.place, block.end, block.part.count)
             self._finished(step.place, step.item.pk, block.end, block.part.count, block)
         lane.runs.append(Run(lane, state, step, blocks, self.now, self.catalog.resources))
 
@@ -671,7 +714,7 @@ class _Scheduler:
             hints.append(Hint("info", text))
         stock, names = self.result.stock, self.catalog.resources
         for key, amount in added.items():
-            before = stock.per_hour.get(key)
+            before = stock.per_hour[key] + self.coming[key] if key in stock.per_hour else None
             if before is not None and amount < 0 and before + amount < 0:
                 hints.append(
                     Hint(
@@ -707,7 +750,9 @@ def forecast(result: Evaluation, catalog: Catalog, now: datetime) -> Forecast | 
     """None for a new start: without a member there is neither a stock nor a queue to start from."""
     if result.member is None:
         return None
-    kinds = sorted({kind for _, step in result.steps if (kind := catalog.effects(step.item).converts_to)})
+    running = (catalog.items.get(c.item_id) for p in result.member.planets for c in p.constructions.all())
+    added = [*(step.item for _, step in result.steps), *(item for item in running if item)]
+    kinds = sorted({kind for item in added if (kind := catalog.effects(item).converts_to)})
     plain = _Scheduler(result, catalog, now).run()
     # every combination, because one conversion may help while another one takes what is needed
     choices = [set(chosen) for count in range(1, len(kinds) + 1) for chosen in combinations(kinds, count)]
@@ -717,6 +762,15 @@ def forecast(result: Evaluation, catalog: Catalog, now: datetime) -> Forecast | 
     # who plans a rolling mill wants to make VV4A, even if having it delivered in time would be faster
     own = [f for f in fair if f.complete and f.end <= OWN_LIMIT and any(f.replaces(plain, kind) for kind in kinds)]
     return min(own or [plain, *fair], key=_lateness)
+
+
+def research_base(member: MemberState, catalog: Catalog) -> float:
+    """The research points of a member without bonuses, as far as the newest pages tell."""
+    if not member.rate:
+        return 0
+    research = _Research(member, catalog, member.rate)
+    research.measure()
+    return research.base
 
 
 def hold(forecast: Forecast, result: Evaluation, catalog: Catalog, held: Held) -> Forecast:

@@ -35,6 +35,11 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Density and bonuses in the forecast:** new mines, steel works and laboratories count with the density of
   the planet, the government and research bonuses such as Internet or Universität, instead of base values.
   Mines are suggested on the planet where they bring the most.
+- **What is under construction counts in the forecast:** buildings in the build queues and a running research with
+  a bonus raise production and research points from their end on.
+- **More laboratories bring less:** the forecast and the suggestions know from how many research points on a
+  further laboratory brings fewer. Run `python manage.py reparse --outdated` once after the update, or paste
+  the building data of the game API again, so that iudb knows the thresholds.
 - **MCP tools for milestones:** `optimize_plan` (read-only), and with writing allowed `set_plan_order`,
   `add_milestone`, `change_milestone` and `remove_milestone`.
 

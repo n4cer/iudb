@@ -1052,11 +1052,11 @@ Done 2027-01-02: densities, government and research bonuses count for new buildi
 fork (ice density); the factors were checked against the production of the members' planets.
 
 Still missing in the forecast: effect of nebulae on the production of new buildings (what stands already is
-counted as reported); what buildings under construction will bring;
-falling yield of further labs (thresholds are in the API); costs rising with the count of a building;
-population growth and satisfaction. The running research is included since 2026-12-30
+counted as reported); costs rising with the count of a building; population growth and
+satisfaction. The running research is included since 2026-12-30
 (`techtree.MemberResearch`), conversions into steel, water and VV4A since 2026-12-31
-(`techtree/effects.py`). Copied pages give build queues, buildings per planet and the running research as well
+(`techtree/effects.py`), buildings under construction and the falling yield of further labs since 2027-01-02.
+Copied pages give build queues, buildings per planet and the running research as well
 (done 2026-12-30). Still only with the userscript: ships in the queue ("SCHIFFSBAU" on the start page and the
 shipyard page show them), yard slots, and foreign fleets ("FREMDE FLOTTENBEWEGUNGEN", one copy so far). `min_level` of requirements is ignored today because owned marks
 carry no level; `PlanetBuilding.level` could supply it.

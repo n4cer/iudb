@@ -15,10 +15,11 @@ from core.templatetags.iudb import de_number, hours_text
 from techtree.models import TechItem
 
 from .catalog import POPULATION, Catalog, has_levels
-from .forecast import FAR, RESEARCH, Forecast
+from .forecast import FAR, RESEARCH, Forecast, research_base
 from .holdings import MemberState, Stock
 from .models import PlanGoal
 from .outlook import Outlook, compare
+from .production import lab_points
 
 MIN_HOURS, MIN_SHARE = 3, 0.03  # what is worth mentioning
 MORE = (3, 10)  # how many more buildings are tried
@@ -40,14 +41,17 @@ def _end(forecast: Forecast) -> float:
     return forecast.end if forecast.complete else FAR
 
 
-def _producers(catalog: Catalog, key: str) -> list[TechItem]:
+def _producers(member: MemberState, catalog: Catalog, key: str) -> list[TechItem]:
     """Buildings that bring research points or a resource, most for their costs first."""
-    found = []
+    found, base = [], research_base(member, catalog) if key == RESEARCH else 0
     for item in catalog.items.values():
         if item.kind != TechItem.Kind.BUILDING or item.is_placeholder or has_levels(item):
             continue
         effects = catalog.effects(item)
-        gain = effects.research if key == RESEARCH else effects.per_hour.get(key, 0) + effects.conversion.get(key, 0)
+        if key == RESEARCH:
+            gain = lab_points(item, effects, base)
+        else:
+            gain = effects.per_hour.get(key, 0) + effects.conversion.get(key, 0)
         if gain > 0:
             price = sum(amount for name, amount in catalog.costs.get(item.pk, {}).items() if name != POPULATION)
             found.append((-gain / (price or 1), item.name, item))
@@ -58,7 +62,7 @@ def _more(member: MemberState, there, catalog: Catalog, key: str, later: bool = 
     """New goals for buildings the member could order now, with a few more of each. ``later``: also
     those that need something else first, which the plan then adds."""
     result, used = [], 0
-    for item in _producers(catalog, key):
+    for item in _producers(member, catalog, key):
         places = sorted(member.have.at) or [""]
         places = [place for place in places if there.met(item.pk, place)]
         # first where it brings the most, which differs with the density of the planet

@@ -69,7 +69,7 @@ its time is up, also after a newer queue no longer shows it, until the next buil
 What it assumes:
 
 - The stock has grown since the last pasted page, for at most 72 hours and up to the storage.
-- Production stays as it is and grows by what the plan builds (`techtree/effects.py` reads the base values
+- Production stays as it is and grows by what is under construction and what the plan builds (`techtree/effects.py` reads the base values
   from the effect texts of the buildings, `planning/production.py` applies what is special about the planet
   and the member, see below).
 - Resources of all planets count together: they are sent where they are needed.
@@ -96,6 +96,17 @@ The government's effects come from a pasted "Staatsform" page. Only the game API
 planet; if the newest data is a copied page, an older response counts, then the last geo scan, otherwise
 100 %. A plan that adds something with "forschung prozent" gets faster from its end on. That the ice density
 falls while a planet is mined is left out: it lost 2 to 5 points on homeworlds in the first weeks.
+
+**What is under construction** counts from its end on: buildings in the build queues and a running research with
+"forschung prozent". A building that was finished after the newest data of its planet was sent counts at once,
+as the reported production does not have it yet. The running research ends sooner if a laboratory is finished
+before it.
+
+**More laboratories bring less.** From certain amounts of research points on, a new laboratory brings fewer, e.g.
+the "kleines Forschungslabor" 25 and from 500 on 15. What counts are the points of all planets together without
+bonuses; they are worked out from the reported points. The thresholds come from the game API (attribute
+`research_tiers` of the building); without them each laboratory brings the same. Laboratories of a plan count in the
+order of the plan, and the suggestions use the same rule.
 
 **Conversions** run as far as the member sets them in the game ("Umwandlung"), always two to one:
 
