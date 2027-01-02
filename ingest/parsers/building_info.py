@@ -131,6 +131,8 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
         current_level = int(level_match.group(1))
         attributes["max_level"] = int(level_match.group(2))
         owned = current_level > 0 or None
+    # While level 1 is being built the page says "Stufe: 0 / 8 · Nächste: 2" and shows the costs of level 2.
+    upgraded = bool(current_level) or (parse_int(" ".join(sections.get("next", [])[:1])) or 0) > 1
     count = None
     if sections.get("owned"):
         count = parse_int(sections["owned"][0])
@@ -161,11 +163,11 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
         costs = {name: amount for name, amount in first_level.items() if isinstance(amount, int) and amount}
     duration = " ".join(sections.get("base_duration", [])[:1])
     costs_tentative = False
-    if not costs and not current_level:
+    if not costs and not upgraded:
         costs = parse_cost_line(" ".join(sections.get("costs_now", [])))
         costs_tentative = bool(costs)
-    if not duration and not current_level:
-        duration = strip_symbols(next((line for line in lines if line.startswith("⏱")), ""))
+    if not duration and not upgraded:
+        duration = strip_symbols(next((line for line in lines if line.startswith("⏱")), "").split("👥")[0])
     if not costs and any(v.lower() == "kostenlos" for v in sections.get("costs_now", [])):
         attributes["free"] = True
 
@@ -199,7 +201,7 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
         "level_here": current_level,
     }
     warnings = []
-    if current_level and not costs:
+    if upgraded and not costs:
         warnings.append("Kosten nur für die nächste Stufe sichtbar. Für die Grundkosten den Eintrag aufklappen.")
     elif not costs and not attributes.get("free"):
         warnings.append("Keine Baukosten gefunden.")
@@ -261,7 +263,8 @@ class BuildingInfoParser(Parser):
     # 6: base costs of level 1 for buildings with levels
     # 7: buildings and build queue of the active planet
     # 8: production and storage of a planet the page does not name
-    version = 8
+    # 9: no base costs from "Stufe: 0 / 8 · Nächste: 2"
+    version = 9
 
     def recognize(self, text: str) -> float:
         starts = len(re.findall(r"^\W*(?:Ausblenden|Einblenden)\s*$", text, re.MULTILINE))

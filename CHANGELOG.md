@@ -32,11 +32,16 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Milestones in build plans:** goals can be grouped to a big aim with an optional date. The plan says when it
   is reached and whether that is in time. "Weg optimieren" looks for an order of the goals that reaches the
   milestones sooner and shows what changes before it is stored. Adds a migration.
+- **Density and bonuses in the forecast:** new mines, steel works and laboratories count with the density of
+  the planet, the government and research bonuses such as Internet or Universität, instead of base values.
+  Mines are suggested on the planet where they bring the most.
 - **MCP tools for milestones:** `optimize_plan` (read-only), and with writing allowed `set_plan_order`,
   `add_milestone`, `change_milestone` and `remove_milestone`.
 
 ### Fixed
 
+- A research page copied with category and EVO on one line ("PhysikEVO 1") is recognized.
+- The costs of level 2 are no longer taken for the base costs while level 1 of a building is being built.
 - A copy of only a part of the start page, as it happens on phones, was not recognized. The build queues
   and the running research are now read without the planet status. `manage.py reparse` reads such
   stored texts again.

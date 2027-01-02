@@ -80,3 +80,10 @@ def test_a_rolling_mill_has_fixed_upkeep():
 
 def test_without_texts():
     assert not effects_of([]) and not effects_of(None)
+
+
+def test_bonus_on_research_points():
+    here, everywhere = effects_of(["forschung prozent: 8"]), effects_of(["forschung prozent global: 11"])
+    assert (here.research_bonus, here.bonus_everywhere) == (0.08, False)
+    assert (everywhere.research_bonus, everywhere.bonus_everywhere) == (0.11, True)
+    assert here and not effects_of(["steuereinnahmen prozent: 50"])

@@ -68,6 +68,16 @@ class Catalog:
             self._effects[item.pk] = effects_of(item.effects)
         return self._effects[item.pk]
 
+    @cached_property
+    def research_bonuses(self) -> dict[int, tuple[float, bool]]:
+        """Item id -> (share, whether it works on all planets) of what raises the research points."""
+        found = {pk: self.effects(item) for pk, item in self.items.items() if item.kind != TechItem.Kind.SHIP}
+        return {
+            pk: (effects.research_bonus, effects.bonus_everywhere or pk in self.research)
+            for pk, effects in found.items()
+            if effects.research_bonus
+        }
+
     def sort(self, ids: set[int]) -> tuple[list[int], bool]:
         """Requirements first; the second value tells whether the tech tree has a circle there."""
         return topological(ids, self.requires, self.names)

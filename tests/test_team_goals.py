@@ -583,7 +583,7 @@ def test_the_pages_need_no_more_queries_for_more_members(
         assign(entry.parts.get(item=yard), user)
     client.force_login(leader)
     for url in (PAGE, entry.get_absolute_url(), reverse("team_need"), reverse("member_plans")):
-        with django_assert_max_num_queries(35):
+        with django_assert_max_num_queries(38):
             assert client.get(url).status_code == 200
 
 

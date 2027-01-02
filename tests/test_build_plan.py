@@ -524,5 +524,5 @@ def test_the_plan_page_needs_no_more_queries_for_more_goals(
     for number in range(20):
         goal(plan, tree["mine"], number + 2, HOME)
         goal(plan, tree["ship"], number + 1)
-    with django_assert_max_num_queries(35):
+    with django_assert_max_num_queries(38):
         assert member_client.get(plan.get_absolute_url()).status_code == 200

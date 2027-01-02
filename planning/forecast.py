@@ -9,12 +9,12 @@ What it knows of the game:
 - A step is paid when it starts, and its requirements have to be finished by then.
 
 What it assumes: the stock has grown since the last page (``holdings``), production stays as it is
-now and grows by the base values of what the plan adds (``techtree.effects``); the resources of all
-planets count together, so they are sent where they are needed; what the member does not produce at
-all is delivered in time. Transports take time only for the next orders of each planet (``supply``,
-``hold``); for later ones they can start early enough. What is in the air counts when it lands. It
-leaves out rising costs, bonuses of a planet, storages that fill up and the population; ``Hint`` names
-the last two when they matter.
+now and grows by what the plan adds, with the density of the planet and the member's bonuses
+(``planning.production``); the resources of all planets count together, so they are sent where they
+are needed; what the member does not produce at all is delivered in time. Transports take time only for
+the next orders of each planet (``supply``, ``hold``); for later ones they can start early enough. What
+is in the air counts when it lands. It leaves out rising costs, storages that fill up and the population;
+``Hint`` names the last two when they matter.
 
 New steel works turn iron and energy into steel, as much as the member sets; water and VV4A are made
 the same way. The schedule is worked out with and without each of these conversions, and the one that
@@ -401,6 +401,48 @@ def _hours(now: datetime, moment: datetime | None) -> float:
     return max((moment - now).total_seconds() / 3600, 0) if moment else 0
 
 
+class _Research:
+    """The research points of a member by planet, to apply what raises them by a percentage."""
+
+    def __init__(self, member: MemberState, catalog: Catalog, rate: float):
+        self.member, self.catalog, self.pace = member, catalog, Pace(rate)
+        at = member.stock.research_at
+        known = at and abs(sum(at.values()) - rate) < 0.01 * rate
+        # (place, from when, points per hour); "" may be on any planet
+        self.parts = [(place, 0.0, points) for place, points in at.items()] if known else [("", 0.0, rate)]
+        self.later: list[tuple[str, float, float]] = []  # the same for bonuses: (place, from when, share)
+
+    def _share(self, place: str) -> float:
+        """What the member has already makes of one point at ``place``."""
+        have, factor = self.member.have, self.member.yields.bonus.research
+        for pk, (share, everywhere) in self.catalog.research_bonuses.items():
+            there = have.owned if everywhere or place not in have.at else +have.at[place]
+            if pk in there:
+                factor *= 1 + share
+        return factor
+
+    def _add(self, place: str, time: float, points: float) -> None:
+        self.parts.append((place, time, points))
+        self.pace.speed_up(points, time)
+
+    def _raise(self, parts: list, place: str, time: float, share: float) -> None:
+        for where, since, points in parts:
+            if not place or not where or where == place:
+                self._add(where, max(since, time), points * share)
+
+    def add_labs(self, place: str, time: float, points: float) -> None:
+        before = len(self.parts)
+        self._add(place, time, points * self._share(place))
+        for bonus in self.later:
+            self._raise(self.parts[before:], *bonus)
+
+    def add_bonus(self, pk: int, place: str, time: float) -> None:
+        share, everywhere = self.catalog.research_bonuses[pk]
+        bonus = ("" if everywhere else place, time, share)
+        self._raise(list(self.parts), *bonus)
+        self.later.append(bonus)
+
+
 class _Scheduler:
     def __init__(self, result: Evaluation, catalog: Catalog, now: datetime, convert=frozenset(), held=None):
         self.result, self.catalog, self.now, self.convert = result, catalog, now, convert
@@ -423,7 +465,7 @@ class _Scheduler:
             for key, amount in load.items():
                 if key in self.accounts:
                     self.accounts[key].change(amount, hours)
-        self.pace = Pace(result.rate) if result.rate else None
+        self.research = _Research(self.member, catalog, result.rate) if result.rate else None
         self.lanes: dict[tuple[str, str], Lane] = {}
         self.done: Arrivals = defaultdict(list)
         self.deliveries: Counter = Counter()
@@ -490,7 +532,7 @@ class _Scheduler:
         if step.item.kind == TechItem.Kind.RESEARCH:
             if not step.fp:
                 return 0
-            return self.pace.end(start, step.fp) - start if self.pace else inf
+            return self.research.pace.end(start, step.fp) - start if self.research else inf
         if step.item.kind == TechItem.Kind.SHIP:
             slots = self.member.yard_slots.get(step.place, 1)
             return part.hours / part.count * ceil(part.count / slots)
@@ -541,14 +583,19 @@ class _Scheduler:
 
     def _effect(self, block: Block) -> None:
         """What a finished building adds to production and research."""
-        effects = self.catalog.effects(block.step.item)
-        for key, amount in effects.per_hour.items():
+        item, place = block.step.item, block.step.place
+        effects, yields = self.catalog.effects(item), self.member.yields
+        for key, amount in yields.per_hour(item, effects, place).items():
             if key in self.accounts:
                 self.accounts[key].speed_up(amount * block.part.count, block.end)
-        if effects.research and self.pace:
-            self.pace.speed_up(effects.research * block.part.count, block.end)
+        if effects.research and self.research:
+            self.research.add_labs(place, block.end, effects.research * block.part.count)
+        if effects.research_bonus and self.research:
+            self.research.add_bonus(item.pk, place, block.end)
         if effects.converts_to in self.convert:
-            self._convert({key: amount * block.part.count for key, amount in effects.conversion.items()}, block.end)
+            self._convert(
+                {key: amount * block.part.count for key, amount in yields.conversion(effects).items()}, block.end
+            )
 
     def _convert(self, conversion: dict[str, float], ready: float) -> None:
         """Run a new conversion at full load as soon as there is enough to spare, otherwise at the
@@ -606,7 +653,7 @@ class _Scheduler:
         for _, step in self.result.steps:
             effects = self.catalog.effects(step.item)
             housing += effects.housing * step.count
-            for key, amount in effects.per_hour.items():
+            for key, amount in self.member.yields.per_hour(step.item, effects, step.place).items():
                 added[key] += amount * step.count
             for key, amount in effects.storage.items():
                 room[key][step.place] += amount * step.count

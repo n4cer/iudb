@@ -69,8 +69,9 @@ its time is up, also after a newer queue no longer shows it, until the next buil
 What it assumes:
 
 - The stock has grown since the last pasted page, for at most 72 hours and up to the storage.
-- Production stays as it is and grows by the base values of what the plan builds
-  (`techtree/effects.py` reads them from the effect texts of the buildings).
+- Production stays as it is and grows by what the plan builds (`techtree/effects.py` reads the base values
+  from the effect texts of the buildings, `planning/production.py` applies what is special about the planet
+  and the member, see below).
 - Resources of all planets count together: they are sent where they are needed.
 - What a member does not produce at all is delivered in time. The page names the amounts.
 
@@ -78,8 +79,23 @@ The order of the goals is their priority. A later goal may start earlier if it i
 but it never takes resources an earlier one is waiting for.
 
 Left out, because the rules are not known well enough: costs that rise with the number of a
-building, bonuses of a planet and the government on production, and population growth. A storage that is
+building, effects of nebulae and satisfaction on production, and population growth. A storage that is
 too small and missing inhabitants are named as a hint.
+
+**What a new building brings** on a planet, checked against the production the game reports (2027-01-02):
+
+| What | Factor |
+|---|---|
+| Iron, chemicals, ice | density of the planet (174 % iron: 1.74), and the government ("+10 % Rohstoffproduktion") |
+| Ice of the "Mondbergwerk" | none, the same on every planet |
+| Conversions | the government ("+5 % Umwandlungsproduktion"), input and output alike |
+| Research points | the government ("+15 % Forschungspunkte"), and each finished research or building with "forschung prozent" (Internet, Universität, planetarer Supercomputer); they multiply each other |
+| Energy, upkeep | none |
+
+The government's effects come from a pasted "Staatsform" page. Only the game API tells the densities of an own
+planet; if the newest data is a copied page, an older response counts, then the last geo scan, otherwise
+100 %. A plan that adds something with "forschung prozent" gets faster from its end on. That the ice density
+falls while a planet is mined is left out: it lost 2 to 5 points on homeworlds in the first weeks.
 
 **Conversions** run as far as the member sets them in the game ("Umwandlung"), always two to one:
 

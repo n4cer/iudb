@@ -1,7 +1,8 @@
 """Numbers behind the effect texts of a building ("+20 Eisen", "Betriebskosten: −1 Energie/h").
 
 The texts are written by the parsers from the building page and the game API. They are base values:
-densities, government and other bonuses of a planet come on top. Percentages are left out.
+densities, government and other bonuses of a planet come on top (``planning.production``). Of the
+percentages only the bonus on research points is read.
 
 A conversion the player sets by hand ("Bis zu 20 Stahl/h (über Umwandlung einstellbar)", in the game
 API "stahl kapazitaet: 20") is kept apart from the fixed production, as what it does at full load.
@@ -33,16 +34,20 @@ CONVERTED_FROM = {
     "wasser": {"eis": 2, "energie": 0.5},
     "vv4a": {"stahl": 2},
 }
+# "forschung prozent: 5", "forschung prozent global: 11"; a building without "global" works on its planet
+RESEARCH_BONUS = re.compile(rf"forschung prozent( global)?: ({NUMBER})")
 UPKEEP = "Betriebskosten:"
 RESEARCH_POINTS = "forschungspunkte"
 
 
 @dataclass
 class Effects:
-    """What one building adds."""
+    """What one building or research adds."""
 
     per_hour: dict[str, float] = field(default_factory=dict)  # resource key -> amount
     research: float = 0  # research points per hour
+    research_bonus: float = 0  # 0.05: 5 % more research points
+    bonus_everywhere: bool = False  # on all planets
     storage: dict[str, float] = field(default_factory=dict)  # resource key -> capacity
     housing: float = 0  # room for inhabitants
     # resource key -> amount per hour at full load, negative for what is used up
@@ -54,7 +59,9 @@ class Effects:
         return next((key for key, amount in self.conversion.items() if amount > 0), "")
 
     def __bool__(self) -> bool:
-        return bool(self.per_hour or self.research or self.storage or self.housing or self.conversion)
+        return bool(
+            self.per_hour or self.research or self.research_bonus or self.storage or self.housing or self.conversion
+        )
 
 
 def _number(text: str) -> float:
@@ -68,6 +75,9 @@ def effects_of(texts: list[str]) -> Effects:
             for name in storage[2].split("_"):
                 if name in Resource.ALIASES:
                     result.storage[Resource.key_for(name)] = _number(storage[1])
+            continue
+        if bonus := RESEARCH_BONUS.fullmatch(text.strip()):
+            result.research_bonus, result.bonus_everywhere = _number(bonus[2]) / 100, bool(bonus[1])
             continue
         if conversion := CONVERSION.fullmatch(text.strip()):
             name, amount = conversion[2] or conversion[3], _number(conversion[1] or conversion[4])

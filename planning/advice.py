@@ -60,7 +60,10 @@ def _more(member: MemberState, there, catalog: Catalog, key: str, later: bool = 
     result, used = [], 0
     for item in _producers(catalog, key):
         places = sorted(member.have.at) or [""]
-        places = [place for place in places if there.met(item.pk, place)][:MAX_PLACES]
+        places = [place for place in places if there.met(item.pk, place)]
+        # first where it brings the most, which differs with the density of the planet
+        gains = {p: member.yields.per_hour(item, catalog.effects(item), p).get(key, 0) for p in places}
+        places = sorted(places, key=lambda place: -gains[place])[:MAX_PLACES]
         if not places and later:
             places = [""]
         if not places:
@@ -131,7 +134,7 @@ def advice(outlook: Outlook, goals: list[PlanGoal], catalog: Catalog, now: datet
     moves = []
     for state in result.open_goals[1:]:
         effects = catalog.effects(state.goal.item)
-        gains = [effects.research, *effects.per_hour.values(), *effects.conversion.values()]
+        gains = [effects.research, effects.research_bonus, *effects.per_hour.values(), *effects.conversion.values()]
         if not any(amount > 0 for amount in gains):
             continue
         others = [goal for goal in goals if goal is not state.goal]

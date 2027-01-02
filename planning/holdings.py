@@ -14,6 +14,7 @@ from techtree.costs import government_factors, governments_of
 from techtree.models import MemberPlanet, MemberResearch, OwnedTech
 
 from .catalog import POPULATION
+from .production import Bonus, Yields, bonuses, densities
 
 # A stock is worked out for now from its last page, but not further ahead than this.
 MAX_AGE_HOURS = 72
@@ -129,6 +130,7 @@ class Stock:
     storage: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> room
     at: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> amount
     rates_at: dict[str, dict[str, float]] = field(default_factory=dict)  # coordinates -> resource key -> per hour
+    research_at: dict[str, float] = field(default_factory=dict)  # coordinates -> research points per hour
     seen: dict[str, datetime] = field(default_factory=dict)  # coordinates -> when the page was sent
     oldest: datetime | None = None
     planets: int = 0
@@ -150,6 +152,8 @@ def _stock(statuses: list[PlanetStatus], now: datetime) -> Stock:
     for status in statuses:
         here, room = result.at.setdefault(status.coords, {}), result.storage.setdefault(status.coords, {})
         result.seen[status.coords] = status.seen_at
+        if status.fp_planet_per_hour is not None:
+            result.research_at[status.coords] = status.fp_planet_per_hour
         hours = max((now - status.seen_at).total_seconds() / 3600, 0)
         for key, values in status.resources.items():
             if key == POPULATION:
@@ -181,6 +185,7 @@ class MemberState:
     stock: Stock = field(default_factory=Stock)
     rate: float | None = None  # research points per hour
     factors: dict = field(default_factory=dict)  # item id -> CostFactor
+    yields: Yields = field(default_factory=Yields)  # what new buildings bring
     planets: list[MemberPlanet] = field(default_factory=list)
     research: MemberResearch | None = None  # only while it runs
     yard_slots: dict[str, int] = field(default_factory=dict)  # place -> ships built at the same time
@@ -241,6 +246,8 @@ def member_states(users, now: datetime) -> dict[int, MemberState]:
     factors = {info.key: {} for info in governments.values()}
     for key in factors:
         factors[key] = government_factors(key)
+    keys = {user_id: info.key for user_id, info in governments.items()}
+    bonus, density = bonuses(keys.values()), densities(statuses)
     traffic = traffic_of(
         {pk: {status.coords: status.seen_at for status in found} for pk, found in statuses.items()}, now
     )
@@ -253,7 +260,8 @@ def member_states(users, now: datetime) -> dict[int, MemberState]:
             _stock(statuses[user.pk], now),
             rates.get(user.pk),
             factors[governments[user.pk].key] if user.pk in governments else {},
-            planets[user.pk],
+            planets=planets[user.pk],
+            yields=Yields(bonus.get(keys.get(user.pk), Bonus()), density[user.pk]),
             yard_slots={
                 planet_place(p): slots[user.pk, p.game_id]
                 for p in planets[user.pk]

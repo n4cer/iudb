@@ -1047,8 +1047,12 @@ from the game API; the spreadsheet values compared (mines, steel works, houses, 
 match the game except one (iron of "kleiner Eisenminenkomplex": 200 there, 370 in the game).
 So nothing is imported from the spreadsheet.
 
-Still missing in the forecast: effect of densities, nebula, genetics and government on the production of
-new buildings (what stands already is counted as reported);
+Done 2027-01-02: densities, government and research bonuses count for new buildings
+(`planning/production.py`, rules in [docs/planning.md](docs/planning.md)). The hint came from the Frighty91
+fork (ice density); the factors were checked against the production of the members' planets.
+
+Still missing in the forecast: effect of nebulae on the production of new buildings (what stands already is
+counted as reported); what buildings under construction will bring;
 falling yield of further labs (thresholds are in the API); costs rising with the count of a building;
 population growth and satisfaction. The running research is included since 2026-12-30
 (`techtree.MemberResearch`), conversions into steel, water and VV4A since 2026-12-31
@@ -1058,7 +1062,7 @@ shipyard page show them), yard slots, and foreign fleets ("FREMDE FLOTTENBEWEGUN
 carry no level; `PlanetBuilding.level` could supply it.
 
 The "Zielplaner" of the Frighty91 fork was not taken over because its formulas are costly to keep
-right during the alpha. The forecast uses base values and what the game reports instead.
+right during the alpha. The forecast uses what the game reports and a few checked factors instead.
 
 Decided (maintainer, 2026-12-30): a new start without any planet data must be plannable, as in the
 spreadsheet. Personal plans are visible to their owner and from HC upwards (HC, HP; admins as in
@@ -1447,6 +1451,13 @@ clicks the game's menu entries and display switches by itself to send "Gebäude"
 and "Heimatwelt" in one click (against rule 8 in `AGENTS.md`: no clicks and no pages the member
 did not open; the fork added an exception for it), the further work on the "Zielplaner", and
 game rounds with archives (see "Reset at round end"; waits until the game has rounds).
+
+Eighth review (2026-12-27 to 2027-01-02, up to b8d61b7, 152 commits, most of them on the fork's own
+planner). Taken over as own code: densities in the forecast (the fork scales ice only; iron and chemicals
+follow the same rule), research cards with category and EVO on one line, and level costs shown while level 1 is
+being built. The fork's other new copies are read by the existing parsers. Ideas, not started: own planets to
+choose from in orders and offers, a page with the age of the data per member and planet, and from when until
+when a building has to go into the queue. Not taken over: the bookmarklet that clicks through the game's menu.
 
 ### Hosting guide and first release
 

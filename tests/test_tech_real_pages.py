@@ -185,3 +185,51 @@ def test_text_and_api_give_the_same_tech_tree(member):
     assert not any("enables" in c for c in changes), changes
     changes = [r.changes for r in moon.revisions.all()[: moon.revisions.count() - revisions[1]]]
     assert not any("attr_limit_scope" in c for c in changes), changes
+
+
+def test_research_cards_with_category_and_evo_on_one_line():
+    # some browsers copy the cards like this (seen 2026-12-29)
+    text = """FORSCHUNGSZENTRUM
+EVO 1259 Technologien
+Abgeschlossene Forschungen anzeigen27
+PhysikEVO 1
+Astronomie
+✓ Abgeschlossen
+RaumfahrtEVO 1
+Raumschiffchassis
+● Erforschbar
+KolonisationEVO 2
+exterrestrisches Siedeln
+◉ Forschung läuft"""
+    parser = ResearchOverviewParser()
+    assert parser.recognize(text) == 0.8
+    items = parser.parse(text).records[0].data["items"]
+    assert [(i["category"], i["evo"], i["name"], i["status"]) for i in items] == [
+        ("Physik", 1, "Astronomie", "done"),
+        ("Raumfahrt", 1, "Raumschiffchassis", "available"),
+        ("Kolonisation", 2, "exterrestrisches Siedeln", "running"),
+    ]
+
+
+def test_costs_of_level_two_are_no_base_costs():
+    # shown while level 1 is being built (seen 2026-12-28)
+    text = """Gebäudeausbau
+🏦 Handel & Verwaltung
+1
+▲
+Kolonisationszentrum
+👁 Ausblenden
+Stufe:
+0 / 8
+· Nächste:
+2
+⏱ 18 Std.👥 200
+Kosten
+Eisen: 50.000VV4A: 15.000
+Beschreibung
+Hier beginnt die Eroberung des Universums."""
+    first = next(r for r in BuildingInfoParser().parse(text).records if r.kind == "tech_item")
+    assert (first.data["costs"], first.data["duration"]) == ({}, "")
+    assert "nächste Stufe" in first.warnings[0]
+    new = next(r for r in BuildingInfoParser().parse(text.replace("\n2\n⏱", "\n1\n⏱")).records if r.kind == "tech_item")
+    assert (new.data["costs"]["VV4A"], new.data["duration"]) == (15000, "18 Std.")

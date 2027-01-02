@@ -7,6 +7,9 @@ Each technology is shown as a card::
     Astronomie
     ✓ Abgeschlossen
 
+Some browsers copy the first two lines as one ("PhysikEVO 1"); then the page header reads
+"EVO 1259 Technologien".
+
 Status: "✓ Abgeschlossen", "● Erforschbar", "◉ Forschung läuft" (others are kept verbatim).
 Completed research is marked as owned for the submitting member (path planner). Unknown
 technologies are created as placeholders with their category. Without "Abgeschlossene
@@ -21,7 +24,7 @@ from .base import ParsedRecord, Parser, ParseResult, register
 from .tech_common import strip_symbols
 from .util import clean_lines
 
-EVO_LINE_RE = re.compile(r"^EVO\s*(\d+)$", re.IGNORECASE)
+EVO_LINE_RE = re.compile(r"^(?P<category>.*[^\W\d])?\s*EVO\s*(?P<evo>\d+)$", re.IGNORECASE)
 STATUS = {
     "abgeschlossen": "done",
     "erforschbar": "available",
@@ -43,10 +46,10 @@ def _status(line: str) -> str | None:
 class ResearchOverviewParser(Parser):
     key = "research_overview"
     label = "Forschungsübersicht"
-    version = 1
+    version = 2  # 2: category and EVO on one line
 
     def recognize(self, text: str) -> float:
-        cards = len(re.findall(r"^\s*EVO\s*\d+\s*$", text, re.MULTILINE))
+        cards = sum(1 for line in text.splitlines() if EVO_LINE_RE.match(line.strip()))
         if cards >= 3 and re.search(r"Abgeschlossen|Erforschbar", text):
             return 0.8
         return 0.0
@@ -69,8 +72,8 @@ class ResearchOverviewParser(Parser):
             items.append(
                 {
                     "name": name,
-                    "category": strip_symbols(lines[index - 1]),
-                    "evo": int(match.group(1)),
+                    "category": strip_symbols(match["category"] or lines[index - 1]),
+                    "evo": int(match["evo"]),
                     "status": status,
                 }
             )
