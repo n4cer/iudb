@@ -1,10 +1,11 @@
 from django import forms
+from django.db import transaction
 
 from ingest.parsers.util import parse_coords
 from techtree.models import TechItem
 
 from .catalog import has_levels
-from .models import BuildPlan, PlanGoal, TeamGoal, TeamPart
+from .models import BuildPlan, Milestone, PlanGoal, TeamGoal, TeamPart
 
 MAX_AMOUNT = 100_000
 MAX_LEVEL = 50  # for a building whose highest level is not known
@@ -81,6 +82,55 @@ class NewGoalForm(GoalForm):
 
     def target_item(self):
         return self.cleaned_data.get("item")
+
+
+class MilestoneChoice(forms.ModelMultipleChoiceField):
+    """The goals of a plan, with their planet and the other milestone they belong to."""
+
+    milestone = None
+
+    def label_from_instance(self, goal):
+        label = f"{goal.title} auf {goal.planet}" if goal.planet else goal.title
+        if goal.milestone_id and goal.milestone_id != self.milestone:
+            label += f" (bisher: {goal.milestone.name})"
+        return label
+
+
+class MilestoneForm(forms.ModelForm):
+    """A milestone with its goals. A goal belongs to one milestone at most, so it moves here."""
+
+    goals = MilestoneChoice(
+        PlanGoal.objects.none(),
+        label="Welche Ziele gehören dazu?",
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Nur das, was du dafür am Ende haben willst. Voraussetzungen rechnet iudb selbst dazu.",
+        error_messages={"required": "Bitte mindestens ein Ziel wählen."},
+    )
+
+    class Meta:
+        model = Milestone
+        fields = ["name", "due"]
+        labels = {"due": "Bis wann? (freiwillig)"}
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "z. B. Erste Kolonie"}),
+            "due": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["goals"].milestone = self.instance.pk
+        self.fields["goals"].queryset = self.instance.plan.goals.select_related("item", "milestone")
+        if self.instance.pk:
+            self.initial["goals"] = list(self.instance.goals.values_list("pk", flat=True))
+
+    def save(self, commit=True):
+        chosen = [goal.pk for goal in self.cleaned_data["goals"]]
+        with transaction.atomic():
+            milestone = super().save(commit)
+            milestone.goals.exclude(pk__in=chosen).update(milestone=None)
+            PlanGoal.objects.filter(plan=milestone.plan_id, pk__in=chosen).update(milestone=milestone)
+            milestone.plan.save(update_fields=["updated_at"])
+        return milestone
 
 
 class TeamGoalForm(forms.ModelForm):

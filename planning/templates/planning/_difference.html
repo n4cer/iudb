@@ -1,0 +1,1 @@
+{% load iudb %}{% if hours is None %}<span class="muted">–</span>{% elif hours >= 1 %}<span class="go">{{ hours|hours_text }} früher</span>{% elif hours <= -1 %}{% widthratio hours 1 -1 as delay %}<span class="late">{{ delay|hours_text }} später</span>{% else %}<span class="muted">gleich</span>{% endif %}

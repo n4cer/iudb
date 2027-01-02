@@ -30,6 +30,10 @@ WRITE_TOOLS = {
     "change_plan_goal",
     "move_plan_goal",
     "remove_plan_goal",
+    "set_plan_order",
+    "add_milestone",
+    "change_milestone",
+    "remove_milestone",
     "take_team_part",
     "release_team_part",
 }

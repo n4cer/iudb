@@ -1,0 +1,39 @@
+{% load iudb %}{# The big aims of a plan, the most important first. #}
+<section class="panel" id="meilensteine">
+  <header><h3>Meilensteine</h3>{% if milestones|length > 1 %}<small class="muted">der wichtigste zuerst</small>{% endif %}</header>
+  {% if milestones %}
+  <ol class="milestones">
+    {% for m in milestones %}
+    <li{% if m.done %} class="done"{% endif %}>
+      {% ring m.percent "" "Fortschritt" %}
+      <div class="main">
+        <strong>{{ m.milestone.name }}</strong>
+        <small>{% if m.done %}erreicht{% elif not m.goals %}noch keine Ziele zugeordnet{% else %}{{ m.done_count }} von {{ m.goals|length }} {{ m.goals|length|pluralize:"Ziel,Zielen" }} erreicht{% for css, label, hours in m.brakes %}{% if forloop.first %} · {% else %}, {% endif %}{{ label }} {{ hours|hours_text }}{% endfor %}{% endif %}</small>
+        {% if m.goals and not m.done %}<small>{% for number, state in m.goals %}{% if not state.done %}<a href="#ziel-{{ number }}">{{ state.goal.title }}</a> {% endif %}{% endfor %}</small>{% endif %}
+      </div>
+      <span class="when">{% if m.finish %}<strong>{{ m.finish|moment }}</strong><small>in {{ m.finish|timeuntil }}</small>{% elif m.open and forecast %}<small>noch kein Termin</small>{% endif %}
+      {% if m.days_late %}<small class="late">{{ m.days_late }} {{ m.days_late|pluralize:"Tag,Tage" }} nach dem {{ m.milestone.due|date:"d.m." }}</small>{% elif m.in_time %}<small class="go">rechtzeitig zum {{ m.milestone.due|date:"d.m." }}</small>{% elif m.milestone.due and not m.done %}<small>bis {{ m.milestone.due|date:"d.m." }}</small>{% endif %}</span>
+      {% if may_change %}
+      <details class="more">
+        <summary class="small-button" aria-label="Aktionen für {{ m.milestone.name }}">⋯</summary>
+        <ul>
+          {% if not forloop.first %}<li><form method="post" action="{% url 'milestone_move' m.milestone.pk %}" hx-post="{% url 'milestone_move' m.milestone.pk %}">{% csrf_token %}<input type="hidden" name="richtung" value="hoch"><button type="submit">{% icon "up" %}Wichtiger</button></form></li>{% endif %}
+          {% if not forloop.last %}<li><form method="post" action="{% url 'milestone_move' m.milestone.pk %}" hx-post="{% url 'milestone_move' m.milestone.pk %}">{% csrf_token %}<input type="hidden" name="richtung" value="runter"><button type="submit">{% icon "down" %}Weniger wichtig</button></form></li>{% endif %}
+          <li><a href="{% url 'milestone_edit' m.milestone.pk %}">{% icon "edit" %}Name, Datum oder Ziele ändern</a></li>
+          <li><form method="post" action="{% url 'milestone_delete' m.milestone.pk %}" hx-post="{% url 'milestone_delete' m.milestone.pk %}">{% csrf_token %}<button type="submit" class="danger">{% icon "trash" %}Entfernen, Ziele behalten</button></form></li>
+        </ul>
+      </details>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">Was ist dein nächstes großes Ziel? Fass die Ziele dafür zu einem Meilenstein zusammen, zum Beispiel „Erste Kolonie“. iudb sagt dir dann, wann du ihn erreichst, und sucht eine Reihenfolge, mit der es schneller geht.</p>
+  {% endif %}
+  {% if may_change %}
+  <p class="milestone-actions">
+    {% if can_optimize %}<a href="{% url 'plan_optimize' plan.pk %}" class="small-button primary" data-slow="Suche läuft, bis zu 10 Sekunden …">{% icon "bulb" %}Weg optimieren</a>{% endif %}
+    <a href="{% url 'milestone_create' plan.pk %}" class="small-button">{% icon "plus" %}Meilenstein</a>
+  </p>
+  {% endif %}
+</section>

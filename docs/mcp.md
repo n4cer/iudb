@@ -72,11 +72,12 @@ one named "MCP" can be revoked on its own) and sends it as `Authorization: Beare
 | `defense_plans` | open attacks and drills (`drill`) entered by the members, with the promised ships, their latest departure (`leave_by`) and whether they fly already | `fleet.defense` |
 | `member_ships` | ships per member and planet from the fleet overview with totals (`can_scan` marks ships that can fly geo surveys), active flights (with `cargo`, `survey_result_at` and `recall`), open shipyard orders and shipyard slots; filter by member and ship | `fleet` |
 | `tech_plan` | the steps to a research, building or ship, with FP and costs using the member's government factor; what the member already owns is left out | `techtree.graph.plan_for` |
-| `build_plans` | build plans with progress, what can start now, what comes next and the finish date: own (`scope: mine`, default), templates of others (`templates`), all members (`members`, admins, HP and HC only); with `id` one plan with goals, steps, dates, missing resources, suggestions and what each planet lacks and where to get it, also from offers and stocks of other members (`supply`) | `planning.views.view_plan`, `planning.outlook`, `planning.advice`, `planning.supply`, `planning.helpers` |
+| `build_plans` | build plans with progress, what can start now, what comes next and the finish date: own (`scope: mine`, default), templates of others (`templates`), all members (`members`, admins, HP and HC only); with `id` one plan with goals, steps, dates, milestones, missing resources, suggestions and what each planet lacks and where to get it, also from offers and stocks of other members (`supply`) | `planning.views.view_plan`, `planning.outlook`, `planning.advice`, `planning.supply`, `planning.helpers` |
+| `optimize_plan` | an order of the goals of an own plan that reaches its milestones sooner: dates before and after, what comes later for it, and `goal_ids` for `set_plan_order`; stores nothing, takes up to about 10 seconds, at most 3 times per member and minute | `planning.optimize.optimize_plan` |
 | `team_goals` | open team goals with their parts, progress, who took on what, open places and the date the active plans get there, and what the member still has to do (`mine`); with `id` one goal (closed ones as well) with the state of every member and what the member lacks for it | `planning.team` |
 | `team_need` | what all members together and each of them still lack for the team goals, and who has something to spare; admins, HP and HC only | `planning.team.team_need` |
 
-`build_plans` and `team_goals` are for members, not for guests; see [planning.md, "Who may do what"](planning.md#who-may-do-what).
+`build_plans`, `optimize_plan` and `team_goals` are for members, not for guests; see [planning.md, "Who may do what"](planning.md#who-may-do-what).
 
 `economy`, `member_ships`, `incoming_fleets`, `defense_plans`, `member_constructions`, `transfer_ranking` and `alliance_treasury` follow the pages: guests only see them if the setting "Gäste sehen
 Wirtschaftsdaten" is on (guests get no tokens today, so this is a safeguard).
@@ -88,7 +89,7 @@ The activity is an estimate from the rankings, see [operations.md, "Player activ
 Listed in `tools/list` and callable only when both settings are on and the member may submit
 (never for guests); otherwise a call answers with a tool error. Each one uses the same service
 as its page, so the rules are the same, and logs the same `AuditEvent` with "(per MCP)" added. The planning tools log as well, although the pages do not.
-Annotations: `readOnlyHint: false`, `destructiveHint: false` (`true` for `remove_plan_goal`).
+Annotations: `readOnlyHint: false`, `destructiveHint: false` (`true` for `remove_plan_goal` and `remove_milestone`).
 
 | Tool | What it does | Built on |
 |---|---|---|
@@ -101,6 +102,9 @@ Annotations: `readOnlyHint: false`, `destructiveHint: false` (`true` for `remove
 | `change_plan_goal` | changes the amount or the planet of a goal on one of the member's own plans (`goal_id` from `build_plans` with `id`) | `planning.forms.GoalForm` |
 | `move_plan_goal` | puts a goal at another position of its plan | `planning.changes.move_goal` |
 | `remove_plan_goal` | deletes a goal from a plan | `planning.changes.delete_goal` |
+| `set_plan_order` | puts the goals of an own plan in this order, e.g. the one from `optimize_plan`; goals that are not listed stay behind | `planning.changes.sort_goals` |
+| `add_milestone`, `change_milestone` | a milestone of an own plan: name, goals, wished date and rank (`milestone_id` from `build_plans` with `id`) | `planning.forms.MilestoneForm`, `planning.changes` |
+| `remove_milestone` | deletes a milestone; its goals stay in the plan | `planning.changes.delete_milestone` |
 | `take_team_part` | takes on a part of an open team goal (`part_id` from `team_goals`) and puts it on the active plan | `planning.changes.take_part` |
 | `release_team_part` | gives a part back that the member took on; the goal stays on the plan | `planning.changes.give_back_part` |
 

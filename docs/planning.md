@@ -22,6 +22,31 @@ ticks itself off.
   active.
 - **"in meinen Plan"** on a tech item, in the path planner and at a team goal adds to the active plan.
 
+### Milestones ("Meilensteine")
+
+A milestone is a big aim on the way, e.g. "Erste Kolonie": a name, some goals of the plan and, if wanted, a
+date. It is reached when all its goals are. A goal belongs to one milestone at most; prerequisites need none,
+because the plan adds them anyway. The page shows when each milestone is reached, what takes the longest on
+the way, and whether that is in time. The order of the milestones is their priority, which is separate from
+the order of the goals. Copying an own plan copies its milestones; a template neither shows nor passes them on.
+
+**"Weg optimieren"** (`planning/optimize.py`) looks for an order of the goals that reaches the milestones
+sooner. The suggestions under "Was bremst?" only look at the end of the whole plan and change one thing; this
+changes the whole order, and it knows what matters most.
+
+- Only the order changes, no goals are added or dropped. What is done or under construction stays in place.
+- An hour for one milestone is worth four hours for the next one. The end of the plan and the other goals
+  count a little, so that nothing is put off for no reason. A wished date is shown, but not part of the search.
+- An order does not count if more would have to be delivered by others, a goal loses its date, or there are
+  more warnings about consumption or storage.
+- It searches for at most 8 seconds: first the goals of the milestone at the front and before them what
+  helps, then moving single goals. The result is good, not always the best, and may differ between runs.
+- Transports are left out while searching, but the comparison of before and after includes them.
+- Nothing is stored before the member accepts the new order. The page also says what comes later for it.
+
+Extra buildings that would speed things up are not tried: the game data does not say how much room houses
+bring, so iudb cannot tell whether there are enough inhabitants for, say, twenty more laboratories.
+
 ### How the dates come about
 
 `planning/forecast.py` builds a schedule from now on. What it knows of the game:
@@ -158,4 +183,6 @@ Progress comes from the pasted pages. Who does not paste can tick a part off by 
 The MCP tools `build_plans`, `team_goals` and `team_need` read the same with the same rights (see
 [mcp.md](mcp.md)). If the settings allow assistants to write, `add_plan_goal`, `take_team_part` and
 `release_team_part` change the member's own plan and own parts, never those of others; `change_plan_goal`,
-`move_plan_goal` and `remove_plan_goal` do so with the goals of any of the member's own plans.
+`move_plan_goal`, `remove_plan_goal` and `set_plan_order` do so with the goals of any of the member's own
+plans, and `add_milestone`, `change_milestone` and `remove_milestone` with its milestones. `optimize_plan`
+works out a better order for an own plan without storing it, like the page.

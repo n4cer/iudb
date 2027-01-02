@@ -92,7 +92,7 @@ class BuildPlan(models.Model):
         self.save(update_fields=["updated_at"])
 
     def copy_for(self, user) -> "BuildPlan":
-        """The same goals as a new plan. Planets are only copied for the owner, ticks never."""
+        """The same goals as a new plan. Planets and milestones are only copied for the owner, ticks never."""
         own = user.pk == self.user_id
         with transaction.atomic():
             name = f"Kopie von {self.name}"[:100] if own else self.name
@@ -102,10 +102,33 @@ class BuildPlan(models.Model):
                 for order, goal in enumerate(self.goals.all(), start=1)
             ]
             if own:
+                milestones = {
+                    old.pk: Milestone.objects.create(plan=plan, name=old.name, due=old.due, order=old.order)
+                    for old in self.milestones.all()
+                }
                 for copy, goal in zip(goals, self.goals.all(), strict=True):
                     copy.planet = goal.planet
+                    copy.milestone = milestones.get(goal.milestone_id)
             PlanGoal.objects.bulk_create(goals)
         return plan
+
+
+class Milestone(models.Model):
+    """A big aim on the way through a plan, e.g. "Erste Kolonie": reached when all its goals are. The
+    order of the milestones is their priority; the goals of the plan keep an order of their own."""
+
+    plan = models.ForeignKey(BuildPlan, on_delete=models.CASCADE, related_name="milestones")
+    order = models.PositiveIntegerField("Reihenfolge", default=0)
+    name = models.CharField("Name", max_length=100)
+    due = models.DateField("Bis", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Meilenstein"
+        verbose_name_plural = "Meilensteine"
+        ordering = ["order", "pk"]
+
+    def __str__(self):
+        return self.name
 
 
 class PlanGoal(models.Model):
@@ -121,6 +144,9 @@ class PlanGoal(models.Model):
         "Planet", max_length=100, blank=True, help_text="Koordinaten oder ein eigener Name; leer: egal wo."
     )
     done_at = models.DateTimeField("Von Hand abgehakt", null=True, blank=True)
+    milestone = models.ForeignKey(
+        Milestone, on_delete=models.SET_NULL, null=True, blank=True, related_name="goals", verbose_name="Meilenstein"
+    )
 
     class Meta:
         verbose_name = "Ziel"

@@ -59,6 +59,11 @@ Released 2026-12-31 as v0.6.0:
 
 - Build planner for members and the alliance: plans with dates that count with the running research,
   team goals made of parts (done)
+- Milestones in build plans, and an order of the goals that reaches them sooner (done 2027-01-02 for the plans
+  of members; see [docs/planning.md](docs/planning.md)). Tried on a real plan with 34 goals: the colony ship
+  4.3 days sooner only by another order. Open: extra buildings in the search, which needs the room houses
+  bring (no building has it in its effects, so suggestions for more laboratories ignore missing
+  inhabitants, too); team goals as milestones with a date
 - Menu and usability: areas, search, start page (done; not tried on a real phone yet)
 - Short info and filters on the map, enemies and friends, own planets and threats on it (done)
 - Joint defense against a visible attack: joining in (done)
@@ -906,6 +911,8 @@ Open:
   2026-12-31: `build_plans`, `team_goals` and `team_need` (read-only).
   Write tools 2026-12-31: `add_plan_goal`, `take_team_part`, `release_team_part`.
   Also 2026-12-31: `change_plan_goal`, `move_plan_goal`, `remove_plan_goal`.
+  2027-01-02: `optimize_plan` (read-only), `set_plan_order`, `add_milestone`, `change_milestone`,
+  `remove_milestone`.
 - More write tools for the planning if members ask: tick a goal off, create or switch plans.
 - Which questions members actually ask; adjust tool descriptions if the assistant picks the
   wrong tool.

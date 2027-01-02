@@ -8,9 +8,10 @@ from django.db import transaction
 
 from techtree.models import TechItem
 
-from .models import BuildPlan, PlanGoal, TeamAssignment, TeamPart
+from .models import BuildPlan, Milestone, PlanGoal, TeamAssignment, TeamPart
 
 MAX_GOALS = 60
+MAX_MILESTONES = 12
 
 
 class PlanningError(Exception):
@@ -55,6 +56,51 @@ def move_goal(goal: PlanGoal, index: int) -> bool:
         goals.insert(index, goals.pop(before))
         goal.plan.sort(goals)
     return True
+
+
+def sort_goals(plan: BuildPlan, wanted: list[int]) -> bool:
+    """Put the goals with these ids first, in this order; the others stay behind them as they are. False
+    if it does not change anything."""
+    places = {pk: index for index, pk in enumerate(wanted)}
+    with transaction.atomic():
+        goals = list(plan.goals.all())
+        arranged = sorted(goals, key=lambda goal: places.get(goal.pk, len(places)))
+        if arranged == goals:
+            return False
+        plan.sort(arranged)
+    return True
+
+
+def new_milestone(plan: BuildPlan) -> Milestone:
+    """A milestone behind the others, not saved yet: ``MilestoneForm`` fills it in."""
+    orders = list(plan.milestones.values_list("order", flat=True))
+    if len(orders) >= MAX_MILESTONES:
+        raise PlanningError(f"Mehr als {MAX_MILESTONES} Meilensteine pro Plan gehen nicht.")
+    if not plan.goals.exists():
+        raise PlanningError("Nimm zuerst Ziele in den Plan auf. Daraus machst du dann Meilensteine.")
+    return Milestone(plan=plan, order=max(orders, default=0) + 1)
+
+
+def move_milestone(milestone: Milestone, index: int) -> bool:
+    """Put a milestone at this place, counted from 0, which is its priority; False if it does not change
+    anything."""
+    with transaction.atomic():
+        found = list(milestone.plan.milestones.all())
+        before = found.index(milestone)
+        if index == before or not 0 <= index < len(found):
+            return False
+        found.insert(index, found.pop(before))
+        for order, entry in enumerate(found, start=1):
+            entry.order = order
+        Milestone.objects.bulk_update(found, ["order"])
+        milestone.plan.save(update_fields=["updated_at"])
+    return True
+
+
+def delete_milestone(milestone: Milestone) -> None:
+    """Its goals stay in the plan."""
+    milestone.delete()
+    milestone.plan.save(update_fields=["updated_at"])
 
 
 def delete_goal(goal: PlanGoal) -> None:

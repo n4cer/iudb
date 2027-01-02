@@ -24,6 +24,7 @@ from django.utils import timezone
 
 from accounts.models import Absence, AuditEvent
 from core.models import SiteSettings
+from core.ratelimit import over_limit
 from economy.models import (
     CREDIT_DETAILS,
     NEARLY_FULL,
@@ -48,16 +49,21 @@ from planning.advice import advice
 from planning.changes import (
     PlanningError,
     delete_goal,
+    delete_milestone,
     give_back_part,
     move_goal,
+    move_milestone,
+    new_milestone,
     put_on_active_plan,
+    sort_goals,
     still_planned,
     take_part,
 )
 from planning.evaluate import Evaluation, evaluate_goals
 from planning.forecast import at
-from planning.forms import GoalForm, NewGoalForm
-from planning.models import BuildPlan, PlanGoal, TeamGoal, TeamPart
+from planning.forms import GoalForm, MilestoneForm, NewGoalForm
+from planning.models import BuildPlan, Milestone, PlanGoal, TeamGoal, TeamPart
+from planning.optimize import optimize_plan
 from planning.outlook import Outlook, look, with_goals
 from planning.supply import Supply
 from planning.team import PartState, Team, TeamGoalState, goals_with_parts, open_parts, team_members, team_need
@@ -1601,6 +1607,19 @@ def _plan_details(ctx: Context, view: PlanView, now) -> dict:
         **_plan_summary(ctx, outlook),
         "progress_of": None if view.member is None else view.member.user.username,
         "goals": goals,
+        "milestones": [
+            {
+                **({"milestone_id": state.milestone.pk} if own else {}),
+                "milestone": state.milestone.name,
+                "due": state.milestone.due.isoformat() if state.milestone.due else None,
+                "goals": [goal.goal.title for _, goal in state.goals],
+                "done": state.done,
+                "percent": state.percent,
+                "finish_at": _date(state.finish),
+                "days_late": state.days_late,
+            }
+            for state in view.milestones
+        ],
         "resources": _resource_needs(result),
         "supply": [] if view.as_template else [_supply(ctx, entry) for entry in outlook.supplies],
         "stock_seen_at": _date(result.stock.oldest),
@@ -1670,8 +1689,9 @@ PLAN_SCOPES = {"mine": _own_plans, "templates": _template_plans, "members": _mem
     "Ausbaupläne",
     "Ausbaupläne („Meine Planung“) mit Fortschritt, was jetzt gestartet werden kann (now), was als Nächstes kommt "
     "(next) und wann alles fertig ist. Ohne Angaben meine Pläne; active ist der Plan, dem ich folge. Mit id ein "
-    "Plan im Einzelnen: Ziele mit Schritten und Terminen, fehlende Rohstoffe, was bremst, und Vorschläge, die Zeit "
-    "sparen. supply nennt je Planet, was dort für das Nächste fehlt, von welchem eigenen Planeten es kommen kann "
+    "Plan im Einzelnen: Ziele mit Schritten und Terminen, Meilensteine (milestones, das Wichtigste zuerst), "
+    "fehlende Rohstoffe, was bremst, und Vorschläge, die Zeit sparen. "
+    "supply nennt je Planet, was dort für das Nächste fehlt, von welchem eigenen Planeten es kommen kann "
     "(fetch: bereit ab ready_at, spätestens los um leave_by, leer heißt jetzt bzw. sofort; ohne flight_minutes "
     "kennt iudb dort kein passendes Schiff) und was zu bestellen ist (to_order). Dafür nennt es offene Angebote "
     "(open_offers) und Mitglieder, die etwas übrig haben könnten (members_with_stock, nicht abgesprochen). "
@@ -1707,6 +1727,76 @@ def build_plans(ctx: Context, args: dict) -> dict:
     if scope not in PLAN_SCOPES:
         raise ToolError("scope: mine, templates oder members.")
     return PLAN_SCOPES[scope](ctx, now)
+
+
+def _own_plan(ctx: Context, args: dict) -> BuildPlan:
+    """One of the member's own plans. Others' plans are answered like unknown ones."""
+    _planning_allowed(ctx)
+    plan = BuildPlan.objects.select_related("user").filter(user=ctx.user, pk=_id(args, "plan_id")).first()
+    if plan is None:
+        raise ToolError("Dieser Ausbauplan ist keiner von deinen. Die id nennt build_plans.")
+    return plan
+
+
+PLAN_ID = {"type": "integer", "description": "id eines meiner Pläne aus build_plans"}
+OPTIMIZE_PER_MINUTE = 3  # each keeps a web worker busy for some seconds, also several in one request
+
+
+@tool(
+    "optimize_plan",
+    "Weg zu den Meilensteinen optimieren",
+    "Sucht für einen meiner Ausbaupläne eine Reihenfolge der Ziele, mit der ich die Meilensteine früher erreiche, und "
+    "nennt bisherige und neue Termine und was dafür später kommt (later). Dauert bis zu 10 Sekunden. Speichert "
+    "nichts: Erst zeigen, was sich ändert, und nach meiner Zustimmung goal_ids an set_plan_order geben. Der Plan "
+    "braucht mindestens einen offenen Meilenstein (add_milestone); der oberste zählt am meisten. found false heißt, "
+    "keine deutlich bessere Reihenfolge gefunden.",
+    {"plan_id": PLAN_ID},
+    required=("plan_id",),
+)
+def optimize_plan_tool(ctx: Context, args: dict) -> dict:
+    plan = _own_plan(ctx, args)
+    if over_limit(f"mcp-optimize:{ctx.user.pk}", OPTIMIZE_PER_MINUTE):
+        raise ToolError("Das Optimieren braucht viel Rechenzeit. Bitte eine Minute warten.")
+    try:
+        found = optimize_plan(plan, timezone.now())
+    except PlanningError as error:
+        raise ToolError(str(error)) from error
+    if found is None:
+        return {"plan": _plan_head(ctx, plan), "found": False}
+    return {
+        "plan": _plan_head(ctx, plan),
+        "found": True,
+        "milestones": [
+            {
+                "milestone": change.before.milestone.name,
+                "finish_before": _date(change.before.finish),
+                "finish_after": _date(change.after.finish),
+                "hours_sooner": _round(change.hours),
+                "days_late_after": change.after.days_late,
+            }
+            for change in found.milestones
+        ],
+        "whole_plan": {
+            "finish_before": _date(found.before.finish),
+            "finish_after": _date(found.after.finish),
+            "hours_sooner": _round(found.plan_hours),
+        },
+        "later": [
+            {"goal": shift.goal.title, "planet": shift.goal.planet or None, "hours_later": _round(shift.hours)}
+            for shift in found.later
+        ],
+        "order": [
+            {
+                "goal": row.goal.title,
+                "planet": row.goal.planet or None,
+                "position": row.number,
+                "position_before": row.before,
+            }
+            for row in found.rows
+        ],
+        "goal_ids": [goal.pk for goal in found.goals],
+        "note": "Die Termine sind eine Schätzung. Negative hours_sooner bedeuten später. Noch ist nichts gespeichert.",
+    }
 
 
 def _team_part(state: PartState, now, with_members: bool) -> dict:
@@ -2096,11 +2186,20 @@ def _own_goal(ctx: Context, args: dict) -> PlanGoal:
 
 
 def _plan_after(ctx: Context, plan: BuildPlan) -> dict:
-    """The plan with its goals in their order, after a change."""
-    goals = plan.goals.select_related("item")
+    """The plan with its goals and milestones in their order, after a change."""
+    goals = list(plan.goals.select_related("item"))
     return {
         **_plan_head(ctx, plan),
         "goals": [{"goal_id": goal.pk, "goal": goal.title, "planet": goal.planet or None} for goal in goals],
+        "milestones": [
+            {
+                "milestone_id": milestone.pk,
+                "milestone": milestone.name,
+                "due": milestone.due.isoformat() if milestone.due else None,
+                "goal_ids": [goal.pk for goal in goals if goal.milestone_id == milestone.pk],
+            }
+            for milestone in plan.milestones.all()
+        ],
     }
 
 
@@ -2176,6 +2275,145 @@ def remove_plan_goal(ctx: Context, args: dict) -> dict:
     delete_goal(goal)
     _log(ctx, "plan.goal_removed", f"Ziel „{goal.title}“ aus dem Plan „{goal.plan.name}“ gelöscht")
     return {"removed": goal.title, "plan": _plan_after(ctx, goal.plan)}
+
+
+def _goal_ids(args: dict) -> list[int]:
+    ids = args.get("goal_ids")
+    if not isinstance(ids, list) or not ids:
+        raise ToolError("goal_ids muss eine Liste mit mindestens einer goal_id sein.")
+    return list(dict.fromkeys(_id({"goal_ids": pk}, "goal_ids") for pk in ids))
+
+
+@tool(
+    "set_plan_order",
+    "Reihenfolge meines Plans setzen",
+    "Setzt die Ziele eines meiner Ausbaupläne in diese Reihenfolge, z. B. die aus optimize_plan. Ziele, die nicht in "
+    "der Liste stehen, bleiben dahinter. Für ein einzelnes Ziel reicht move_plan_goal.",
+    {
+        "plan_id": PLAN_ID,
+        "goal_ids": {
+            "type": "array",
+            "items": {"type": "integer"},
+            "minItems": 1,
+            "description": "goal_id der Ziele, das wichtigste zuerst",
+        },
+    },
+    required=("plan_id", "goal_ids"),
+    write=True,
+)
+def set_plan_order(ctx: Context, args: dict) -> dict:
+    plan, wanted = _own_plan(ctx, args), _goal_ids(args)
+    unknown = set(wanted) - set(plan.goals.values_list("pk", flat=True))
+    if unknown:
+        raise ToolError(
+            f"Nicht in diesem Plan: {', '.join(map(str, sorted(unknown)))}. Der Plan hat sich vielleicht geändert, "
+            "bitte neu lesen oder neu optimieren."
+        )
+    changed = sort_goals(plan, wanted)
+    if changed:
+        _log(ctx, "plan.sorted", f"Ziele im Plan „{plan.name}“ neu geordnet")
+    return {"changed": changed, "plan": _plan_after(ctx, plan)}
+
+
+def _own_milestone(ctx: Context, args: dict) -> Milestone:
+    """Like ``_own_goal``."""
+    milestones = Milestone.objects.select_related("plan__user").filter(plan__user=ctx.user)
+    milestone = milestones.filter(pk=_id(args, "milestone_id")).first()
+    if milestone is None:
+        raise ToolError("Diesen Meilenstein gibt es in deinen Plänen nicht. Die milestone_id nennt build_plans mit id.")
+    return milestone
+
+
+def _save_milestone(milestone: Milestone, args: dict, goal_ids: list[int], count: int) -> None:
+    """Fill in and store what the arguments say; ``count`` is how many milestones the plan has with it."""
+    position = _id(args, "position") if "position" in args else None
+    if position is not None and position > count:
+        raise ToolError(f"position: Der Plan hat dann nur {count} Meilensteine.")
+    due = args.get("due", milestone.due)
+    name = str(args.get("name", milestone.name) or "")
+    form = MilestoneForm({"name": name, "due": str(due or ""), "goals": goal_ids}, instance=milestone)
+    if not form.is_valid():
+        raise ToolError(" ".join(form_messages(form)))
+    form.save()
+    if position is not None:
+        move_milestone(milestone, position - 1)
+
+
+MILESTONE_ID = {"type": "integer", "description": "milestone_id aus build_plans mit id"}
+MILESTONE_FIELDS = {
+    "name": {"type": "string", "description": "z. B. Erste Kolonie"},
+    "goal_ids": {
+        "type": "array",
+        "items": {"type": "integer"},
+        "minItems": 1,
+        "description": "goal_id aller Ziele, die dazugehören, aus build_plans mit id. Ein Ziel gehört höchstens zu "
+        "einem Meilenstein und wechselt sonst hierher.",
+    },
+    "due": {"type": "string", "description": "Wunschdatum JJJJ-MM-TT; leer: keines"},
+    "position": {"type": "integer", "minimum": 1, "description": "Rang, 1 ist der wichtigste Meilenstein"},
+}
+
+
+@tool(
+    "add_milestone",
+    "Meilenstein anlegen",
+    "Fasst Ziele eines meiner Ausbaupläne zu einem großen Ziel zusammen, z. B. „Erste Kolonie“. Die Ziele müssen schon "
+    "im Plan stehen (add_plan_goal); Voraussetzungen braucht man nicht zu nennen. Ohne position kommt er hinter die "
+    "anderen. Wann er erreicht ist, sagt build_plans, wie es schneller geht, optimize_plan.",
+    {"plan_id": PLAN_ID, **MILESTONE_FIELDS},
+    required=("plan_id", "name", "goal_ids"),
+    write=True,
+    idempotent=False,
+)
+def add_milestone(ctx: Context, args: dict) -> dict:
+    plan, goal_ids = _own_plan(ctx, args), _goal_ids(args)
+    try:
+        milestone = new_milestone(plan)
+    except PlanningError as error:
+        raise ToolError(str(error)) from error
+    _save_milestone(milestone, args, goal_ids, plan.milestones.count() + 1)
+    _log(ctx, "plan.milestone_added", f"Meilenstein „{milestone.name}“ im Plan „{plan.name}“ angelegt")
+    return {"added": milestone.name, "milestone_id": milestone.pk, "plan": _plan_after(ctx, plan)}
+
+
+@tool(
+    "change_milestone",
+    "Meilenstein ändern",
+    "Ändert bei einem Meilenstein meiner Ausbaupläne Name, Wunschdatum, Ziele oder Rang. Was nicht angegeben ist, "
+    "bleibt. goal_ids ersetzt die bisherige Auswahl ganz.",
+    {"milestone_id": MILESTONE_ID, **MILESTONE_FIELDS},
+    required=("milestone_id",),
+    write=True,
+)
+def change_milestone(ctx: Context, args: dict) -> dict:
+    milestone = _own_milestone(ctx, args)
+    if not set(MILESTONE_FIELDS) & set(args):
+        raise ToolError("name, goal_ids, due oder position angeben.")
+    plan = milestone.plan
+    before = _plan_after(ctx, plan)["milestones"]
+    goal_ids = _goal_ids(args) if "goal_ids" in args else list(milestone.goals.values_list("pk", flat=True))
+    _save_milestone(milestone, args, goal_ids, len(before))
+    after = _plan_after(ctx, plan)
+    changed = after["milestones"] != before
+    if changed:
+        _log(ctx, "plan.milestone_changed", f"Meilenstein „{milestone.name}“ im Plan „{plan.name}“ geändert")
+    return {"changed": changed, "plan": after}
+
+
+@tool(
+    "remove_milestone",
+    "Meilenstein löschen",
+    "Löscht einen Meilenstein aus einem meiner Ausbaupläne. Seine Ziele bleiben im Plan.",
+    {"milestone_id": MILESTONE_ID},
+    required=("milestone_id",),
+    write=True,
+    destructive=True,
+)
+def remove_milestone(ctx: Context, args: dict) -> dict:
+    milestone = _own_milestone(ctx, args)
+    delete_milestone(milestone)
+    _log(ctx, "plan.milestone_removed", f"Meilenstein „{milestone.name}“ aus dem Plan „{milestone.plan.name}“ gelöscht")
+    return {"removed": milestone.name, "plan": _plan_after(ctx, milestone.plan)}
 
 
 def _part(args: dict) -> TeamPart:

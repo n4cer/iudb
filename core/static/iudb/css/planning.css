@@ -74,6 +74,23 @@ ul.plain li { list-style: none; }
 .agenda > summary { font-size: .88rem; color: var(--pico-primary); }
 .agenda th[scope=row] { white-space: nowrap; }
 
+/* --- Milestones -------------------------------------------------------------------------------------- */
+#meilensteine { scroll-margin-top: 6rem; }
+.milestones { margin: 0; padding: 0; list-style: none; }
+.milestones > li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin: 0; padding: .6rem 0; list-style: none; }
+.milestones > li + li { border-top: 1px solid var(--pico-muted-border-color); }
+.milestones .ring { --size: 2.9rem; flex: none; }
+.milestones .main { flex: 1 1 14rem; min-width: 0; }
+.milestones .main strong { color: var(--text-strong); overflow-wrap: anywhere; }
+.milestones small { display: block; color: var(--pico-muted-color); font-size: .82rem; }
+.milestones .main small a { margin-right: .5rem; }
+.milestones .when { text-align: right; font-size: .9rem; }
+.milestones .when strong { color: var(--text-strong); }
+.milestones .done .main { opacity: .65; }
+.milestones small.go { color: var(--owned); }
+.late, .milestones small.late { color: #f3cd7d; }
+.milestone-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .7rem 0 0; }
+
 /* --- Goals of a plan -------------------------------------------------------------------------------- */
 .goals { margin: 0 0 1rem; padding: 0; list-style: none; }
 .goals > li { margin: 0; padding: .6rem 0 .55rem; list-style: none; border-top: 1px solid var(--pico-muted-border-color); scroll-margin-top: 8rem; }
@@ -216,6 +233,7 @@ td .who + .who { margin-left: 1.2rem; }
   .goal .when small { display: inline; margin-left: .3rem; }
   .js [data-sort] .goal .when { padding-left: 3.3rem; }
   .goal-steps, .js [data-sort] .goal-steps { margin-left: 0; }
+  .milestones .when { flex: 1 1 60%; padding-left: 3.8rem; text-align: left; }
   .gantt { --lane: 7rem; min-width: 34rem; }
   .goal-form button { width: 100%; }
   .team-form .grid > .wide { grid-column: auto; }

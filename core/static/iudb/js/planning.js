@@ -88,6 +88,22 @@
     root.querySelectorAll("[data-part]").forEach(fitMode);
   }
 
+  // A page that takes a few seconds: say so, and do not ask twice. Undone when coming back with "zurück".
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[data-slow]");
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (link.getAttribute("aria-busy") === "true") event.preventDefault();
+    else {
+      link.contentBefore = [...link.childNodes];
+      link.setAttribute("aria-busy", "true");
+      link.textContent = link.dataset.slow;
+    }
+  });
+  window.addEventListener("pageshow", () => document.querySelectorAll("a[data-slow][aria-busy]").forEach((link) => {
+    link.removeAttribute("aria-busy");
+    if (link.contentBefore) link.replaceChildren(...link.contentBefore);
+  }));
+
   document.addEventListener("change", (event) => {
     if (event.target.matches("select[data-goal-item]")) fit(event.target);
     const row = event.target.closest("[data-part]");

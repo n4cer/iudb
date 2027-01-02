@@ -29,6 +29,11 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
 - **Who can help out:** for what no own planet has, the plan names open offers and members who have it in
   stock, both with the flight time. What they need for their own next orders is left out.
 - **Flight time of offers:** the list of offers and each offer show how long it flies to the member's planets.
+- **Milestones in build plans:** goals can be grouped to a big aim with an optional date. The plan says when it
+  is reached and whether that is in time. "Weg optimieren" looks for an order of the goals that reaches the
+  milestones sooner and shows what changes before it is stored. Adds a migration.
+- **MCP tools for milestones:** `optimize_plan` (read-only), and with writing allowed `set_plan_order`,
+  `add_milestone`, `change_milestone` and `remove_milestone`.
 
 ### Fixed
 

@@ -32,6 +32,8 @@
 {% if plan.from_scratch %}<p class="muted">Neustart: ab null geplant, mit neutralen Kosten. Vorhandenes und Vorräte zählen nicht, deshalb gibt es keine Termine; hake Ziele von Hand ab.</p>{% endif %}
 {% if result.cycle %}<article class="flash flash-warning">Im Techtree gibt es einen Kreis. Die Reihenfolge ist deshalb nicht ganz sicher.</article>{% endif %}
 
+{% if milestones or may_change and result.goals %}{% include "planning/_milestones.html" %}{% endif %}
+
 {% if forecast and result.open_goals %}
 <div class="plan-columns">
   <section class="panel">
@@ -91,7 +93,7 @@
         {% if may_change %}<span class="grip" aria-hidden="true">{% icon "grip" %}</span>{% endif %}
         <span class="number">{% if s.done %}{% icon "check" "erledigt" %}{% else %}{{ row.number }}{% endif %}</span>
         <div class="main">
-          <span class="title">{% icon goal.item.kind|kind_symbol goal.item.get_kind_display %} <a href="{{ goal.item.get_absolute_url }}">{{ goal.title }}</a>{% if s.planet %} <span class="where" title="{{ goal.planet }}">auf {{ s.planet }}</span>{% endif %}{% for team_goal in row.teams %} <a href="{{ team_goal.get_absolute_url }}" class="tag on">{% icon "flag" %}{{ team_goal.title }}</a>{% endfor %}</span>
+          <span class="title">{% icon goal.item.kind|kind_symbol goal.item.get_kind_display %} <a href="{{ goal.item.get_absolute_url }}">{{ goal.title }}</a>{% if s.planet %} <span class="where" title="{{ goal.planet }}">auf {{ s.planet }}</span>{% endif %}{% if row.milestone %} <a href="#meilensteine" class="tag">{% icon "target" %}{{ row.milestone.name }}</a>{% endif %}{% for team_goal in row.teams %} <a href="{{ team_goal.get_absolute_url }}" class="tag on">{% icon "flag" %}{{ team_goal.title }}</a>{% endfor %}</span>
           <small>{% if goal.done_at %}von Hand abgehakt{% elif s.done %}erledigt{% elif goal.item.kind == "research" %}{% if s.running %}wird gerade erforscht{% elif s.missing %}offen{% else %}durch ein früheres Ziel abgedeckt{% endif %}{% else %}{% if s.levels %}Stufe {{ s.have }}{% else %}{{ s.have|de_number }} vorhanden{% endif %}{% if s.running %}, {{ s.running }} im Bau{% endif %}{% if s.covered %}, {{ s.covered|de_number }} durch frühere Ziele{% endif %}{% if s.missing %}, {{ s.missing|de_number }} offen{% endif %}{% endif %}</small>
           {% for note in s.notes %}<small class="note">{% icon "info" %} {{ note }}</small>{% endfor %}
           {% if not s.done and s.percent %}<span class="progress" aria-hidden="true"><span style="width: {{ s.percent }}%"></span></span>{% endif %}

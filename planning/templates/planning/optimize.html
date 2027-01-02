@@ -1,0 +1,47 @@
+{% extends "core/base.html" %}{% load iudb static %}
+{% block title %}Weg optimieren · {% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'iudb/css/planning.css' %}">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Weg optimieren: {{ plan.name }}</h2>
+  <nav><a href="{{ plan.get_absolute_url }}">zurück zum Plan</a></nav>
+</div>
+{% if not found %}
+<div class="blank">{% icon "check" %}<strong>Keine bessere Reihenfolge gefunden</strong><p>iudb hat viele Reihenfolgen durchgerechnet. Keine bringt dich deutlich früher zu deinen Meilensteinen.</p></div>
+{% else %}
+<section class="panel">
+  <header><h3>Das ändert sich</h3><small class="muted">geschätzt, wie alle Termine im Plan</small></header>
+  <div class="overflow-auto">
+  <table class="compact">
+    <thead><tr><th>Meilenstein</th><th>Bisher</th><th>Neu</th><th>Unterschied</th></tr></thead>
+    <tbody>
+      {% for change in found.milestones %}
+      <tr><th scope="row">{{ change.before.milestone.name }}</th><td>{{ change.before.finish|moment }}</td><td><strong>{{ change.after.finish|moment }}</strong>{% if change.after.days_late %} <small class="muted">nach dem {{ change.after.milestone.due|date:"d.m." }}</small>{% endif %}</td><td>{% include "planning/_difference.html" with hours=change.hours %}</td></tr>
+      {% endfor %}
+      <tr><th scope="row">Ganzer Plan</th><td>{{ found.before.finish|moment }}</td><td>{{ found.after.finish|moment }}</td><td>{% include "planning/_difference.html" with hours=found.plan_hours %}</td></tr>
+    </tbody>
+  </table>
+  </div>
+  {% if found.later %}
+  <p>Dafür kommt später:</p>
+  <ul>{% for shift in found.later|slice:":8" %}<li>{{ shift.goal.title }}{% if shift.goal.planet %} <span class="muted">auf {{ shift.goal.planet }}</span>{% endif %}: {{ shift.hours|hours_text }} später</li>{% endfor %}{% if found.later|length > 8 %}<li class="muted">und {{ found.later|length|add:"-8" }} weitere</li>{% endif %}</ul>
+  {% endif %}
+  <form method="post" action="{% url 'goal_order' plan.pk %}" class="milestone-actions">
+    {% csrf_token %}
+    <input type="hidden" name="ziele" value="{{ found.order }}"><input type="hidden" name="optimiert" value="1">
+    <button type="submit" class="small-button primary">{% icon "check" %}Reihenfolge übernehmen</button>
+    <a href="{{ plan.get_absolute_url }}" class="small-button">Alles lassen, wie es ist</a>
+  </form>
+</section>
+<section class="panel">
+  <header><h3>Neue Reihenfolge</h3><small class="muted">nur was noch offen ist</small></header>
+  <div class="overflow-auto">
+  <table class="compact">
+    <thead><tr><th>Platz</th><th>Ziel</th><th>Bisher</th></tr></thead>
+    <tbody>{% for row in found.rows %}<tr><td>{{ row.number }}</td><td>{{ row.goal.item.kind|kind_icon }} {{ row.goal.title }}{% if row.goal.planet %} <span class="muted">auf {{ row.goal.planet }}</span>{% endif %}</td><td class="muted">{% if row.number == row.before %}gleich{% else %}{% if row.moved_up %}{% icon "up" "nach oben" %}{% else %}{% icon "down" "nach unten" %}{% endif %} {{ row.before }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+<p class="muted"><small>iudb ändert nur die Reihenfolge und sucht einige Sekunden lang. Das Ergebnis ist gut, aber nicht unbedingt das beste. Es gilt für den jetzigen Stand; nach neuen Zielen oder geänderten Vorräten lohnt sich ein neuer Versuch.</small></p>
+{% endblock %}

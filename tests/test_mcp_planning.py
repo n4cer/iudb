@@ -6,7 +6,7 @@ from django.utils import timezone
 from accounts.models import ApiToken
 from core.models import SiteSettings
 from mcp.tools import TOOLS, Context, ToolError
-from planning.models import BuildPlan, TeamAssignment, TeamGoal, TeamPart
+from planning.models import BuildPlan, Milestone, TeamAssignment, TeamGoal, TeamPart
 
 from .test_build_plan import HOME, goal, make_planet, plan, tree, with_stock  # noqa: F401 (fixtures)
 from .test_mcp import _setup, call, token  # noqa: F401 (fixtures)
@@ -134,3 +134,12 @@ def test_team_need(token, active, colonies, leader):  # noqa: F811
     assert result["stock_unknown"] == ["hc"] and {m["member"] for m in result["members"]} == {"hc", "mitglied"}
     TeamGoal.objects.all().delete()
     assert call(key, "team_need")["members"] == []
+
+
+def test_milestones_of_a_plan(token, active):  # noqa: F811
+    entry = Milestone.objects.create(plan=active, name="Erste Werft")
+    active.goals.filter(item__name="Werft").update(milestone=entry)
+    result = call(token, "build_plans", {"id": active.pk})
+    [row] = result["milestones"]
+    assert (row["milestone"], row["goals"], row["done"], row["due"]) == ("Erste Werft", ["Werft"], False, None)
+    assert row["finish_at"] == result["goals"][1]["finish_at"]

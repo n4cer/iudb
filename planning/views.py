@@ -7,7 +7,6 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -20,13 +19,25 @@ from techtree.views import group_items
 
 from .advice import advice
 from .catalog import Catalog, has_levels
-from .changes import MAX_GOALS, delete_goal, move_goal, put_on_active_plan
+from .changes import (
+    MAX_GOALS,
+    PlanningError,
+    delete_goal,
+    delete_milestone,
+    move_goal,
+    move_milestone,
+    new_milestone,
+    put_on_active_plan,
+    sort_goals,
+)
 from .evaluate import GoalState, Step
 from .forecast import Run
-from .forms import GoalForm, NewGoalForm, PlanForm
+from .forms import GoalForm, MilestoneForm, NewGoalForm, PlanForm
 from .helpers import add_helpers
 from .holdings import Holdings, MemberState
-from .models import BuildPlan, PlanGoal, TeamGoal
+from .milestones import MilestoneState, milestone_states
+from .models import BuildPlan, Milestone, PlanGoal, TeamGoal
+from .optimize import optimize_plan
 from .orders import order_url
 from .outlook import Outlook, look, with_goals
 from .team import Team, own_open_parts, team_members
@@ -138,14 +149,16 @@ class GoalRow:
     split: list = field(default_factory=list)  # what the time until then goes into
     steps: list[tuple[Step, Run | None]] = field(default_factory=list)
     teams: list[TeamGoal] = field(default_factory=list)  # team goals it counts for
+    milestone: Milestone | None = None
 
 
-def _rows(outlook: Outlook, teams: dict[int, list[TeamGoal]]) -> list[GoalRow]:
+def _rows(outlook: Outlook, teams: dict[int, list[TeamGoal]], milestones: dict[int, Milestone]) -> list[GoalRow]:
     forecast = outlook.forecast
     runs = {id(run.step): run for lane in forecast.lanes for run in lane.runs} if forecast else {}
     rows = []
     for index, state in enumerate(outlook.result.goals):
         row = GoalRow(index + 1, state, teams=teams.get(state.goal.item_id, []))
+        row.milestone = milestones.get(state.goal.milestone_id)
         row.steps = [(step, runs.get(id(step))) for step in state.steps]
         if forecast and not state.done:
             row.finish, row.split = forecast.finish_of(index), forecast.split(index)
@@ -153,7 +166,8 @@ def _rows(outlook: Outlook, teams: dict[int, list[TeamGoal]]) -> list[GoalRow]:
     return rows
 
 
-def _page(request, outlook: Outlook, team: Team, member: MemberState | None, **context):
+def _page(request, view: PlanView, **context):
+    outlook, team, member = view.outlook, view.team, view.member
     teams = defaultdict(list)
     if member is not None:
         for entry in own_open_parts(team, member.user):
@@ -164,7 +178,9 @@ def _page(request, outlook: Outlook, team: Team, member: MemberState | None, **c
         "result": outlook.result,
         "forecast": outlook.forecast,
         "timeline": timeline(outlook.forecast),
-        "rows": _rows(outlook, teams),
+        "rows": _rows(outlook, teams, {state.milestone.pk: state.milestone for state in view.milestones}),
+        "milestones": view.milestones,
+        "can_optimize": outlook.forecast is not None and any(state.open for state in view.milestones),
         "planets": member.planets if member else [],
         "supplies": outlook.supplies if not context.get("as_template") else [],
     }
@@ -180,6 +196,7 @@ class PlanView:
     team: Team  # only the member it is worked out for
     member: MemberState | None  # None for a new start
     as_template: bool = False  # the goals of somebody else's plan, with the viewer's own progress
+    milestones: list[MilestoneState] = field(default_factory=list)  # not of a template
 
 
 def view_plan(plan: BuildPlan, viewer, now: datetime) -> PlanView:
@@ -196,7 +213,8 @@ def view_plan(plan: BuildPlan, viewer, now: datetime) -> PlanView:
     outlook = look(plan, goals, member, team.catalog, now)
     if not as_template and viewer.can_see_economy:
         add_helpers(outlook, team.catalog, now)
-    return PlanView(outlook, goals, team, member, as_template)
+    milestones = [] if as_template else milestone_states(outlook, list(plan.milestones.all()))
+    return PlanView(outlook, goals, team, member, as_template, milestones)
 
 
 @submit_required
@@ -206,9 +224,9 @@ def plan_detail(request, pk):
     view = view_plan(plan, request.user, now)
     outlook, goals, team, member = view.outlook, view.goals, view.team, view.member
     if view.as_template:
-        return _page(request, outlook, team, member, as_template=True)
+        return _page(request, view, as_template=True)
     if plan.user_id != request.user.pk:
-        return _page(request, outlook, team, member)
+        return _page(request, view)
     amount = request.GET.get("anzahl", "")
     context = {
         "may_change": True,
@@ -219,7 +237,7 @@ def plan_detail(request, pk):
         "order_url": order_url(outlook.result, plan.name),
         "open_orders": Order.objects.filter(requester=request.user, status=Order.Status.OPEN).count(),
     }
-    return _page(request, outlook, team, member, **context)
+    return _page(request, view, **context)
 
 
 @submit_required
@@ -365,11 +383,10 @@ def goal_move(request, pk):
 def goal_order(request, pk):
     """Store the order after a goal was dragged: ``ziele`` is a list of goal ids."""
     plan = _own_plan(request, pk)
-    wanted = {pk: index for index, pk in enumerate(request.POST.get("ziele", "").split(","))}
-    with transaction.atomic():
-        goals = list(plan.goals.all())
-        # a goal the page did not know yet stays behind the others
-        plan.sort(sorted(goals, key=lambda goal: wanted.get(str(goal.pk), len(wanted))))
+    # a goal the page did not know yet stays behind the others
+    sort_goals(plan, [int(pk) for pk in request.POST.get("ziele", "").split(",") if pk.isdecimal()])
+    if request.POST.get("optimiert"):
+        messages.success(request, "Die neue Reihenfolge ist gespeichert.")
     return _to_goals(plan)
 
 
@@ -390,6 +407,75 @@ def goal_delete(request, pk):
     goal = _own_goal(request, pk)
     delete_goal(goal)
     return _to_goals(goal.plan)
+
+
+# --- Milestones -------------------------------------------------------------------------------------
+
+
+def _own_milestone(request, pk) -> Milestone:
+    milestone = get_object_or_404(Milestone.objects.select_related("plan"), pk=pk)
+    _own_plan(request, milestone.plan_id)
+    return milestone
+
+
+def _to_milestones(plan: BuildPlan):
+    return redirect(plan.get_absolute_url() + "#meilensteine")
+
+
+def _milestone_form(request, milestone: Milestone, title: str):
+    form = MilestoneForm(request.POST or None, instance=milestone)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return _to_milestones(milestone.plan)
+    return render(request, "planning/form.html", {"form": form, "plan": milestone.plan, "title": title})
+
+
+@submit_required
+def milestone_create(request, pk):
+    plan = _own_plan(request, pk)
+    try:
+        milestone = new_milestone(plan)
+    except PlanningError as error:
+        messages.error(request, str(error))
+        return _to_milestones(plan) if plan.goals.exists() else _to_goals(plan)
+    return _milestone_form(request, milestone, "Neuer Meilenstein")
+
+
+@submit_required
+def milestone_edit(request, pk):
+    return _milestone_form(request, _own_milestone(request, pk), "Meilenstein bearbeiten")
+
+
+@require_POST
+@submit_required
+def milestone_move(request, pk):
+    """More ("hoch") or less priority."""
+    milestone = _own_milestone(request, pk)
+    index = list(milestone.plan.milestones.all()).index(milestone)
+    move_milestone(milestone, index - 1 if request.POST.get("richtung") == "hoch" else index + 1)
+    return _to_milestones(milestone.plan)
+
+
+@require_POST
+@submit_required
+def milestone_delete(request, pk):
+    """The goals stay in the plan."""
+    milestone = _own_milestone(request, pk)
+    delete_milestone(milestone)
+    return _to_milestones(milestone.plan)
+
+
+@submit_required
+def plan_optimize(request, pk):
+    """Look for a better order of the goals and show what it changes. Stores nothing: the form on the
+    page sends the order to ``goal_order``."""
+    plan = _own_plan(request, pk)
+    try:
+        found = optimize_plan(plan, timezone.now())
+    except PlanningError as error:
+        messages.error(request, str(error))
+        return _to_milestones(plan)
+    return render(request, "planning/optimize.html", {"plan": plan, "found": found})
 
 
 # --- For HP, HC and admins --------------------------------------------------------------------------

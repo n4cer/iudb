@@ -1,12 +1,17 @@
 from django.contrib import admin
 
-from .models import BuildPlan, PlanGoal, TeamAssignment, TeamGoal, TeamPart
+from .models import BuildPlan, Milestone, PlanGoal, TeamAssignment, TeamGoal, TeamPart
 
 
 class PlanGoalInline(admin.TabularInline):
     model = PlanGoal
     extra = 0
-    raw_id_fields = ["item"]
+    raw_id_fields = ["item", "milestone"]
+
+
+class MilestoneInline(admin.TabularInline):
+    model = Milestone
+    extra = 0
 
 
 @admin.register(BuildPlan)
@@ -14,7 +19,7 @@ class BuildPlanAdmin(admin.ModelAdmin):
     list_display = ["name", "user", "is_active", "is_template", "from_scratch", "updated_at"]
     search_fields = ["name", "user__username"]
     raw_id_fields = ["user"]
-    inlines = [PlanGoalInline]
+    inlines = [MilestoneInline, PlanGoalInline]
 
 
 class TeamPartInline(admin.TabularInline):
