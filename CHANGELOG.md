@@ -42,6 +42,9 @@ How to update: [docs/hosting.md, "Updates"](docs/hosting.md#updates).
   the building data of the game API again, so that iudb knows the thresholds.
 - **MCP tools for milestones:** `optimize_plan` (read-only), and with writing allowed `set_plan_order`,
   `add_milestone`, `change_milestone` and `remove_milestone`.
+- **Building counts without the userscript:** "Gebäude der Mitglieder" and the MCP tool `member_buildings`
+  add up the copied buildings pages of a member's planets instead of showing only a tick. "≥" marks a
+  lower limit, if the page of a planet or hidden buildings are missing.
 
 ### Fixed
 

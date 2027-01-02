@@ -4,7 +4,7 @@
 <div class="page-head">
   <h2>Gebäude der Mitglieder</h2>
 </div>
-<details class="help"><summary>Zahl = Anzahl auf allen Planeten zusammen, aus dem eingefügten Gebäude-JSON des Mitglieds.</summary><p>✓ = vorhanden, Anzahl unbekannt (Textkopie oder von Hand markiert). Die Gebäude einzelner Planeten stehen unten, sobald jemand die Gebäudeseite eines Planeten kopiert oder das Userscript sie mitgeschickt hat.</p></details>
+<details class="help"><summary>Zahl = Anzahl auf allen Planeten zusammen.</summary><p>Sie kommt aus dem Gebäude-JSON (Userscript) oder ist die Summe der kopierten Gebäudeseiten. ≥ = mindestens so viele: Von einem Planeten fehlt die Gebäudeseite, oder in einer Kopie fehlen ausgeblendete Gebäude. ✓ = vorhanden, Anzahl unbekannt. Die Gebäude einzelner Planeten stehen unten, sobald jemand die Gebäudeseite eines Planeten kopiert oder das Userscript sie mitgeschickt hat.</p></details>
 {% if rows %}
 <div class="overflow-auto">
 <table class="compact striped">
@@ -17,7 +17,7 @@
     {% ifchanged item.category %}<tr><th colspan="{{ members|length|add:1 }}"><small class="muted">{{ item.category|default:"ohne Kategorie" }}</small></th></tr>{% endifchanged %}
     <tr>
       <td><a href="{{ item.get_absolute_url }}">{{ item.name }}</a></td>
-      {% for mark in marks %}<td class="num">{% if mark %}{% if mark.count is not None %}{{ mark.count }}{% else %}✓{% endif %}{% endif %}</td>{% endfor %}
+      {% for mark in marks %}<td class="num">{% if mark %}{% if mark.count is not None %}<span title="Stand {{ mark.seen_at|date:"d.m. H:i"|default:"unbekannt" }}">{% if mark.at_least %}≥&nbsp;{% endif %}{{ mark.count }}</span>{% else %}✓{% endif %}{% endif %}</td>{% endfor %}
     </tr>
   {% endfor %}
   </tbody>

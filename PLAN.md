@@ -1726,7 +1726,10 @@ Both are linked from the member list.
 Decision (user, 2026-12-13): counts per member instead of per planet, because the building
 JSON does not name the planet (it is only in the URL). Counts appear after members paste the
 building JSON again or an admin runs `manage.py reparse --outdated`. Per planet would only be
-possible through the text copy and its planet sidebar; not done.
+possible through the text copy and its planet sidebar; done 2026-12-30.
+
+Since 2027-01-02 the lists of the planets are added up if the building JSON is missing or older
+(`techtree/building_counts.py`); "≥" marks a lower limit.
 
 ### Colonizable gravity range in the profile
 

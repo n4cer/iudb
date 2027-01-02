@@ -4,7 +4,7 @@ from operator import attrgetter
 
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Max, Prefetch, Q
+from django.db.models import Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.permissions import economy_required, submit_required
 
+from .building_counts import building_counts
 from .costs import apply_factor, duration_hours, government_factors, government_known, member_government
 from .graph import ancestors, buildable_ids, graph_json, plan_for
 from .models import (
@@ -322,26 +323,17 @@ def governments(request):
 
 
 def member_buildings(request):
-    """Buildings of the active members: count on all planets (from the building JSON) or a tick
-    when only "owned" is known (text copies, manual marks)."""
-    marks = (
-        OwnedTech.objects.filter(item__kind=TechItem.Kind.BUILDING, user__is_active=True)
-        .select_related("item")
-        .order_by()
-    )
-    members = list(
-        get_user_model()
-        .objects.filter(pk__in=marks.values("user_id"))
-        .annotate(counted=Max("owned_tech__counted_at"))
-        .order_by("username")
-    )
-    cells: dict[int, dict[int, OwnedTech]] = {}
+    """Buildings of the active members: count on all planets, or a tick when only "owned" is known."""
+    counts = building_counts(get_user_model().objects.filter(is_active=True))
+    members = list(get_user_model().objects.filter(pk__in=[pk for pk, found in counts.items() if found]))
+    members.sort(key=lambda member: member.username.lower())
     items: dict[int, TechItem] = {}
-    for mark in marks:
-        cells.setdefault(mark.item_id, {})[mark.user_id] = mark
-        items[mark.item_id] = mark.item
+    for member in members:
+        found = counts[member.pk].values()
+        items.update({count.item.pk: count.item for count in found})
+        member.counted = max((count.seen_at for count in found if count.seen_at), default=None)
     ordered = sorted(items.values(), key=lambda item: (item.category or "~", item.name.lower()))
-    rows = [(item, [cells[item.pk].get(member.pk) for member in members]) for item in ordered]
+    rows = [(item, [counts[member.pk].get(item.pk) for member in members]) for item in ordered]
     planets = (
         MemberPlanet.objects.filter(user__is_active=True, buildings_seen_at__isnull=False)
         .select_related("user")

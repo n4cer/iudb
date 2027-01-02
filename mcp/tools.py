@@ -17,6 +17,7 @@ from datetime import timedelta
 from math import ceil
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db.models import Prefetch, Q
 from django.urls import reverse
@@ -72,6 +73,7 @@ from scans.filters import PROPERTY_FILTERS, SORTS, ScanFilterForm, UnscannedFilt
 from scans.models import Planet, ScanClaim
 from scans.queries import scanned_planets, unscanned_planets
 from scans.rating import rate, score_info
+from techtree.building_counts import building_counts
 from techtree.costs import government_factors, member_government
 from techtree.graph import plan_for
 from techtree.models import MemberPlanet, OwnedTech, PlanetBuilding, TechItem
@@ -1277,27 +1279,33 @@ def alliance_treasury(ctx: Context, args: dict) -> dict:
     "member_buildings",
     "Gebäude der Mitglieder",
     "Gebäude der aktiven Mitglieder wie auf der Seite Gebäude der Mitglieder: Anzahl auf allen Planeten "
-    "zusammen (aus dem Gebäude-JSON der Spiel-API) oder nur vorhanden (aus Textkopien oder von Hand markiert), "
-    "und, wo das Userscript die Gebäudeliste eines Planeten geschickt hat, die Anzahl je Planet.",
+    "zusammen (aus dem Gebäude-JSON der Spiel-API oder als Summe der Gebäudelisten der Planeten) oder nur "
+    "vorhanden, und, wo die Gebäudeliste eines Planeten bekannt ist, die Anzahl je Planet.",
     {
         "building": {"type": "string", "description": "nur dieses Gebäude (Teil des Namens)"},
         "member": {"type": "string", "description": "nur dieses Mitglied (iudb-Name)"},
     },
 )
 def member_buildings(ctx: Context, args: dict) -> dict:
-    marks = OwnedTech.objects.filter(
-        item__kind=TechItem.Kind.BUILDING, user__is_active=True, **_member_filter(args)
-    ).select_related("item", "user")
     building = str(args.get("building") or "").strip()
-    if building:
-        marks = marks.filter(item__name__icontains=building)
+    users = list(get_user_model().objects.filter(is_active=True, **_member_filter(args, "username")))
+    counts = building_counts(users)
+    found = [(count, user) for user in users for count in counts[user.pk].values()]
     buildings: dict[str, dict] = {}
-    for mark in marks.order_by("item__name", "user__username"):
+    for count, user in sorted(found, key=lambda row: (row[0].item.name, row[1].username)):
+        item = count.item
+        if building.lower() not in item.name.lower():
+            continue
         entry = buildings.setdefault(
-            mark.item.name, {"building": mark.item.name, "category": mark.item.category or None, "members": []}
+            item.name, {"building": item.name, "category": item.category or None, "members": []}
         )
         entry["members"].append(
-            {"member": mark.user.username, "count": mark.count, "counted_at": _date(mark.counted_at)}
+            {
+                "member": user.username,
+                "count": count.count,
+                "at_least": count.at_least,
+                "counted_at": _date(count.seen_at),
+            }
         )
     per_planet = PlanetBuilding.objects.filter(
         planet__user__is_active=True, **_member_filter(args, "planet__user__username")
@@ -1320,7 +1328,8 @@ def member_buildings(ctx: Context, args: dict) -> dict:
     return {
         "url": ctx.base_url(reverse("member_buildings")),
         "buildings": list(buildings.values()),
-        "note": "count null: das Gebäude ist vorhanden, die Anzahl aber nicht bekannt.",
+        "note": "count null: das Gebäude ist vorhanden, die Anzahl aber nicht bekannt. at_least true: mindestens so "
+        "viele, weil Planeten oder ausgeblendete Gebäude in den Kopien fehlen.",
     }
 
 
